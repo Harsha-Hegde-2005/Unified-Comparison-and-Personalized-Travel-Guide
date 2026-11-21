@@ -2492,22 +2492,13 @@ def calculate_transit_fare(mode: str = "bmtc", source: str = "Majestic", destina
         src_res = resolve_stop_name(source, "bmtc", bmtc_stops=ALL_STOPS) or source
         dst_res = resolve_stop_name(destination, "bmtc", bmtc_stops=ALL_STOPS) or destination
 
-        if dist_km <= 2: ord_fare = 6
-        elif dist_km <= 4: ord_fare = 12
-        elif dist_km <= 6: ord_fare = 17
-        elif dist_km <= 8: ord_fare = 21
-        elif dist_km <= 10: ord_fare = 23
-        elif dist_km <= 14: ord_fare = 26
-        elif dist_km <= 18: ord_fare = 28
-        else: ord_fare = int(28 + (dist_km - 18) * 1.5)
-
-        if dist_km <= 2: vajra_fare = 15
-        elif dist_km <= 4: vajra_fare = 25
-        elif dist_km <= 6: vajra_fare = 35
-        elif dist_km <= 10: vajra_fare = 45
-        elif dist_km <= 15: vajra_fare = 65
-        elif dist_km <= 20: vajra_fare = 80
-        else: vajra_fare = int(80 + (dist_km - 20) * 3.5)
+        from modes.bmtc.features.fare import bmtc_fare
+        ord_fare = bmtc_fare(dist_km, "ORDINARY")
+        vajra_fare = bmtc_fare(dist_km, "V-335E")
+        ord_child = bmtc_fare(dist_km, "ORDINARY", passenger_type="child")
+        ord_senior = bmtc_fare(dist_km, "ORDINARY", passenger_type="senior")
+        vajra_child = bmtc_fare(dist_km, "V-335E", passenger_type="child")
+        vajra_senior = bmtc_fare(dist_km, "V-335E", passenger_type="senior")
 
         return {
             "mode": "bmtc",
@@ -2515,7 +2506,11 @@ def calculate_transit_fare(mode: str = "bmtc", source: str = "Majestic", destina
             "destination": dst_res,
             "distance_km": dist_km,
             "ordinary_fare": ord_fare,
-            "vajra_fare": vajra_fare
+            "vajra_fare": vajra_fare,
+            "ordinary_child_fare": ord_child,
+            "ordinary_senior_fare": ord_senior,
+            "vajra_child_fare": vajra_child,
+            "vajra_senior_fare": vajra_senior
         }
 
 

@@ -3650,9 +3650,91 @@ function LiveMapModal({ initialMapStyle, useOsm, setUseOsm, stops, onSelectRoute
 }
 
 /* ─────────────────────────────────────────────────────────────
-   FARE GUIDE MODAL
+   FARE GUIDE MODAL (Official BMTC Gazette & Metro Guide)
 ───────────────────────────────────────────────────────────── */
+const ORDINARY_SLABS_2025 = [
+  { stage: 1, dist: "2.0 km", adult: "₹6.00", child: "₹3.00", senior: "₹5.00" },
+  { stage: 2, dist: "4.0 km", adult: "₹12.00", child: "₹6.00", senior: "₹9.00" },
+  { stage: 3, dist: "6.0 km", adult: "₹18.00", child: "₹9.00", senior: "₹14.00" },
+  { stage: 4, dist: "8.0 km", adult: "₹23.00", child: "₹12.00", senior: "₹18.00" },
+  { stage: 5, dist: "10.0 km", adult: "₹23.00", child: "₹12.00", senior: "₹18.00" },
+  { stage: 6, dist: "12.0 km", adult: "₹24.00", child: "₹12.00", senior: "₹18.00" },
+  { stage: 7, dist: "14.0 km", adult: "₹24.00", child: "₹12.00", senior: "₹18.00" },
+  { stage: 8, dist: "16.0 km", adult: "₹28.00", child: "₹14.00", senior: "₹21.00" },
+  { stage: 9, dist: "18.0 km", adult: "₹28.00", child: "₹14.00", senior: "₹21.00" },
+  { stage: 10, dist: "20.0 km", adult: "₹28.00", child: "₹14.00", senior: "₹21.00" },
+  { stage: 11, dist: "22.0 km", adult: "₹30.00", child: "₹15.00", senior: "₹23.00" },
+  { stage: 12, dist: "24.0 km", adult: "₹30.00", child: "₹15.00", senior: "₹23.00" },
+  { stage: 13, dist: "26.0 km", adult: "₹30.00", child: "₹15.00", senior: "₹23.00" },
+  { stage: 14, dist: "28.0 km", adult: "₹30.00", child: "₹15.00", senior: "₹23.00" },
+  { stage: 15, dist: "30.0 km", adult: "₹30.00", child: "₹15.00", senior: "₹23.00" },
+  { stage: 16, dist: "32.0 km", adult: "₹30.00", child: "₹15.00", senior: "₹23.00" },
+  { stage: 17, dist: "34.0 km", adult: "₹30.00", child: "₹15.00", senior: "₹23.00" },
+  { stage: 18, dist: "36.0 km", adult: "₹30.00", child: "₹15.00", senior: "₹23.00" },
+  { stage: 19, dist: "38.0 km", adult: "₹30.00", child: "₹15.00", senior: "₹23.00" },
+  { stage: 20, dist: "40.0 km", adult: "₹30.00", child: "₹15.00", senior: "₹23.00" },
+  { stage: 21, dist: "42.0 km", adult: "₹32.00", child: "₹16.00", senior: "₹24.00" },
+  { stage: 22, dist: "44.0 km", adult: "₹32.00", child: "₹16.00", senior: "₹24.00" },
+  { stage: 23, dist: "46.0 km", adult: "₹32.00", child: "₹16.00", senior: "₹24.00" },
+  { stage: 24, dist: "48.0 km", adult: "₹32.00", child: "₹16.00", senior: "₹24.00" },
+  { stage: 25, dist: "50.0 km", adult: "₹32.00", child: "₹16.00", senior: "₹24.00" },
+];
+
+const VAJRA_SLABS_2025 = [
+  { stage: 1, dist: "2.0 km", basic: "₹14.29", gst: "₹0.71", adult: "₹15.00", child: "₹10.00", senior: "₹15.00" },
+  { stage: 2, dist: "4.0 km", basic: "₹19.05", gst: "₹0.95", adult: "₹20.00", child: "₹10.00", senior: "₹15.00" },
+  { stage: 3, dist: "6.0 km", basic: "₹23.81", gst: "₹1.19", adult: "₹25.00", child: "₹15.00", senior: "₹20.00" },
+  { stage: 4, dist: "8.0 km", basic: "₹28.57", gst: "₹1.43", adult: "₹30.00", child: "₹15.00", senior: "₹25.00" },
+  { stage: 5, dist: "10.0 km", basic: "₹28.57", gst: "₹1.43", adult: "₹30.00", child: "₹15.00", senior: "₹25.00" },
+  { stage: 6, dist: "12.0 km", basic: "₹33.33", gst: "₹1.67", adult: "₹35.00", child: "₹20.00", senior: "₹30.00" },
+  { stage: 7, dist: "14.0 km", basic: "₹33.33", gst: "₹1.67", adult: "₹35.00", child: "₹20.00", senior: "₹30.00" },
+  { stage: 8, dist: "16.0 km", basic: "₹38.09", gst: "₹1.91", adult: "₹40.00", child: "₹20.00", senior: "₹30.00" },
+  { stage: 9, dist: "18.0 km", basic: "₹38.09", gst: "₹1.91", adult: "₹40.00", child: "₹20.00", senior: "₹30.00" },
+  { stage: 10, dist: "20.0 km", basic: "₹38.09", gst: "₹1.91", adult: "₹40.00", child: "₹20.00", senior: "₹30.00" },
+  { stage: 11, dist: "22.0 km", basic: "₹42.86", gst: "₹2.14", adult: "₹45.00", child: "₹25.00", senior: "₹35.00" },
+  { stage: 12, dist: "24.0 km", basic: "₹42.86", gst: "₹2.14", adult: "₹45.00", child: "₹25.00", senior: "₹35.00" },
+  { stage: 13, dist: "26.0 km", basic: "₹42.86", gst: "₹2.14", adult: "₹45.00", child: "₹25.00", senior: "₹35.00" },
+  { stage: 14, dist: "28.0 km", basic: "₹47.62", gst: "₹2.38", adult: "₹50.00", child: "₹25.00", senior: "₹40.00" },
+  { stage: 15, dist: "30.0 km", basic: "₹47.62", gst: "₹2.38", adult: "₹50.00", child: "₹25.00", senior: "₹40.00" },
+  { stage: 16, dist: "32.0 km", basic: "₹47.62", gst: "₹2.38", adult: "₹50.00", child: "₹25.00", senior: "₹40.00" },
+  { stage: 17, dist: "34.0 km", basic: "₹52.38", gst: "₹2.62", adult: "₹55.00", child: "₹30.00", senior: "₹45.00" },
+  { stage: 18, dist: "36.0 km", basic: "₹52.38", gst: "₹2.62", adult: "₹55.00", child: "₹30.00", senior: "₹45.00" },
+  { stage: 19, dist: "38.0 km", basic: "₹52.38", gst: "₹2.62", adult: "₹55.00", child: "₹30.00", senior: "₹45.00" },
+  { stage: 20, dist: "40.0 km", basic: "₹57.14", gst: "₹2.86", adult: "₹60.00", child: "₹30.00", senior: "₹45.00" },
+  { stage: 21, dist: "42.0 km", basic: "₹57.14", gst: "₹2.86", adult: "₹60.00", child: "₹30.00", senior: "₹45.00" },
+  { stage: 22, dist: "44.0 km", basic: "₹57.14", gst: "₹2.86", adult: "₹60.00", child: "₹30.00", senior: "₹45.00" },
+  { stage: 23, dist: "46.0 km", basic: "₹61.90", gst: "₹3.10", adult: "₹65.00", child: "₹35.00", senior: "₹50.00" },
+  { stage: 24, dist: "48.0 km", basic: "₹61.90", gst: "₹3.10", adult: "₹65.00", child: "₹35.00", senior: "₹50.00" },
+  { stage: 25, dist: "50.0 km", basic: "₹61.90", gst: "₹3.10", adult: "₹65.00", child: "₹35.00", senior: "₹50.00" },
+];
+
+const VAYU_VAJRA_ROUTES_DATA = [
+  { route: "KIA-4", dest: "HAL Main Gate", via: "Marathahalli, Hebbal, Hunasamaranahalli", time: "1h 45m" },
+  { route: "KIA-4A", dest: "Whitefield TTMC", via: "Hope Farm, Kadugodi, Budigere Cross", time: "1h 40m" },
+  { route: "KIA-5", dest: "Banashankari TTMC", via: "Jayanagar 4th Block, Shanthinagar, Hebbal", time: "2h 00m" },
+  { route: "KIA-5D", dest: "Brigade Meadows", via: "Konanakunte Cross, Banashankari, Hebbal", time: "2h 20m" },
+  { route: "KIA-6", dest: "Kadugodi Bus Station", via: "ITPL, KR Puram, Hebbal", time: "2h 05m" },
+  { route: "KIA-6A", dest: "Hope Farm", via: "Seegehalli, Hoskote, Budigere Cross", time: "1h 35m" },
+  { route: "KIA-7", dest: "HSR BDA Complex", via: "Agara, Koramangala, Domlur, Hebbal", time: "1h 55m" },
+  { route: "KIA-7A", dest: "HSR Layout 5th Main", via: "Silk Board, St. John's, Hebbal", time: "2h 00m" },
+  { route: "KIA-8", dest: "Electronic City", via: "Silk Board, Madiwala, Hebbal", time: "2h 10m" },
+  { route: "KIA-8A", dest: "Chandapura", via: "Electronic City, Silk Board, Hebbal", time: "2h 30m" },
+  { route: "KIA-8B", dest: "Kuvempunagar", via: "BTM Layout, Silk Board, Hebbal", time: "2h 05m" },
+  { route: "KIA-8C", dest: "Sarjapur", via: "Carmelaram, Dommasandra, Whitefield, Budigere", time: "2h 00m" },
+  { route: "KIA-8D", dest: "Doddakannelli", via: "Bellandur, Marathahalli, Hebbal", time: "1h 50m" },
+  { route: "KIA-8E", dest: "Wipro Gate / Electronic City Ph-2", via: "Begur, Silk Board, Hebbal", time: "2h 15m" },
+  { route: "KIA-8H", dest: "Attibele", via: "Electronic City, Silk Board, Hebbal", time: "2h 40m" },
+  { route: "KIA-9", dest: "Kempegowda Bus Station (Majestic)", via: "Anand Rao Circle, Mehkri Circle, Hebbal", time: "1h 15m" },
+  { route: "KIA-9H", dest: "Majestic / Yeshwantpur", via: "Yeshwantpur TTMC, Hebbal", time: "1h 10m" },
+  { route: "KIA-10", dest: "Vijayanagar TTMC", via: "Rajajinagar, Yeshwantpur, Hebbal", time: "1h 35m" },
+  { route: "KIA-14", dest: "BTM Layout", via: "Dairy Circle, Shanthinagar, Hebbal", time: "1h 45m" },
+  { route: "KIA-15", dest: "Royal Meenakshi Mall", via: "Bannerghatta Road, Dairy Circle, Hebbal", time: "2h 10m" },
+  { route: "KIA-15A", dest: "Anekal", via: "Jigani, Bannerghatta Circle, Dairy Circle, Hebbal", time: "2h 35m" },
+];
+
 function FareGuideModal({ onClose }) {
+  const [guideTab, setGuideTab] = useState("ordinary"); // "ordinary" | "vajra" | "vayuvajra" | "passes"
+
   return (
     <div style={{
       position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
@@ -3662,97 +3744,215 @@ function FareGuideModal({ onClose }) {
     }} onClick={onClose}>
       <div style={{
         background: C.surface, border: `1px solid ${C.border}`,
-        borderRadius: 24, width: 720, height: "75vh", padding: 26,
+        borderRadius: 24, width: 780, maxHeight: "85vh", padding: 26,
         boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)",
-        display: "flex", flexDirection: "column", gap: 18
+        display: "flex", flexDirection: "column", gap: 16
       }} onClick={(e) => e.stopPropagation()}>
         
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
-            <h2 style={{ fontSize: 18, fontWeight: 900, color: C.text, margin: 0 }}>Bengaluru Transit Fare & Pass Guide</h2>
-            <p style={{ fontSize: 11.5, color: C.muted, margin: "2px 0 0 0" }}>Essential fare structures, passes, and smart card rules for BMTC & Metro</p>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <h2 style={{ fontSize: 18, fontWeight: 900, color: C.text, margin: 0 }}>Bengaluru Transit Fare & Pass Guide</h2>
+              <span style={{ fontSize: 10, fontWeight: 800, padding: "2px 8px", borderRadius: 6, background: "rgba(16, 185, 129, 0.15)", color: "#10b981", border: "1px solid rgba(16, 185, 129, 0.3)" }}>
+                Official 2025/2026 Gazette
+              </span>
+            </div>
+            <p style={{ fontSize: 11.5, color: C.muted, margin: "2px 0 0 0" }}>Official revised fare charts for Ordinary, Vajra AC, Vayu Vajra Airport & Metro passes</p>
           </div>
           <button onClick={onClose} style={{ background: "none", border: "none", color: C.muted, cursor: "pointer", fontSize: 18 }}>✕</button>
         </div>
 
-        <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 20, paddingRight: 4 }}>
+        {/* Tab Selector */}
+        <div style={{ display: "flex", gap: 8, borderBottom: `1px solid ${C.border2}`, paddingBottom: 10 }}>
+          {[
+            { id: "ordinary", label: "Ordinary Bus (Annexure-1)", icon: "🚌" },
+            { id: "vajra", label: "Vajra AC (Annexure-2)", icon: "❄️" },
+            { id: "vayuvajra", label: "Vayu Vajra (Airport)", icon: "✈️" },
+            { id: "passes", label: "Passes & Smart Card", icon: "🎫" },
+          ].map((tab) => {
+            const isSel = guideTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setGuideTab(tab.id)}
+                style={{
+                  background: isSel ? "rgba(16, 185, 129, 0.12)" : "rgba(255, 255, 255, 0.03)",
+                  border: `1px solid ${isSel ? "#10b981" : C.border2}`,
+                  color: isSel ? "#10b981" : C.muted,
+                  borderRadius: 10, padding: "7px 13px", fontSize: 12, fontWeight: 700,
+                  cursor: "pointer", display: "flex", alignItems: "center", gap: 6,
+                  transition: "all 0.15s ease"
+                }}
+              >
+                <span>{tab.icon}</span>
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 16, paddingRight: 4 }}>
           
-          <div style={{ background: "rgba(6, 182, 212, 0.04)", border: "1px solid rgba(6, 182, 212, 0.15)", borderRadius: 16, padding: 18 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-              <span style={{ fontSize: 18 }}>🚇</span>
-              <span style={{ fontWeight: 900, fontSize: 14, color: "#06b6d4" }}>Namma Metro Smart Card (Varshik)</span>
-            </div>
-            
-            <ul style={{ fontSize: 12, color: C.text, lineHeight: 1.6, paddingLeft: 20, margin: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-              <li><strong>Discounted Fares</strong>: Smart card users enjoy a flat <strong>5% discount</strong> on all single-trip token fares.</li>
-              <li><strong>Minimum Balance</strong>: A minimum balance of <strong>₹50</strong> (stored on card) is required to enter the gates.</li>
-              <li><strong>Recharge / Top-Up Channels</strong>: Card top-ups can be done via Metro Station Ticket Counters, online portals, WhatsApp chat services, or the official Namma Metro mobile app.</li>
-              <li><strong>Validity</strong>: Smart cards are valid for 1 year from the last date of top-up.</li>
-            </ul>
-          </div>
-
-          <div style={{ background: "rgba(245, 158, 11, 0.04)", border: "1px solid rgba(245, 158, 11, 0.15)", borderRadius: 16, padding: 18 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-              <span style={{ fontSize: 18 }}>🚍</span>
-              <span style={{ fontWeight: 900, fontSize: 14, color: "#f59e0b" }}>BMTC Commuter Passes</span>
-            </div>
-            
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                <div style={{ background: "rgba(255, 255, 255, 0.02)", border: "1px solid rgba(255, 255, 255, 0.05)", borderRadius: 12, padding: 12 }}>
-                  <div style={{ fontSize: 10, fontWeight: 800, color: C.muted, textTransform: "uppercase" }}>Ordinary Bus Passes</div>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: C.text, marginTop: 4 }}>Daily Pass: ₹70</div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: C.text, marginTop: 2 }}>Monthly Pass: ₹1,050</div>
-                  <div style={{ fontSize: 10.5, color: C.muted, marginTop: 4 }}>Valid on all non-AC blue and green buses.</div>
+          {/* TAB 1: ORDINARY BUS SLABS */}
+          {guideTab === "ordinary" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div style={{ background: "rgba(16, 185, 129, 0.05)", border: "1px solid rgba(16, 185, 129, 0.2)", borderRadius: 12, padding: "10px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: "#10b981" }}>BMTC Ordinary Service Fare (Annexure - 1)</div>
+                  <div style={{ fontSize: 11, color: C.muted }}>Revised w.e.f. 04/05.01.2025 • Stages 1 to 25 (up to 50 km)</div>
                 </div>
-                <div style={{ background: "rgba(255, 255, 255, 0.02)", border: "1px solid rgba(255, 255, 255, 0.05)", borderRadius: 12, padding: 12 }}>
-                  <div style={{ fontSize: 10, fontWeight: 800, color: C.muted, textTransform: "uppercase" }}>AC Vajra Bus Passes</div>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: C.text, marginTop: 4 }}>Daily Pass: ₹120</div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: C.text, marginTop: 2 }}>Monthly Pass: ₹1,500</div>
-                  <div style={{ fontSize: 10.5, color: C.muted, marginTop: 4 }}>Valid on all non-AC buses and AC Vajra service buses. Excludes Vayu Vajra Airport lines.</div>
-                </div>
+                <div style={{ fontSize: 11, color: C.text, fontWeight: 700 }}>Beyond 50 km: Flat ₹32.00</div>
               </div>
-              
-              <div style={{ fontSize: 11, color: C.muted, borderLeft: `2.5px solid #f59e0b`, paddingLeft: 10, lineHeight: 1.4 }}>
-                <strong>Note</strong>: A valid Government ID (Aadhaar, DL, Voter ID) or BMTC Identity Card must be shown to the conductor along with the pass during travel.
+
+              <div style={{ maxHeight: 360, overflowY: "auto", border: `1px solid ${C.border2}`, borderRadius: 12 }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, textAlign: "left" }}>
+                  <thead style={{ position: "sticky", top: 0, background: C.surface, zIndex: 1 }}>
+                    <tr style={{ borderBottom: `1.5px solid ${C.border2}` }}>
+                      <th style={{ padding: "10px 12px", color: C.muted, fontWeight: 800 }}>STAGE</th>
+                      <th style={{ padding: "10px 12px", color: C.muted, fontWeight: 800 }}>DISTANCE</th>
+                      <th style={{ padding: "10px 12px", color: "#10b981", fontWeight: 800 }}>ADULT FARE</th>
+                      <th style={{ padding: "10px 12px", color: C.muted, fontWeight: 800 }}>CHILD FARE</th>
+                      <th style={{ padding: "10px 12px", color: C.accent, fontWeight: 800 }}>SENIOR CITIZENS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ORDINARY_SLABS_2025.map((row) => (
+                      <tr key={row.stage} style={{ borderBottom: `1px solid ${C.border}`, background: row.stage % 2 === 0 ? "rgba(255,255,255,0.015)" : "transparent" }}>
+                        <td style={{ padding: "8px 12px", fontWeight: 700, color: C.text }}>Stage {row.stage}</td>
+                        <td style={{ padding: "8px 12px", color: C.muted }}>{row.dist}</td>
+                        <td style={{ padding: "8px 12px", fontWeight: 800, color: "#10b981" }}>{row.adult}</td>
+                        <td style={{ padding: "8px 12px", fontWeight: 600, color: C.text }}>{row.child}</td>
+                        <td style={{ padding: "8px 12px", fontWeight: 700, color: C.accent }}>{row.senior}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
-          </div>
+          )}
 
-          <div style={{ background: "rgba(255, 255, 255, 0.02)", border: `1px solid ${C.border2}`, borderRadius: 16, padding: 18 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-              <span style={{ fontSize: 18 }}>🎫</span>
-              <span style={{ fontWeight: 900, fontSize: 14, color: C.text }}>BMTC Ticket Fares (By Stage)</span>
+          {/* TAB 2: VAJRA AC SLABS */}
+          {guideTab === "vajra" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div style={{ background: "rgba(59, 130, 246, 0.05)", border: "1px solid rgba(59, 130, 246, 0.2)", borderRadius: 12, padding: "10px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: "#3b82f6" }}>Vajra Air-Conditioned Services (Annexure - 2)</div>
+                  <div style={{ fontSize: 11, color: C.muted }}>Revised w.e.f. 04/05.01.2025 • Basic Fare + 5% GST Included • Stages 1 to 25</div>
+                </div>
+                <div style={{ fontSize: 11, color: C.text, fontWeight: 700 }}>Beyond 50 km: Flat ₹65.00</div>
+              </div>
+
+              <div style={{ maxHeight: 360, overflowY: "auto", border: `1px solid ${C.border2}`, borderRadius: 12 }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, textAlign: "left" }}>
+                  <thead style={{ position: "sticky", top: 0, background: C.surface, zIndex: 1 }}>
+                    <tr style={{ borderBottom: `1.5px solid ${C.border2}` }}>
+                      <th style={{ padding: "10px 10px", color: C.muted, fontWeight: 800 }}>STAGE</th>
+                      <th style={{ padding: "10px 10px", color: C.muted, fontWeight: 800 }}>DISTANCE</th>
+                      <th style={{ padding: "10px 10px", color: C.muted, fontWeight: 600 }}>BASIC</th>
+                      <th style={{ padding: "10px 10px", color: C.muted, fontWeight: 600 }}>GST 5%</th>
+                      <th style={{ padding: "10px 10px", color: "#3b82f6", fontWeight: 800 }}>ADULT TOTAL</th>
+                      <th style={{ padding: "10px 10px", color: C.muted, fontWeight: 800 }}>CHILD</th>
+                      <th style={{ padding: "10px 10px", color: C.accent, fontWeight: 800 }}>SENIOR</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {VAJRA_SLABS_2025.map((row) => (
+                      <tr key={row.stage} style={{ borderBottom: `1px solid ${C.border}`, background: row.stage % 2 === 0 ? "rgba(255,255,255,0.015)" : "transparent" }}>
+                        <td style={{ padding: "8px 10px", fontWeight: 700, color: C.text }}>Stage {row.stage}</td>
+                        <td style={{ padding: "8px 10px", color: C.muted }}>{row.dist}</td>
+                        <td style={{ padding: "8px 10px", color: C.muted }}>{row.basic}</td>
+                        <td style={{ padding: "8px 10px", color: C.muted }}>{row.gst}</td>
+                        <td style={{ padding: "8px 10px", fontWeight: 800, color: "#3b82f6" }}>{row.adult}</td>
+                        <td style={{ padding: "8px 10px", fontWeight: 600, color: C.text }}>{row.child}</td>
+                        <td style={{ padding: "8px 10px", fontWeight: 700, color: C.accent }}>{row.senior}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-            
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, textAlign: "left" }}>
-              <thead>
-                <tr style={{ borderBottom: `1.5px solid ${C.border2}` }}>
-                  <th style={{ padding: "8px 0", color: C.muted }}>STAGE</th>
-                  <th style={{ padding: "8px 0", color: C.muted }}>DISTANCE</th>
-                  <th style={{ padding: "8px 0", color: C.muted }}>ORDINARY FARE</th>
-                  <th style={{ padding: "8px 0", color: C.muted }}>AC VAJRA FARE</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[
-                  { stage: "Stage 1", dist: "1 - 2 km", ord: "₹5", ac: "₹10" },
-                  { stage: "Stage 2", dist: "3 - 4 km", ord: "₹10", ac: "₹15" },
-                  { stage: "Stage 3", dist: "5 - 6 km", ord: "₹15", ac: "₹20" },
-                  { stage: "Stage 4", dist: "7 - 8 km", ord: "₹15", ac: "₹25" },
-                  { stage: "Stage 5", dist: "9 - 10 km", ord: "₹20", ac: "₹30" },
-                  { stage: "Stage 10+", dist: "20+ km", ord: "₹25", ac: "₹50" }
-                ].map((row, rIdx) => (
-                  <tr key={rIdx} style={{ borderBottom: `1px solid ${C.border}` }}>
-                    <td style={{ padding: "8px 0", fontWeight: 700, color: C.text }}>{row.stage}</td>
-                    <td style={{ padding: "8px 0", color: C.muted }}>{row.dist}</td>
-                    <td style={{ padding: "8px 0", fontWeight: 700, color: "#10b981" }}>{row.ord}</td>
-                    <td style={{ padding: "8px 0", fontWeight: 700, color: C.accent }}>{row.ac}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          )}
+
+          {/* TAB 3: VAYU VAJRA AIRPORT NETWORK */}
+          {guideTab === "vayuvajra" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div style={{ background: "rgba(245, 158, 11, 0.05)", border: "1px solid rgba(245, 158, 11, 0.2)", borderRadius: 12, padding: "10px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: "#f59e0b" }}>Vayu Vajra Kempegowda International Airport (KIA) Network</div>
+                  <div style={{ fontSize: 11, color: C.muted }}>Official Frequency & Route Schedule w.e.f. 17.09.2026 • 21 Key City Corridors</div>
+                </div>
+                <div style={{ fontSize: 11, color: C.text, fontWeight: 700 }}>Fare: ₹150 – ₹310</div>
+              </div>
+
+              <div style={{ maxHeight: 360, overflowY: "auto", border: `1px solid ${C.border2}`, borderRadius: 12 }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, textAlign: "left" }}>
+                  <thead style={{ position: "sticky", top: 0, background: C.surface, zIndex: 1 }}>
+                    <tr style={{ borderBottom: `1.5px solid ${C.border2}` }}>
+                      <th style={{ padding: "10px 12px", color: C.muted, fontWeight: 800 }}>ROUTE</th>
+                      <th style={{ padding: "10px 12px", color: C.muted, fontWeight: 800 }}>DESTINATION / ORIGIN</th>
+                      <th style={{ padding: "10px 12px", color: C.muted, fontWeight: 800 }}>KEY VIA STOPS</th>
+                      <th style={{ padding: "10px 12px", color: "#f59e0b", fontWeight: 800 }}>EST. TIME</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {VAYU_VAJRA_ROUTES_DATA.map((row) => (
+                      <tr key={row.route} style={{ borderBottom: `1px solid ${C.border}` }}>
+                        <td style={{ padding: "8px 12px", fontWeight: 800, color: "#f59e0b" }}>{row.route}</td>
+                        <td style={{ padding: "8px 12px", fontWeight: 700, color: C.text }}>{row.dest}</td>
+                        <td style={{ padding: "8px 12px", color: C.muted, fontSize: 11 }}>{row.via}</td>
+                        <td style={{ padding: "8px 12px", fontWeight: 700, color: C.accent }}>{row.time}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: PASSES & METRO */}
+          {guideTab === "passes" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div style={{ background: "rgba(245, 158, 11, 0.04)", border: "1px solid rgba(245, 158, 11, 0.15)", borderRadius: 16, padding: 18 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                  <span style={{ fontSize: 18 }}>🚍</span>
+                  <span style={{ fontWeight: 900, fontSize: 14, color: "#f59e0b" }}>BMTC Commuter Passes</span>
+                </div>
+                
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                  <div style={{ background: "rgba(255, 255, 255, 0.02)", border: "1px solid rgba(255, 255, 255, 0.05)", borderRadius: 12, padding: 12 }}>
+                    <div style={{ fontSize: 10, fontWeight: 800, color: C.muted, textTransform: "uppercase" }}>Ordinary Bus Passes</div>
+                    <div style={{ fontSize: 13, fontWeight: 800, color: C.text, marginTop: 4 }}>Daily Pass: ₹70</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: C.text, marginTop: 2 }}>Monthly Pass: ₹1,050</div>
+                    <div style={{ fontSize: 10.5, color: C.muted, marginTop: 4 }}>Valid on all non-AC blue and green buses across Bengaluru.</div>
+                  </div>
+                  <div style={{ background: "rgba(255, 255, 255, 0.02)", border: "1px solid rgba(255, 255, 255, 0.05)", borderRadius: 12, padding: 12 }}>
+                    <div style={{ fontSize: 10, fontWeight: 800, color: C.muted, textTransform: "uppercase" }}>AC Vajra Bus Passes</div>
+                    <div style={{ fontSize: 13, fontWeight: 800, color: C.text, marginTop: 4 }}>Daily Pass: ₹120</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: C.text, marginTop: 2 }}>Monthly Pass: ₹1,500</div>
+                    <div style={{ fontSize: 10.5, color: C.muted, marginTop: 4 }}>Valid on all non-AC buses and AC Vajra service buses (excludes Vayu Vajra).</div>
+                  </div>
+                </div>
+
+                <div style={{ fontSize: 11, color: C.muted, borderLeft: `2.5px solid #f59e0b`, paddingLeft: 10, marginTop: 12, lineHeight: 1.4 }}>
+                  <strong>Note</strong>: A valid Government ID (Aadhaar, DL, Voter ID) or BMTC Identity Card must be shown to the conductor along with the pass during travel.
+                </div>
+              </div>
+
+              <div style={{ background: "rgba(6, 182, 212, 0.04)", border: "1px solid rgba(6, 182, 212, 0.15)", borderRadius: 16, padding: 18 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                  <span style={{ fontSize: 18 }}>🚇</span>
+                  <span style={{ fontWeight: 900, fontSize: 14, color: "#06b6d4" }}>Namma Metro Smart Card (Varshik)</span>
+                </div>
+                
+                <ul style={{ fontSize: 12, color: C.text, lineHeight: 1.6, paddingLeft: 20, margin: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+                  <li><strong>Discounted Fares</strong>: Smart card users enjoy a flat <strong>5% discount</strong> on all single-trip token fares.</li>
+                  <li><strong>Minimum Balance</strong>: A minimum balance of <strong>₹50</strong> (stored on card) is required to enter the gates.</li>
+                  <li><strong>Recharge Channels</strong>: Card top-ups can be done via Metro Station Ticket Counters, online portals, WhatsApp chat services, or the official Namma Metro mobile app.</li>
+                  <li><strong>Validity</strong>: Smart cards are valid for 1 year from the last date of top-up.</li>
+                </ul>
+              </div>
+            </div>
+          )}
 
         </div>
 

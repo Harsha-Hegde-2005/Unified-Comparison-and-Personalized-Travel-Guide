@@ -116,19 +116,36 @@ If GTFS schedules are missing, travel times are estimated by dividing distance b
 
 ## 6. Fare Calculation
 
-Fares are resolved in [fare.py](file:///c:/Users/Harsh/Downloads/BMTC_fixed/backend/modes/bmtc/features/fare.py) by mapping distance to slab rates and adding surcharges:
+Fares are resolved in [fare.py](file:///c:/Users/Harsh/Downloads/BMTC_fixed/backend/modes/bmtc/features/fare.py) by mapping distance to slab rates (official revised gazette w.e.f. 04/05.01.2025) and adding applicable surcharges:
 
-### Slab Rates Table (in Rs.)
+### Revised Slab Rates (w.e.f. 04/05.01.2025)
 
-| Distance Slab | Ordinary Buses | Vajra (AC) Buses |
-| :--- | :--- | :--- |
-| $\le 2\text{ km}$ | ₹10 | ₹20 |
-| $\le 4\text{ km}$ | ₹15 | ₹30 |
-| $\le 6\text{ km}$ | ₹20 | ₹40 |
-| $\le 10\text{ km}$ | ₹25 | ₹50 |
-| $\le 15\text{ km}$ | ₹30 | ₹60 |
-| $\le 20\text{ km}$ | ₹35 | ₹70 |
-| $> 20\text{ km}$ | ₹40 (default) | ₹80 (default) |
+#### Ordinary Services (Annexure-1)
+| Stage | Distance (km) | Adult (₹) | Child (₹) | Senior Citizen (₹) |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | $\le 2.0$ | ₹6.00 | ₹3.00 | ₹5.00 |
+| 2 | $\le 4.0$ | ₹12.00 | ₹6.00 | ₹9.00 |
+| 3 | $\le 6.0$ | ₹18.00 | ₹9.00 | ₹14.00 |
+| 4–5 | $\le 10.0$ | ₹23.00 | ₹12.00 | ₹18.00 |
+| 6–7 | $\le 14.0$ | ₹24.00 | ₹12.00 | ₹18.00 |
+| 8–10 | $\le 20.0$ | ₹28.00 | ₹14.00 | ₹21.00 |
+| 11–20 | $\le 40.0$ | ₹30.00 | ₹15.00 | ₹23.00 |
+| 21–25+ | $> 40.0$ | ₹32.00 | ₹16.00 | ₹24.00 |
+
+#### Vajra AC Services (Annexure-2, with 5% GST)
+| Stage | Distance (km) | Adult Basic | GST 5% | Adult Total (₹) | Child (₹) | Senior Citizen (₹) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | $\le 2.0$ | ₹14.29 | ₹0.71 | ₹15.00 | ₹10.00 | ₹15.00 |
+| 2 | $\le 4.0$ | ₹19.05 | ₹0.95 | ₹20.00 | ₹10.00 | ₹15.00 |
+| 3 | $\le 6.0$ | ₹23.81 | ₹1.19 | ₹25.00 | ₹15.00 | ₹20.00 |
+| 4–5 | $\le 10.0$ | ₹28.57 | ₹1.43 | ₹30.00 | ₹15.00 | ₹25.00 |
+| 6–7 | $\le 14.0$ | ₹33.33 | ₹1.67 | ₹35.00 | ₹20.00 | ₹30.00 |
+| 8–10 | $\le 20.0$ | ₹38.09 | ₹1.91 | ₹40.00 | ₹20.00 | ₹30.00 |
+| 11–13 | $\le 26.0$ | ₹42.86 | ₹2.14 | ₹45.00 | ₹25.00 | ₹35.00 |
+| 14–16 | $\le 32.0$ | ₹47.62 | ₹2.38 | ₹50.00 | ₹25.00 | ₹40.00 |
+| 17–19 | $\le 38.0$ | ₹52.38 | ₹2.62 | ₹55.00 | ₹30.00 | ₹45.00 |
+| 20–22 | $\le 44.0$ | ₹57.14 | ₹2.86 | ₹60.00 | ₹30.00 | ₹45.00 |
+| 23–25+ | $> 44.0$ | ₹61.90 | ₹3.10 | ₹65.00 | ₹35.00 | ₹50.00 |
 
 ### Surcharges
 * **Electronic City (ELC) Flyover Surcharge**: +₹7

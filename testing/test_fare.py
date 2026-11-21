@@ -24,20 +24,45 @@ class TestBmtcFare:
         assert bmtc_fare(4.0)  == 12
         assert bmtc_fare(10.0) == 23
         assert bmtc_fare(30.0) == 30
+        assert bmtc_fare(50.0) == 32
 
     def test_between_slabs_uses_next_slab(self):
         assert bmtc_fare(3.0) == 12   # between 2 and 4 km → Rs.12
 
     def test_beyond_max_slab_returns_default(self):
-        assert bmtc_fare(31.0) == 32
+        assert bmtc_fare(42.0) == 32
         assert bmtc_fare(100.0) == 32
 
     def test_fare_is_int(self):
         assert isinstance(bmtc_fare(5.5), int)
 
     def test_vajra_routes_use_premium_slab(self):
-        assert bmtc_fare(2.0, "MF-211AC") == 12
+        assert bmtc_fare(2.0, "MF-211AC") == 15
         assert bmtc_fare(10.0, "V-500HK") == 30
+        assert bmtc_fare(50.0, "V-500HK") == 65
+        assert bmtc_fare(60.0, "V-500HK") == 65
+
+    def test_passenger_types_ordinary(self):
+        # Ordinary 2km: Adult 6, Child 3, Senior 5
+        assert bmtc_fare(2.0, passenger_type="adult") == 6
+        assert bmtc_fare(2.0, passenger_type="child") == 3
+        assert bmtc_fare(2.0, passenger_type="senior") == 5
+
+        # Ordinary 10km: Adult 23, Child 12, Senior 18
+        assert bmtc_fare(10.0, passenger_type="adult") == 23
+        assert bmtc_fare(10.0, passenger_type="child") == 12
+        assert bmtc_fare(10.0, passenger_type="senior") == 18
+
+    def test_passenger_types_vajra(self):
+        # Vajra 2km: Adult 15, Child 10, Senior 15
+        assert bmtc_fare(2.0, "V-335E", passenger_type="adult") == 15
+        assert bmtc_fare(2.0, "V-335E", passenger_type="child") == 10
+        assert bmtc_fare(2.0, "V-335E", passenger_type="senior") == 15
+
+        # Vajra 10km: Adult 30, Child 15, Senior 25
+        assert bmtc_fare(10.0, "V-335E", passenger_type="adult") == 30
+        assert bmtc_fare(10.0, "V-335E", passenger_type="child") == 15
+        assert bmtc_fare(10.0, "V-335E", passenger_type="senior") == 25
 
 
 class TestFareCategory:

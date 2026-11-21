@@ -7,8 +7,16 @@ Fare utilities for ordinary, Vajra/AC, KIA airport, and toll-inclusive BMTC pric
 from core.config import (
     ORDINARY_FARE_SLABS,
     ORDINARY_FARE_DEFAULT,
+    ORDINARY_CHILD_FARE_SLABS,
+    ORDINARY_CHILD_FARE_DEFAULT,
+    ORDINARY_SENIOR_FARE_SLABS,
+    ORDINARY_SENIOR_FARE_DEFAULT,
     VAJRA_FARE_SLABS,
     VAJRA_FARE_DEFAULT,
+    VAJRA_CHILD_FARE_SLABS,
+    VAJRA_CHILD_FARE_DEFAULT,
+    VAJRA_SENIOR_FARE_SLABS,
+    VAJRA_SENIOR_FARE_DEFAULT,
     KIA_FARE_SLABS,
     KIA_FARE_DEFAULT,
     TOLL_STOP_SURCHARGES,
@@ -47,12 +55,23 @@ def fare_category_for_route(route_no: str) -> str:
     return "vajra" if is_vajra_route(route_no) else "ordinary"
 
 
-def bmtc_fare(distance_km: float, route_no: str | None = None) -> int:
-    """Return the base BMTC fare (Rs) for a given distance and route type."""
+def bmtc_fare(distance_km: float, route_no: str | None = None, passenger_type: str = "adult") -> int:
+    """Return the base BMTC fare (Rs) for a given distance, route type, and passenger category."""
+    ptype = (passenger_type or "adult").lower().strip()
     if route_no and is_kia_route(route_no):
         return _fare_from_slab(distance_km, KIA_FARE_SLABS, KIA_FARE_DEFAULT)
     if route_no and is_vajra_route(route_no):
+        if ptype == "child":
+            return _fare_from_slab(distance_km, VAJRA_CHILD_FARE_SLABS, VAJRA_CHILD_FARE_DEFAULT)
+        elif ptype in ("senior", "senior_citizen", "senior citizen", "elderly"):
+            return _fare_from_slab(distance_km, VAJRA_SENIOR_FARE_SLABS, VAJRA_SENIOR_FARE_DEFAULT)
         return _fare_from_slab(distance_km, VAJRA_FARE_SLABS, VAJRA_FARE_DEFAULT)
+
+    # Ordinary service
+    if ptype == "child":
+        return _fare_from_slab(distance_km, ORDINARY_CHILD_FARE_SLABS, ORDINARY_CHILD_FARE_DEFAULT)
+    elif ptype in ("senior", "senior_citizen", "senior citizen", "elderly"):
+        return _fare_from_slab(distance_km, ORDINARY_SENIOR_FARE_SLABS, ORDINARY_SENIOR_FARE_DEFAULT)
     return _fare_from_slab(distance_km, ORDINARY_FARE_SLABS, ORDINARY_FARE_DEFAULT)
 
 
@@ -66,9 +85,9 @@ def segment_toll(seg_stops: list[str]) -> int:
     return (7 if elc else 0) + (5 if nice else 0)
 
 
-def segment_fare_breakdown(route_no: str, distance_km: float, seg_stops: list[str]) -> dict:
+def segment_fare_breakdown(route_no: str, distance_km: float, seg_stops: list[str], passenger_type: str = "adult") -> dict:
     """Return base fare, toll add-on, total fare, and pricing category."""
-    base_fare = bmtc_fare(distance_km, route_no)
+    base_fare = bmtc_fare(distance_km, route_no, passenger_type=passenger_type)
     toll = segment_toll(seg_stops)
     fare_category = fare_category_for_route(route_no)
     return {
@@ -77,4 +96,5 @@ def segment_fare_breakdown(route_no: str, distance_km: float, seg_stops: list[st
         "toll": toll,
         "total_fare": base_fare + toll,
         "has_toll": bool(toll),
+        "passenger_type": passenger_type,
     }
