@@ -303,44 +303,61 @@ class _GoogleMapViewState extends State<GoogleMapView> {
       );
     }
 
-    // 4b. Live BMTC Bus Pins (from GTFS-RT)
-    if (widget.showLiveBuses && widget.liveBuses.isNotEmpty) {
+    // 4b. Live BMTC Bus Pins (approaching buses only — never plot wrong-direction clutter)
+    final approachingLiveBuses = widget.liveBuses
+        .where((b) => b['direction_status'] == 'approaching' || b['direction_status'] == 'en_route')
+        .take(5)
+        .toList();
+
+    if (widget.showLiveBuses && approachingLiveBuses.isNotEmpty) {
       final recId = (widget.nearestLiveBus?['vehicle_id'] ?? widget.nearestLiveBus?['vehicle_label'])?.toString();
-      for (final bus in widget.liveBuses) {
+      for (final bus in approachingLiveBuses) {
         final bLat = (bus['lat'] as num?)?.toDouble();
         final bLng = (bus['lng'] as num?)?.toDouble();
         if (bLat == null || bLng == null) continue;
         final vid = (bus['vehicle_id'] ?? bus['vehicle_label'])?.toString();
         final isRec = bus['recommended'] == true || (recId != null && vid == recId);
-        final dirStatus = bus['direction_status']?.toString() ?? '';
-        final isPassed = dirStatus == 'passed_boarding' || dirStatus == 'opposite_direction';
-        final Color pinColor = isRec
-            ? AppTheme.green
-            : (isPassed ? const Color(0xFF64748B) : AppTheme.bmtcColor);
-        final routeLabel = bus['route_short_name']?.toString() ?? 'BUS';
+        final Color pinColor = isRec ? const Color(0xFF059669) : AppTheme.bmtcColor;
+        final routeLabel = (bus['route_short_name']?.toString() ?? 'BUS').split(' ').first;
         final etaVal = bus['eta_minutes'];
-        final badgeTxt = etaVal != null ? '$routeLabel · ${etaVal}m' : routeLabel;
-        final bearingDeg = (bus['bearing'] as num?)?.toDouble() ?? 0.0;
+        final badgeTxt = etaVal != null ? '${isRec ? '★ ' : ''}$routeLabel · ${etaVal}m' : routeLabel;
 
         markers.add(
           fm.Marker(
             point: ll.LatLng(bLat, bLng),
-            width: 110,
+            width: 118,
             height: 36,
             child: Center(
-              child: Tooltip(
-                message: '🚌 $routeLabel (${bus['vehicle_label'] ?? 'Live'})\n'
-                    '${etaVal != null ? 'ETA: $etaVal min' : 'Active'}'
-                    '${bus['current_stop_name'] != null && bus['current_stop_name'].toString().isNotEmpty ? ' · At ${bus['current_stop_name']}' : ''}',
+              child: GestureDetector(
+                onTap: () {
+                  final plate = bus['vehicle_label']?.toString() ?? 'Live';
+                  final curStop = bus['current_stop_name']?.toString() ?? '';
+                  final headsign = bus['headsign']?.toString() ?? '';
+                  final stopsAway = bus['stops_away'];
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      behavior: SnackBarBehavior.floating,
+                      backgroundColor: pinColor,
+                      duration: const Duration(seconds: 4),
+                      content: Text(
+                        '🚌 Bus $routeLabel ($plate) · ${etaVal != null ? '$etaVal min away' : 'Live'}'
+                        '${stopsAway != null ? ' ($stopsAway stops)' : ''}'
+                        '${curStop.isNotEmpty ? '\nNear: $curStop' : ''}'
+                        '${headsign.isNotEmpty ? ' · Towards $headsign' : ''}',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
+                      ),
+                    ),
+                  );
+                },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: pinColor,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white, width: 1.8),
+                    border: Border.all(color: Colors.white, width: 2.0),
                     boxShadow: [
                       BoxShadow(
-                        color: pinColor.withValues(alpha: isRec ? 0.55 : 0.35),
+                        color: pinColor.withValues(alpha: isRec ? 0.5 : 0.32),
                         blurRadius: isRec ? 10 : 5,
                         spreadRadius: isRec ? 2 : 0,
                       ),
@@ -349,17 +366,14 @@ class _GoogleMapViewState extends State<GoogleMapView> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Transform.rotate(
-                        angle: bearingDeg * (3.141592653589793 / 180),
-                        child: const Icon(Icons.navigation_rounded, size: 11, color: Colors.white),
-                      ),
+                      const Icon(Icons.directions_bus_rounded, size: 12, color: Colors.white),
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
                           badgeTxt,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 9.5,
+                            fontSize: 10,
                             fontWeight: FontWeight.w800,
                           ),
                           overflow: TextOverflow.ellipsis,
@@ -563,14 +577,14 @@ class _GoogleMapViewState extends State<GoogleMapView> {
                   ],
                 ),
               ),
-            if (widget.showLiveBuses && widget.liveBuses.isNotEmpty)
+            if (widget.showLiveBuses && approachingLiveBuses.isNotEmpty)
               Positioned(
                 bottom: 10,
                 left: 10,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
-                    color: AppTheme.green.withValues(alpha: 0.94),
+                    color: const Color(0xFF059669).withValues(alpha: 0.94),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: Colors.white, width: 1.2),
                     boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6)],
@@ -581,7 +595,7 @@ class _GoogleMapViewState extends State<GoogleMapView> {
                       const Icon(Icons.radar_rounded, size: 13, color: Colors.white),
                       const SizedBox(width: 5),
                       Text(
-                        'LIVE · ${widget.liveBuses.length} BMTC bus${widget.liveBuses.length == 1 ? '' : 'es'}',
+                        'LIVE · ${approachingLiveBuses.length} approaching',
                         style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
                       ),
                     ],

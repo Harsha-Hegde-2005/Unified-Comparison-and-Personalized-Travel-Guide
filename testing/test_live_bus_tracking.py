@@ -186,3 +186,47 @@ def test_fastapi_live_endpoints_offline_safe(monkeypatch):
     r_nearby = client.get("/api/bmtc/live/nearby", params={"lat": 12.9716, "lng": 77.5946})
     assert r_nearby.status_code == 200
     assert "buses" in r_nearby.json()
+
+
+def test_reverse_direction_bus_on_alight_side_is_rejected(monkeypatch):
+    """A bus on the Konappana side heading NW back toward Silk Board must be opposite_direction, not approaching."""
+    now_epoch = int(time.time())
+    v_rev = {
+        "vehicle_id": "KA51REV01",
+        "vehicle_label": "KA51REV01",
+        "trip_id": "T_REV",
+        "route_id": "R600F",
+        "route_short_name": "600-F",
+        "route_long_name": "Banashankari <-> Attibele",
+        "headsign": "Banashankari Bus Station",
+        "direction_id": "1",
+        "lat": 12.8847,
+        "lng": 77.6426,
+        "bearing": 328.0,  # Heading NW back to Silk Board (opposite of Silk Board -> Konappana 143 deg)
+        "speed_kmh": 22.0,
+        "current_stop_seq": 14,
+        "current_stop_id": "KDL",
+        "current_stop_name": "Kudlu Gate",
+        "timestamp": now_epoch - 15,
+    }
+    monkeypatch.setitem(live_tracker._short_to_route_ids, "600F", ["R600F"])
+    monkeypatch.setitem(live_tracker._rt_state, "fetched_at", float(now_epoch))
+    monkeypatch.setitem(live_tracker._rt_state, "failed_at", 0.0)
+    monkeypatch.setitem(live_tracker._rt_state, "feed_timestamp", now_epoch)
+    monkeypatch.setitem(live_tracker._rt_state, "vehicles", [v_rev])
+    monkeypatch.setitem(live_tracker._rt_state, "vehicles_by_route", {"R600F": [v_rev]})
+    monkeypatch.setitem(live_tracker._rt_state, "trip_updates", {})
+    monkeypatch.setitem(live_tracker._rt_state, "last_error", None)
+
+    res = live_tracker.get_live_buses_for_route(
+        "600-F",
+        board_lat=12.9174,
+        board_lng=77.6238,
+        alight_lat=12.8520,
+        alight_lng=77.6745,
+        board_stop_name="Central Silk Board",
+        alight_stop_name="Konappana Agrahara",
+    )
+    assert res["approaching_count"] == 0
+    assert res["buses"][0]["direction_status"] == "opposite_direction"
+

@@ -536,6 +536,8 @@ def get_live_buses_for_route(
         board_tu_seq = None
         alight_tu_seq = None
         board_arr_epoch = None
+        board_tu_coord = None
+        post_board_coords: list[tuple[int, float, float]] = []
         if tu:
             for stu in tu.get("stus", []):
                 st_meta = _stops_map.get(stu["stop_id"])
@@ -543,6 +545,8 @@ def get_live_buses_for_route(
                     continue
                 st_name_l = st_meta[0].strip().lower()
                 st_lat, st_lng = st_meta[1], st_meta[2]
+                if board_tu_seq is not None and stu["seq"] > board_tu_seq:
+                    post_board_coords.append((stu["seq"], st_lat, st_lng))
                 if board_arr_epoch is None:
                     is_board_match = (
                         (norm_board and (norm_board in st_name_l or st_name_l in norm_board))
@@ -550,6 +554,7 @@ def get_live_buses_for_route(
                     )
                     if is_board_match:
                         board_tu_seq = stu["seq"]
+                        board_tu_coord = (st_lat, st_lng)
                         if stu["arrival_epoch"] > now_epoch - 60:
                             board_arr_epoch = stu["arrival_epoch"]
                 if alight_tu_seq is None:
@@ -560,20 +565,55 @@ def get_live_buses_for_route(
                     if is_alight_match:
                         alight_tu_seq = stu["seq"]
 
-        if board_arr_epoch is not None:
+        tu_confirmed_forward = (
+            board_tu_seq is not None and alight_tu_seq is not None and alight_tu_seq > board_tu_seq
+        )
+
+        # Reject trips whose future stops after boarding actually go away from the destination
+        tu_post_goes_reverse = False
+        if board_tu_coord is not None and alight_tu_seq is None and travel_bearing is not None and post_board_coords:
+            ref_post = post_board_coords[min(2, len(post_board_coords) - 1)]
+            if _haversine_km(board_tu_coord[0], board_tu_coord[1], ref_post[1], ref_post[2]) > 0.3:
+                post_brg = _bearing_deg(board_tu_coord[0], board_tu_coord[1], ref_post[1], ref_post[2])
+                if _angle_diff_deg(post_brg, travel_bearing) > 105.0:
+                    tu_post_goes_reverse = True
+
+        # Check geometrically if the bus is already past boarding on the alighting side of the corridor
+        past_board_along_corridor = False
+        if (
+            not tu_confirmed_forward
+            and board_lat is not None
+            and board_lng is not None
+            and travel_bearing is not None
+            and dist_to_board is not None
+            and dist_to_board > 0.35
+        ):
+            brg_from_board = _bearing_deg(board_lat, board_lng, v_lat, v_lng)
+            if _angle_diff_deg(brg_from_board, travel_bearing) <= 75.0:
+                past_board_along_corridor = True
+
+        if tu_post_goes_reverse:
+            direction_status = "opposite_direction"
+        elif board_arr_epoch is not None:
             eta_min = max(0, int(round((board_arr_epoch - now_epoch) / 60.0)))
             eta_source = "gtfs_rt_trip_update"
             cur_seq = v.get("current_stop_seq") or 0
             if board_tu_seq is not None and cur_seq > 0:
                 if alight_tu_seq is not None and alight_tu_seq < board_tu_seq:
                     direction_status = "opposite_direction"
+                elif past_board_along_corridor:
+                    direction_status = (
+                        "passed_boarding"
+                        if (v.get("bearing") is not None and _angle_diff_deg(v["bearing"], travel_bearing) <= 85.0)
+                        else "opposite_direction"
+                    )
                 elif cur_seq <= board_tu_seq:
                     direction_status = "approaching"
                     stops_away = max(0, board_tu_seq - cur_seq)
                 else:
                     direction_status = "passed_boarding"
             else:
-                direction_status = "approaching"
+                direction_status = "opposite_direction" if past_board_along_corridor else "approaching"
 
         # 2. Geometric route-stop sequence fallback when trip_update lacks stop match
         if direction_status == "en_route" and route_stops_coords and board_idx is not None:
@@ -584,10 +624,23 @@ def get_live_buses_for_route(
             near_route_km = _haversine_km(v_lat, v_lng, route_stops_coords[bus_idx][1], route_stops_coords[bus_idx][2])
             if near_route_km <= 2.0:
                 if alight_idx is None or board_idx <= alight_idx:
-                    if bus_idx <= board_idx:
-                        stops_away = board_idx - bus_idx
-                        # Verify heading roughly aligns if right next to boarding
-                        direction_status = "approaching"
+                    if past_board_along_corridor:
+                        direction_status = (
+                            "passed_boarding"
+                            if (v.get("bearing") is not None and travel_bearing is not None and _angle_diff_deg(v["bearing"], travel_bearing) <= 85.0)
+                            else "opposite_direction"
+                        )
+                    elif bus_idx <= board_idx:
+                        if v.get("bearing") is not None and travel_bearing is not None and (dist_to_board or 0) > 0.35:
+                            brg_to_b = _bearing_deg(v_lat, v_lng, board_lat, board_lng) if board_lat is not None else v["bearing"]
+                            if _angle_diff_deg(v["bearing"], brg_to_b) > 105.0 and _angle_diff_deg(v["bearing"], travel_bearing) > 105.0:
+                                direction_status = "opposite_direction"
+                            else:
+                                stops_away = board_idx - bus_idx
+                                direction_status = "approaching"
+                        else:
+                            stops_away = board_idx - bus_idx
+                            direction_status = "approaching"
                     elif alight_idx is not None and bus_idx <= alight_idx:
                         direction_status = "passed_boarding"
                     else:
@@ -596,12 +649,23 @@ def get_live_buses_for_route(
         # 3. Bearing alignment check when still ambiguous
         if direction_status == "en_route" and board_lat is not None and board_lng is not None:
             if dist_to_board is not None and dist_to_board <= 0.25:
-                direction_status = "approaching"
+                if v.get("bearing") is not None and travel_bearing is not None and _angle_diff_deg(v["bearing"], travel_bearing) > 115.0:
+                    direction_status = "opposite_direction"
+                else:
+                    direction_status = "approaching"
+            elif past_board_along_corridor:
+                if v.get("bearing") is not None and travel_bearing is not None and _angle_diff_deg(v["bearing"], travel_bearing) <= 85.0:
+                    direction_status = "passed_boarding"
+                else:
+                    direction_status = "opposite_direction"
             elif v.get("bearing") is not None:
                 brg_to_board = _bearing_deg(v_lat, v_lng, board_lat, board_lng)
                 diff_to_board = _angle_diff_deg(v["bearing"], brg_to_board)
                 if diff_to_board <= 95.0:
-                    direction_status = "approaching"
+                    if travel_bearing is not None and _angle_diff_deg(v["bearing"], travel_bearing) > 115.0 and (dist_to_board or 0) > 0.8:
+                        direction_status = "opposite_direction"
+                    else:
+                        direction_status = "approaching"
                 elif travel_bearing is not None and _angle_diff_deg(v["bearing"], travel_bearing) <= 75.0:
                     # Moving along route corridor, but bearing points away from boarding stop
                     direction_status = "passed_boarding"

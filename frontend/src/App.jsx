@@ -844,6 +844,7 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
   const [loaded, setLoaded] = useState(false);
   const [osmLoaded, setOsmLoaded] = useState(false);
   const [mapReady, setMapReady] = useState(false); // tracks when mapRef.current is first set
+  const [showPassedBuses, setShowPassedBuses] = useState(false);
   const coordsCacheRef = useRef({});
   const [userCoords, setUserCoords] = useState(null);
 
@@ -1720,6 +1721,42 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
     clearLiveMarkers();
     if (!showLiveBuses || !liveBuses || liveBuses.length === 0) return clearLiveMarkers;
 
+    const compassName = (deg) => {
+      if (typeof deg !== "number") return "";
+      const dirs = ["North", "Northeast", "East", "Southeast", "South", "Southwest", "West", "Northwest"];
+      return dirs[Math.round(((deg % 360) / 45)) % 8];
+    };
+
+    const escapeXml = (str) => String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+    const makeBusPillSvgUrl = (text, bg, stroke) => {
+      const safe = escapeXml(text);
+      const width = Math.max(88, Math.min(185, safe.length * 6.8 + 24));
+      const cx = Math.round(width / 2);
+      const svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="34" viewBox="0 0 ${width} 34">
+          <rect x="2" y="2" width="${width - 4}" height="24" rx="12" fill="${bg}" stroke="${stroke}" stroke-width="2"/>
+          <polygon points="${cx - 5},25 ${cx + 5},25 ${cx},32" fill="${bg}" stroke="${stroke}" stroke-width="1.2"/>
+          <text x="${cx}" y="17.5" text-anchor="middle" fill="#ffffff" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="11" font-weight="800">${safe}</text>
+        </svg>
+      `.trim();
+      return {
+        url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg),
+        width,
+        cx,
+      };
+    };
+
+    // Never plot opposite_direction buses on route view; show top approaching (+ optional passed)
+    const approachingBuses = liveBuses.filter(b => b.direction_status === "approaching" || b.direction_status === "en_route").slice(0, 6);
+    const passedBuses = showPassedBuses ? liveBuses.filter(b => b.direction_status === "passed_boarding").slice(0, 4) : [];
+    const busesToShow = [...approachingBuses, ...passedBuses];
+    if (busesToShow.length === 0) return clearLiveMarkers;
+
     const recId = nearestBus?.vehicle_id || nearestBus?.vehicle_label;
 
     if (useOsm && osmLoaded && osmMapRef.current && window.L) {
@@ -1730,23 +1767,24 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
         osmLiveLayerRef.current.addTo(osmMap);
       }
 
-      liveBuses.forEach((bus) => {
+      busesToShow.forEach((bus) => {
         if (bus.lat == null || bus.lng == null) return;
-        const isRec = bus.recommended || (recId && (bus.vehicle_id === recId || bus.vehicle_label === recId));
-        const isPassed = bus.direction_status === "passed_boarding" || bus.direction_status === "opposite_direction";
-        const bg = isRec ? "#10b981" : isPassed ? "#64748b" : "#f97316";
-        const ring = isRec ? "box-shadow: 0 0 0 5px rgba(16,185,129,0.28), 0 4px 12px rgba(0,0,0,0.45);" : "box-shadow: 0 3px 10px rgba(0,0,0,0.4);";
-        const rot = typeof bus.bearing === "number" ? bus.bearing : 0;
-        const etaTxt = bus.eta_minutes != null ? `${bus.eta_minutes}m` : "LIVE";
-        const plateShort = (bus.vehicle_label || bus.route_short_name || "BUS").slice(-8);
+        const isPassed = bus.direction_status === "passed_boarding";
+        const isRec = !isPassed && (bus.recommended || (recId && (bus.vehicle_id === recId || bus.vehicle_label === recId)));
+        const bg = isRec ? "#059669" : isPassed ? "#64748b" : "#ea580c";
+        const ring = isRec ? "box-shadow: 0 0 0 4px rgba(16,185,129,0.28), 0 4px 12px rgba(0,0,0,0.35);" : "box-shadow: 0 3px 10px rgba(0,0,0,0.32);";
+        const shortRoute = String(bus.route_short_name || "BMTC").split(" ")[0];
+        const etaTxt = isPassed ? "Passed" : (bus.eta_minutes != null ? `${bus.eta_minutes}m` : "Live");
+        const prefix = isRec ? "★" : "🚌";
+        const plateShort = (bus.vehicle_label || shortRoute).slice(-10);
+        const dirWord = compassName(bus.bearing);
 
         const html = `
-          <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-85%);pointer-events:auto;">
-            <div style="background:${bg};color:#fff;border:2px solid #fff;border-radius:999px;padding:3px 8px;font-size:10px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:4px;${ring}">
-              <span style="display:inline-block;transform:rotate(${rot}deg);font-size:10px;">▲</span>
-              <span>${bus.route_short_name || "BMTC"} · ${etaTxt}</span>
+          <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-95%);pointer-events:auto;opacity:${isPassed ? 0.85 : 1};">
+            <div style="background:${bg};color:#fff;border:2px solid #fff;border-radius:999px;padding:4px 10px;font-size:11px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:4px;${ring}">
+              <span>${prefix} ${shortRoute} · ${etaTxt}</span>
             </div>
-            <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid ${bg};margin-top:-1px;"></div>
+            <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid ${bg};margin-top:-1px;"></div>
           </div>
         `;
         const icon = window.L.divIcon({
@@ -1757,23 +1795,23 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
         });
         const marker = window.L.marker([bus.lat, bus.lng], {
           icon,
-          zIndexOffset: isRec ? 1200 : isPassed ? 400 : 800,
+          zIndexOffset: isRec ? 1200 : isPassed ? 400 : 850,
         }).addTo(osmLiveLayerRef.current);
 
         const statusBadge = isRec
-          ? "<span style='color:#10b981;font-weight:800'>● Nearest Approaching</span>"
-          : bus.direction_status === "approaching"
-            ? "<span style='color:#f97316;font-weight:700'>● Approaching</span>"
-            : `<span style='color:#94a3b8;font-weight:600'>● ${bus.direction_status === "passed_boarding" ? "Passed Stop" : "Opposite Dir"}</span>`;
+          ? "<span style='color:#059669;font-weight:800'>★ Nearest Bus Coming Your Way</span>"
+          : isPassed
+            ? "<span style='color:#64748b;font-weight:700'>Already Passed Your Boarding Stop</span>"
+            : "<span style='color:#ea580c;font-weight:700'>● Approaching Your Stop</span>";
 
         marker.bindPopup(`
-          <div style="font-family:system-ui,sans-serif;min-width:190px;line-height:1.45">
-            <div style="font-weight:800;font-size:13px;">🚌 ${bus.route_short_name || "BMTC"} · ${plateShort}</div>
+          <div style="font-family:system-ui,sans-serif;min-width:210px;line-height:1.45">
+            <div style="font-weight:800;font-size:13.5px;color:#0f172a;">🚌 Bus ${bus.route_short_name || "BMTC"} · ${plateShort}</div>
             <div style="font-size:11px;margin:3px 0;">${statusBadge}</div>
-            ${bus.eta_minutes != null ? `<div style="font-size:12px;font-weight:700;color:#0f172a;">ETA: ${bus.eta_minutes} min ${bus.stops_away != null ? `(${bus.stops_away} stops away)` : ""}</div>` : ""}
-            ${bus.current_stop_name ? `<div style="font-size:11px;color:#475569;">At: ${bus.current_stop_name}</div>` : ""}
-            ${bus.headsign ? `<div style="font-size:10px;color:#64748b;">Towards: ${bus.headsign}</div>` : ""}
-            <div style="font-size:10px;color:#64748b;margin-top:3px;">Updated ${bus.last_seen_sec_ago ?? 0}s ago ${bus.speed_kmh ? `· ${bus.speed_kmh} km/h` : ""}</div>
+            ${!isPassed && bus.eta_minutes != null ? `<div style="font-size:12.5px;font-weight:800;color:#059669;">Arriving in ${bus.eta_minutes} min ${bus.stops_away != null ? `(${bus.stops_away} stops away)` : ""}</div>` : ""}
+            ${bus.current_stop_name ? `<div style="font-size:11px;color:#334155;">Near: <strong>${bus.current_stop_name}</strong></div>` : ""}
+            ${bus.headsign ? `<div style="font-size:11px;color:#475569;">Towards: ${bus.headsign}${dirWord ? ` (${dirWord})` : ""}</div>` : ""}
+            <div style="font-size:10px;color:#64748b;margin-top:4px;">Updated ${bus.last_seen_sec_ago ?? 0}s ago ${bus.speed_kmh ? `· ${bus.speed_kmh} km/h` : ""}</div>
           </div>
         `);
       });
@@ -1781,45 +1819,40 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
       const map = mapRef.current;
       window._utrsLiveMarkers = [];
 
-      liveBuses.forEach((bus) => {
+      busesToShow.forEach((bus) => {
         if (bus.lat == null || bus.lng == null) return;
-        const isRec = bus.recommended || (recId && (bus.vehicle_id === recId || bus.vehicle_label === recId));
-        const isPassed = bus.direction_status === "passed_boarding" || bus.direction_status === "opposite_direction";
-        const fill = isRec ? "#10b981" : isPassed ? "#64748b" : "#f97316";
-        const etaTxt = bus.eta_minutes != null ? `${bus.eta_minutes}m` : "LIVE";
+        const isPassed = bus.direction_status === "passed_boarding";
+        const isRec = !isPassed && (bus.recommended || (recId && (bus.vehicle_id === recId || bus.vehicle_label === recId)));
+        const fill = isRec ? "#059669" : isPassed ? "#64748b" : "#ea580c";
+        const shortRoute = String(bus.route_short_name || "BUS").split(" ")[0];
+        const etaTxt = isPassed ? "Passed" : (bus.eta_minutes != null ? `${bus.eta_minutes}m` : "Live");
+        const pillText = `${isRec ? "★" : "BUS"} ${shortRoute} · ${etaTxt}`;
+        const pill = makeBusPillSvgUrl(pillText, fill, "#ffffff");
+        const dirWord = compassName(bus.bearing);
 
         const marker = new window.google.maps.Marker({
           map,
           position: { lat: Number(bus.lat), lng: Number(bus.lng) },
-          title: `${bus.route_short_name || "BMTC"} (${bus.vehicle_label || ""}) • ${etaTxt}`,
-          zIndex: isRec ? 1200 : isPassed ? 400 : 800,
-          label: {
-            text: `${bus.route_short_name || "BUS"} • ${etaTxt}`,
-            color: "#ffffff",
-            fontSize: "10px",
-            fontWeight: "800",
-          },
+          title: `Bus ${bus.route_short_name || "BMTC"} (${bus.vehicle_label || ""}) • ${etaTxt}`,
+          zIndex: isRec ? 1200 : isPassed ? 400 : 850,
           icon: {
-            path: window.google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
-            scale: isRec ? 7 : 5.5,
-            rotation: typeof bus.bearing === "number" ? bus.bearing : 0,
-            fillColor: fill,
-            fillOpacity: isPassed ? 0.65 : 1,
-            strokeColor: "#ffffff",
-            strokeWeight: 2,
+            url: pill.url,
+            scaledSize: new window.google.maps.Size(pill.width, 34),
+            anchor: new window.google.maps.Point(pill.cx, 32),
           },
         });
 
         const iw = new window.google.maps.InfoWindow({
           content: `
-            <div style="color:#0f172a;font-family:system-ui,sans-serif;min-width:190px;line-height:1.45">
-              <div style="font-weight:800;font-size:13px;">🚌 ${bus.route_short_name || "BMTC"} (${bus.vehicle_label || "Live"})</div>
-              <div style="font-size:11px;font-weight:700;color:${fill};margin:2px 0;">
-                ${isRec ? "★ Nearest Approaching Bus" : (bus.direction_status === "approaching" ? "Approaching Boarding Stop" : "Active on Route")}
+            <div style="color:#0f172a;font-family:system-ui,sans-serif;min-width:210px;line-height:1.45;padding:2px">
+              <div style="font-weight:800;font-size:13.5px;">🚌 Bus ${bus.route_short_name || "BMTC"} (${bus.vehicle_label || "Live"})</div>
+              <div style="font-size:11px;font-weight:800;color:${fill};margin:3px 0;">
+                ${isRec ? "★ Nearest Approaching Bus" : (isPassed ? "Already Passed Boarding Stop" : "Approaching Your Stop")}
               </div>
-              ${bus.eta_minutes != null ? `<div style="font-size:12px;font-weight:700;">Arrival ETA: ${bus.eta_minutes} min ${bus.stops_away != null ? `(${bus.stops_away} stops away)` : ""}</div>` : ""}
-              ${bus.current_stop_name ? `<div style="font-size:11px;color:#475569;">Last stop: ${bus.current_stop_name}</div>` : ""}
-              <div style="font-size:10px;color:#64748b;">Ping ${bus.last_seen_sec_ago ?? 0}s ago ${bus.speed_kmh ? `· ${bus.speed_kmh} km/h` : ""}</div>
+              ${!isPassed && bus.eta_minutes != null ? `<div style="font-size:12.5px;font-weight:800;color:#059669;">Arriving in ${bus.eta_minutes} min ${bus.stops_away != null ? `(${bus.stops_away} stops away)` : ""}</div>` : ""}
+              ${bus.current_stop_name ? `<div style="font-size:11px;color:#334155;">Currently near: <strong>${bus.current_stop_name}</strong></div>` : ""}
+              ${bus.headsign ? `<div style="font-size:11px;color:#475569;">Towards: ${bus.headsign}${dirWord ? ` (${dirWord})` : ""}</div>` : ""}
+              <div style="font-size:10px;color:#64748b;margin-top:4px;">Updated ${bus.last_seen_sec_ago ?? 0}s ago ${bus.speed_kmh ? `· ${bus.speed_kmh} km/h` : ""}</div>
             </div>
           `,
         });
@@ -1829,7 +1862,7 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
     }
 
     return clearLiveMarkers;
-  }, [loaded, useOsm, osmLoaded, mapReady, liveBuses, nearestBus, showLiveBuses]);
+  }, [loaded, useOsm, osmLoaded, mapReady, liveBuses, nearestBus, showLiveBuses, showPassedBuses]);
 
 
   // Compute navigation legs
@@ -1905,39 +1938,112 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
         <span>Recenter</span>
       </button>
 
-      {/* Floating Live BMTC Radar Toggle Pill */}
-      {liveBuses && liveBuses.length > 0 && (
-        <button
-          onClick={() => onToggleLiveBuses && onToggleLiveBuses()}
-          title="Toggle live BMTC buses on map"
-          style={{
+      {/* Top-Left Live Bus Summary Pill (Easy at-a-glance guidance) */}
+      {activeMode === "bmtc" && activeSegmentIndex === null && liveBuses && liveBuses.length > 0 && (() => {
+        const appCount = liveBuses.filter(b => b.direction_status === "approaching" || b.direction_status === "en_route").length;
+        const recApproaching = nearestBus && (nearestBus.direction_status === "approaching" || nearestBus.direction_status === "en_route");
+        const recRoute = recApproaching ? (nearestBus.matched_plan_route || String(nearestBus.route_short_name || "").split(" ")[0]) : null;
+        return (
+          <div style={{
+            position: "absolute",
+            top: 12,
+            left: 12,
+            maxWidth: 265,
+            background: "rgba(15, 23, 42, 0.90)",
+            backdropFilter: "blur(10px)",
+            WebkitBackdropFilter: "blur(10px)",
+            border: `1.5px solid ${recApproaching ? "rgba(16, 185, 129, 0.7)" : "rgba(148, 163, 184, 0.45)"}`,
+            borderRadius: 12,
+            padding: "7px 11px",
+            color: "#ffffff",
+            zIndex: 1000,
+            boxShadow: "0 4px 16px rgba(0,0,0,0.3)",
+            pointerEvents: "none",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 800 }}>
+              <span style={{
+                width: 8, height: 8, borderRadius: "50%",
+                background: recApproaching ? "#10b981" : "#f59e0b",
+                animation: recApproaching ? "livePulse 1.6s infinite" : "none",
+                flexShrink: 0,
+              }} />
+              {recApproaching ? (
+                <span>Next Bus {recRoute} · {nearestBus.eta_minutes != null ? `${nearestBus.eta_minutes} min away` : "Approaching"}</span>
+              ) : (
+                <span>No bus approaching stop right now</span>
+              )}
+            </div>
+            <div style={{ fontSize: 10, color: "#cbd5e1", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {recApproaching
+                ? `${nearestBus.vehicle_label || ""}${nearestBus.current_stop_name ? ` · Near ${nearestBus.current_stop_name}` : ""} · Tap pin`
+                : `Showing ${appCount} approaching on your corridor`}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Floating Live BMTC Radar Controls */}
+      {liveBuses && liveBuses.length > 0 && (() => {
+        const appCount = liveBuses.filter(b => b.direction_status === "approaching" || b.direction_status === "en_route").length;
+        const passedCount = liveBuses.filter(b => b.direction_status === "passed_boarding").length;
+        return (
+          <div style={{
             position: "absolute",
             bottom: 14,
             right: 12,
-            background: showLiveBuses ? "rgba(16, 185, 129, 0.94)" : "rgba(15, 17, 32, 0.9)",
-            backdropFilter: "blur(8px)",
-            border: `1.5px solid ${showLiveBuses ? "#34d399" : C.border2}`,
-            borderRadius: 999,
-            padding: "6px 12px",
-            color: "#ffffff",
-            fontSize: 11.5,
-            fontWeight: 800,
-            cursor: "pointer",
-            zIndex: 1000,
             display: "flex",
-            alignItems: "center",
             gap: 6,
-            boxShadow: "0 4px 16px rgba(0,0,0,0.35)",
-          }}
-        >
-          <span style={{
-            width: 8, height: 8, borderRadius: "50%",
-            background: showLiveBuses ? "#ffffff" : "#94a3b8",
-            animation: showLiveBuses ? "livePulse 1.6s infinite" : "none"
-          }} />
-          <span>{showLiveBuses ? `Live Buses (${liveBuses.length})` : `Show Live (${liveBuses.length})`}</span>
-        </button>
-      )}
+            zIndex: 1000,
+          }}>
+            {showLiveBuses && passedCount > 0 && (
+              <button
+                onClick={() => setShowPassedBuses(v => !v)}
+                title="Show or hide buses that already passed your boarding stop"
+                style={{
+                  background: showPassedBuses ? "rgba(71, 85, 105, 0.95)" : "rgba(15, 23, 42, 0.85)",
+                  backdropFilter: "blur(8px)",
+                  border: `1px solid ${showPassedBuses ? "#94a3b8" : C.border2}`,
+                  borderRadius: 999,
+                  padding: "6px 10px",
+                  color: "#e2e8f0",
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
+                }}
+              >
+                {showPassedBuses ? `Hide Passed (${passedCount})` : `Passed (${passedCount})`}
+              </button>
+            )}
+            <button
+              onClick={() => onToggleLiveBuses && onToggleLiveBuses()}
+              title="Toggle live approaching BMTC buses on map"
+              style={{
+                background: showLiveBuses ? "rgba(5, 150, 105, 0.95)" : "rgba(15, 23, 42, 0.9)",
+                backdropFilter: "blur(8px)",
+                border: `1.5px solid ${showLiveBuses ? "#34d399" : C.border2}`,
+                borderRadius: 999,
+                padding: "6px 12px",
+                color: "#ffffff",
+                fontSize: 11.5,
+                fontWeight: 800,
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                boxShadow: "0 4px 16px rgba(0,0,0,0.35)",
+              }}
+            >
+              <span style={{
+                width: 8, height: 8, borderRadius: "50%",
+                background: showLiveBuses ? "#ffffff" : "#94a3b8",
+                animation: showLiveBuses ? "livePulse 1.6s infinite" : "none"
+              }} />
+              <span>{showLiveBuses ? `Approaching (${appCount})` : `Show Live (${appCount})`}</span>
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Floating Navigation Card Overlay */}
       {activeSegmentIndex !== null && currentLeg && (
