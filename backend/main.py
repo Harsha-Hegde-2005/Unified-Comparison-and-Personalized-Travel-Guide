@@ -1244,12 +1244,25 @@ def metro_plan(req: JourneyRequest):
 _bmtc_cache = {}
 
 
+def _get_live_tracker():
+    for mod_name in ("backend.modes.bmtc.features.live_tracker", "bmtc_live_tracker"):
+        if mod_name in sys.modules:
+            return sys.modules[mod_name]
+    import importlib.util
+    mod_path = os.path.join(_BMTC, "features", "live_tracker.py")
+    spec = importlib.util.spec_from_file_location("bmtc_live_tracker", mod_path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["bmtc_live_tracker"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def _attach_bmtc_live_tracking(res: dict) -> dict:
     """Overlay real-time BMTC bus positions, ETAs, and nearest approaching bus onto a BMTC plan response."""
     if not res or not res.get("available"):
         return res
     try:
-        from backend.modes.bmtc.features.live_tracker import get_live_summary_for_routes
+        get_live_summary_for_routes = _get_live_tracker().get_live_summary_for_routes
 
         segs = res.get("segments") or []
         bus_segs = [s for s in segs if s.get("type") == "bmtc"]
@@ -1966,7 +1979,7 @@ def _attach_all_buses_live_tracking(
 ) -> dict:
     """Attach fresh live bus telemetry and per-route approaching ETAs to All-Buses results."""
     try:
-        from backend.modes.bmtc.features.live_tracker import get_live_summary_for_routes
+        get_live_summary_for_routes = _get_live_tracker().get_live_summary_for_routes
 
         direct_list = res.get("direct") or []
         cand_routes = [b.get("route") for b in direct_list[:12] if b.get("route")]
@@ -2144,8 +2157,7 @@ def bmtc_all_buses(req: AllBusesRequest):
 @app.get("/api/bmtc/live/status")
 def bmtc_live_status():
     """Return live GTFS-RT feed health & index metadata."""
-    from backend.modes.bmtc.features.live_tracker import get_live_feed_status
-    return get_live_feed_status()
+    return _get_live_tracker().get_live_feed_status()
 
 
 @app.get("/api/bmtc/live/route")
@@ -2160,7 +2172,7 @@ def bmtc_live_route(
     force_refresh: bool = False,
 ):
     """Return live buses along `route` (with direction filter, ETA & nearest approaching bus)."""
-    from backend.modes.bmtc.features.live_tracker import get_live_buses_for_route
+    get_live_buses_for_route = _get_live_tracker().get_live_buses_for_route
 
     if board_lat is None and board_stop:
         sc = get_stop_coords(board_stop)
@@ -2192,8 +2204,7 @@ def bmtc_live_nearby(
     force_refresh: bool = False,
 ):
     """Return all live BMTC buses within `radius_km` of `(lat, lng)`."""
-    from backend.modes.bmtc.features.live_tracker import get_live_buses_nearby
-    return get_live_buses_nearby(
+    return _get_live_tracker().get_live_buses_nearby(
         lat=lat,
         lng=lng,
         radius_km=min(max(radius_km, 0.2), 10.0),
