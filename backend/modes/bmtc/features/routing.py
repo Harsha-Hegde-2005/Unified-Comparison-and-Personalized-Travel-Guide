@@ -69,6 +69,7 @@ _sorted_routes_df = _combined_routes_df.sort_values(["route_no", "stop_sequence"
 _direct_route_index: list[dict] = []
 _direct_route_index_map: dict[str, dict] = {}
 _routes_by_stop: dict[str, list[dict]] = {}
+_stop_coord_map: dict[str, tuple[float, float]] = {}
 
 _r_nos = _sorted_routes_df["route_no"].astype(str).values
 _s_norms = _sorted_routes_df["stop_norm"].values
@@ -115,12 +116,17 @@ while _curr_i < _n_rows:
     _direct_route_index_map[_r] = _route_info
     for _stop_norm in _positions:
         _routes_by_stop.setdefault(_stop_norm, []).append(_route_info)
+        if _stop_norm not in _stop_coord_map:
+            _first_idx = _positions[_stop_norm][0]
+            _stop_coord_map[_stop_norm] = (float(_sub_lats[_first_idx]), float(_sub_lngs[_first_idx]))
         if "hoskerehalli" in _stop_norm:
             alt_norm = _stop_norm.replace("hoskerehalli", "hosakerehalli")
             _routes_by_stop.setdefault(alt_norm, []).append(_route_info)
+            _stop_coord_map.setdefault(alt_norm, _stop_coord_map[_stop_norm])
         elif "hosakerehalli" in _stop_norm:
             alt_norm = _stop_norm.replace("hosakerehalli", "hoskerehalli")
             _routes_by_stop.setdefault(alt_norm, []).append(_route_info)
+            _stop_coord_map.setdefault(alt_norm, _stop_coord_map[_stop_norm])
 
 import gc as _gc
 del _combined_routes_df, _sorted_routes_df, _r_nos, _s_norms, _lats, _lngs
@@ -349,6 +355,55 @@ def _route_stop_positions(route_info: dict, stop_norm: str) -> list[int]:
     return res
 
 
+def _build_sorted_cluster(
+    stop_norm: str,
+    ref_coord: tuple[float, float] | None,
+    nearby_map: dict[str, list[str]],
+    max_radius_km: float = 1.0,
+    max_stops: int = 30,
+) -> list[tuple[str, float]]:
+    """
+    Return [(cand_norm, dist_km), ...] sorted by physical distance from ref_coord
+    so exact / co-located stops always precede distant walking alternatives.
+    """
+    ref = ref_coord or _stop_coord_map.get(stop_norm)
+    cands: dict[str, float] = {}
+
+    def _dist_to_ref(sn: str) -> float:
+        if not ref:
+            return 0.0 if sn == stop_norm else 0.5
+        sc = _stop_coord_map.get(sn)
+        if not sc:
+            return 0.0 if sn == stop_norm else 0.99
+        return _haversine(ref[0], ref[1], sc[0], sc[1])
+
+    cands[stop_norm] = _dist_to_ref(stop_norm)
+    for n in nearby_map.get(stop_norm, []):
+        if n not in cands:
+            d = _dist_to_ref(n)
+            if d <= max_radius_km:
+                cands[n] = d
+
+    if ref and ref_coord is not None:
+        rlat, rlng = ref
+        dlat_bound = max_radius_km / 111.0 + 0.001
+        dlng_bound = max_radius_km / 108.0 + 0.001
+        for sn, (slat, slng) in _stop_coord_map.items():
+            if sn not in cands and abs(slat - rlat) <= dlat_bound and abs(slng - rlng) <= dlng_bound:
+                d = _haversine(rlat, rlng, slat, slng)
+                if d <= max_radius_km:
+                    cands[sn] = d
+
+    ordered = sorted(
+        cands.items(),
+        key=lambda item: (
+            0 if (item[0] == stop_norm and item[1] <= 0.15) else 1,
+            round(item[1], 3),
+        ),
+    )
+    return ordered[:max_stops]
+
+
 def get_all_direct_buses(
     src_raw: str,
     dst_raw: str,
@@ -360,7 +415,8 @@ def get_all_direct_buses(
     """
     Every route connecting src -> dst directly.
 
-    Uses stop-to-route indexes instead of scanning all routes on every query.
+    Uses distance-ordered nearby stops and picks the closest valid boarding/alighting
+    pair (si, di) on each route so riders are never told to walk past their nearest stop.
     """
     src_norm = src_raw.strip().lower()
     dst_norm = dst_raw.strip().lower()
@@ -374,107 +430,129 @@ def get_all_direct_buses(
 
     from core.graph import _nearby_stops
 
-    # Include ALL proximity stops within walking distance to improve match rate,
-    # especially for coordinate-based queries where the resolved stop may be on
-    # a side road with few routes. Cap at 20 to avoid performance regressions.
-    src_cluster = [src_norm]
-    for n in _nearby_stops.get(src_norm, []):
-        if n not in src_cluster:
-            src_cluster.append(n)
-    src_cluster = src_cluster[:20]
+    ref_src = src_coord or _stop_coord_map.get(src_norm)
+    ref_dst = dst_coord or _stop_coord_map.get(dst_norm)
 
-    dst_cluster = [dst_norm]
-    for n in _nearby_stops.get(dst_norm, []):
-        if n not in dst_cluster:
-            dst_cluster.append(n)
-    dst_cluster = dst_cluster[:20]
+    src_cluster = _build_sorted_cluster(src_norm, src_coord, _nearby_stops, max_radius_km=1.0, max_stops=30)
+    dst_cluster = _build_sorted_cluster(dst_norm, dst_coord, _nearby_stops, max_radius_km=1.0, max_stops=30)
 
-    src_routes_list = []
-    seen_src_ids = set()
-    for s_norm in src_cluster:
+    src_stops_by_route: dict[int, tuple[dict, list[tuple[str, float]]]] = {}
+    for s_norm, s_dist in src_cluster:
         for r_info in _routes_by_stop.get(s_norm, []):
             r_id = id(r_info)
-            if r_id not in seen_src_ids:
-                seen_src_ids.add(r_id)
-                src_routes_list.append((s_norm, r_info))
+            if r_id not in src_stops_by_route:
+                src_stops_by_route[r_id] = (r_info, [(s_norm, s_dist)])
+            else:
+                src_stops_by_route[r_id][1].append((s_norm, s_dist))
 
-    dst_stop_map = {}
-    for d_norm in dst_cluster:
+    dst_stops_by_route: dict[int, list[tuple[str, float]]] = {}
+    for d_norm, d_dist in dst_cluster:
         for r_info in _routes_by_stop.get(d_norm, []):
             r_id = id(r_info)
-            if r_id not in dst_stop_map:
-                dst_stop_map[r_id] = d_norm
+            if r_id in src_stops_by_route:
+                dst_stops_by_route.setdefault(r_id, []).append((d_norm, d_dist))
 
-    for actual_src_norm, route_info in src_routes_list:
-        r_id = id(route_info)
-        if r_id not in dst_stop_map:
-            continue
-        actual_dst_norm = dst_stop_map[r_id]
+    for r_id, dst_cands in dst_stops_by_route.items():
+        route_info, src_cands = src_stops_by_route[r_id]
         route_no = route_info["route_no"]
         norms    = route_info["norms"]
-        for si in _route_stop_positions(route_info, actual_src_norm):
-            if src_coord:
+
+        # Choose the (si, di) pair along this route that minimizes walking at both ends.
+        best_pair = None
+        for s_norm, _ in src_cands:
+            for si in _route_stop_positions(route_info, s_norm):
                 lat_src, lon_src = route_info["coords"][si]
-                if _haversine(src_coord[0], src_coord[1], lat_src, lon_src) > 1.5:
+                s_walk = _haversine(ref_src[0], ref_src[1], lat_src, lon_src) if ref_src else (0.0 if s_norm == src_norm else 0.5)
+                if src_coord and s_walk > 1.5:
                     continue
-            later_dst = [di for di in _route_stop_positions(route_info, actual_dst_norm) if si < di]
-            if not later_dst:
-                continue
-            di = min(later_dst)
-            if dst_coord:
-                lat_dst, lon_dst = route_info["coords"][di]
-                if _haversine(dst_coord[0], dst_coord[1], lat_dst, lon_dst) > 1.5:
-                    continue
-            base = route_info["base_route"]
-            seen_key = (base, si, di)
-            if seen_key in seen_base:
-                continue
-            seen_base.add(seen_key)
-            trips      = _route_trips.get(base, 0)
-            schedule   = _get_or_estimate_direct_segment(
-                route_no, actual_src_norm, actual_dst_norm, norms,
-                trips_per_day=trips, request_minute=_req_minute,
-                departure_dt=departure_dt,
-            )
-            if schedule is None or schedule.get("waiting_time", 0) > 30:
-                continue
-            stops = [canonical_stop_name(n) for n in norms[si:di + 1]]
-            results.append({
-                "route":        base,
-                "trips":        trips,
-                "stop_count":   di - si,
-                "duration":     schedule["duration"],
-                "total_time":   (schedule["duration"] or 0) + schedule.get("waiting_time", WAITING_TIME),
-                "fare":         schedule["fare"],
-                "base_fare":    schedule.get("base_fare", schedule["fare"]),
-                "toll":         schedule.get("toll", 0),
-                "has_toll":     schedule.get("has_toll", False),
-                "fare_category": schedule.get("fare_category", "ordinary"),
-                "distance":     schedule["distance"],
-                "departure":    schedule["departure"],
-                "arrival":      schedule["arrival"],
-                "waiting_time": schedule.get("waiting_time", 0),
-                "stops":        stops,
-                "other_buses":  get_other_buses_fast(actual_src_norm, actual_dst_norm, base),
-            })
+                for d_norm, _ in dst_cands:
+                    later_dst = [di for di in _route_stop_positions(route_info, d_norm) if si < di]
+                    if not later_dst:
+                        continue
+                    for di in later_dst:
+                        lat_dst, lon_dst = route_info["coords"][di]
+                        d_walk = _haversine(ref_dst[0], ref_dst[1], lat_dst, lon_dst) if ref_dst else (0.0 if d_norm == dst_norm else 0.5)
+                        if dst_coord and d_walk > 1.5:
+                            continue
+                        pair_key = (
+                            round(s_walk + d_walk, 3),
+                            0 if s_norm == src_norm else 1,
+                            0 if d_norm == dst_norm else 1,
+                            di - si,
+                        )
+                        if best_pair is None or pair_key < best_pair[0]:
+                            best_pair = (pair_key, si, di, s_norm, d_norm, s_walk, d_walk)
+
+        if best_pair is None:
+            continue
+
+        _, si, di, actual_src_norm, actual_dst_norm, s_walk, d_walk = best_pair
+        base = route_info["base_route"]
+        seen_key = (base, si, di)
+        if seen_key in seen_base:
+            continue
+        seen_base.add(seen_key)
+        trips      = _route_trips.get(base, 0)
+        schedule   = _get_or_estimate_direct_segment(
+            route_no, actual_src_norm, actual_dst_norm, norms,
+            trips_per_day=trips, request_minute=_req_minute,
+            departure_dt=departure_dt,
+        )
+        if schedule is None or schedule.get("waiting_time", 0) > 30:
+            continue
+        stops = [canonical_stop_name(n) for n in norms[si:di + 1]]
+        total_walk_km = round(s_walk + d_walk, 3)
+        walk_mins = int(round(total_walk_km * 12.5))
+        bus_total_time = (schedule["duration"] or 0) + schedule.get("waiting_time", WAITING_TIME)
+        door_to_door_time = bus_total_time + walk_mins
+        walk_tier = 0 if (s_walk <= 0.30 and d_walk <= 0.30) else (1 if (s_walk <= 0.55 and d_walk <= 0.55) else 2)
+        results.append({
+            "route":             base,
+            "trips":             trips,
+            "stop_count":        di - si,
+            "duration":          schedule["duration"],
+            "total_time":        bus_total_time,
+            "door_to_door_time": door_to_door_time,
+            "start_walk_km":     round(s_walk, 3),
+            "end_walk_km":       round(d_walk, 3),
+            "total_walk_km":     total_walk_km,
+            "walk_tier":         walk_tier,
+            "fare":              schedule["fare"],
+            "base_fare":         schedule.get("base_fare", schedule["fare"]),
+            "toll":              schedule.get("toll", 0),
+            "has_toll":          schedule.get("has_toll", False),
+            "fare_category":     schedule.get("fare_category", "ordinary"),
+            "distance":          schedule["distance"],
+            "departure":         schedule["departure"],
+            "arrival":           schedule["arrival"],
+            "waiting_time":      schedule.get("waiting_time", 0),
+            "stops":             stops,
+            "other_buses":       get_other_buses_fast(actual_src_norm, actual_dst_norm, base),
+        })
 
     if preference.lower() == "cost":
         results.sort(key=lambda x: (
+            x.get("walk_tier", 0),
             x.get("fare", 9999),
-            x.get("total_time", 9999),
+            x.get("door_to_door_time", 9999),
+            round(x.get("total_walk_km", 0.0), 2),
             x.get("waiting_time", 9999),
         ))
     elif preference.lower() == "time":
         results.sort(key=lambda x: (
-            x.get("total_time", 9999),
+            x.get("walk_tier", 0),
+            x.get("door_to_door_time", 9999),
             x.get("waiting_time", 9999),
             x.get("fare", 9999),
+            round(x.get("total_walk_km", 0.0), 2),
         ))
     else:  # comfort / convenience
         results.sort(key=lambda x: (
+            x.get("walk_tier", 0),
             x.get("waiting_time", 9999),
-            x.get("total_time", 9999),
+            x.get("door_to_door_time", 9999),
             x.get("fare", 9999),
+            round(x.get("total_walk_km", 0.0), 2),
         ))
     return results
 
@@ -560,31 +638,29 @@ def _fast_transfer_options(
 ) -> tuple[dict, ...]:
     from core.graph import _nearby_stops
 
-    # Build expanded source route list: include routes from nearby walkable stops
-    # when the primary stop has few routes (helps coordinate-based queries).
-    # Each entry is (route_info, actual_boarding_norm).
-    src_route_pairs: list[tuple[dict, str]] = []
-    seen_src_ids: set = set()
-    for r in _routes_by_stop.get(src_norm, []):
-        seen_src_ids.add(id(r))
-        src_route_pairs.append((r, src_norm))
-    for nearby_norm in _nearby_stops.get(src_norm, []):
-        for r in _routes_by_stop.get(nearby_norm, []):
-            if id(r) not in seen_src_ids:
-                seen_src_ids.add(id(r))
-                src_route_pairs.append((r, nearby_norm))
+    ref_src = src_coord or _stop_coord_map.get(src_norm)
+    ref_dst = dst_coord or _stop_coord_map.get(dst_norm)
 
-    # Build expanded destination route list similarly.
-    dst_route_pairs: list[tuple[dict, str]] = []
-    seen_dst_ids: set = set()
-    for r in _routes_by_stop.get(dst_norm, []):
-        seen_dst_ids.add(id(r))
-        dst_route_pairs.append((r, dst_norm))
-    for nearby_norm in _nearby_stops.get(dst_norm, []):
-        for r in _routes_by_stop.get(nearby_norm, []):
-            if id(r) not in seen_dst_ids:
-                seen_dst_ids.add(id(r))
-                dst_route_pairs.append((r, nearby_norm))
+    src_cluster = _build_sorted_cluster(src_norm, src_coord, _nearby_stops, max_radius_km=1.0, max_stops=25)
+    dst_cluster = _build_sorted_cluster(dst_norm, dst_coord, _nearby_stops, max_radius_km=1.0, max_stops=25)
+
+    # Keep the closest boarding stop for each route near origin, and closest alighting stop near destination
+    src_best_by_route: dict[int, tuple[dict, str, float]] = {}
+    for cand_norm, cand_dist in src_cluster:
+        for r in _routes_by_stop.get(cand_norm, []):
+            r_id = id(r)
+            if r_id not in src_best_by_route or cand_dist < src_best_by_route[r_id][2]:
+                src_best_by_route[r_id] = (r, cand_norm, cand_dist)
+
+    dst_best_by_route: dict[int, tuple[dict, str, float]] = {}
+    for cand_norm, cand_dist in dst_cluster:
+        for r in _routes_by_stop.get(cand_norm, []):
+            r_id = id(r)
+            if r_id not in dst_best_by_route or cand_dist < dst_best_by_route[r_id][2]:
+                dst_best_by_route[r_id] = (r, cand_norm, cand_dist)
+
+    src_route_pairs = [(r, s_norm, s_dist) for r, s_norm, s_dist in src_best_by_route.values()]
+    dst_route_pairs = [(r, d_norm, d_dist) for r, d_norm, d_dist in dst_best_by_route.values()]
 
     if not src_route_pairs or not dst_route_pairs:
         return tuple()
@@ -609,8 +685,8 @@ def _fast_transfer_options(
             _route_trips.get(crno.replace("-", ""), 0),
         )
 
-    src_route_pairs.sort(key=lambda pair: (0 if pair[1] == src_norm else 1, -_get_trips(pair[0])))
-    dst_route_pairs.sort(key=lambda pair: (0 if pair[1] == dst_norm else 1, -_get_trips(pair[0])))
+    src_route_pairs.sort(key=lambda pair: (0 if pair[2] <= 0.15 else (1 if pair[2] <= 0.35 else 2), round(pair[2], 2), -_get_trips(pair[0])))
+    dst_route_pairs.sort(key=lambda pair: (0 if pair[2] <= 0.15 else (1 if pair[2] <= 0.35 else 2), round(pair[2], 2), -_get_trips(pair[0])))
 
     src_route_pairs = src_route_pairs[:25]
     dst_route_pairs = dst_route_pairs[:25]
@@ -622,8 +698,8 @@ def _fast_transfer_options(
     candidates = []
     seen: set[tuple[str, str, str]] = set()
 
-    for first, actual_src in src_route_pairs:
-        for second, actual_dst in dst_route_pairs:
+    for first, actual_src, s_walk_est in src_route_pairs:
+        for second, actual_dst, d_walk_est in dst_route_pairs:
             if first["route_no"] == second["route_no"]:
                 continue
             join = _best_join_indices(first, second, actual_src, actual_dst)
@@ -631,14 +707,14 @@ def _fast_transfer_options(
                 continue
 
             src_idx, first_join_idx, second_join_idx, dst_idx, first_join, second_join = join
-            if src_coord:
-                lat_src, lon_src = first["coords"][src_idx]
-                if _haversine(src_coord[0], src_coord[1], lat_src, lon_src) > 1.5:
-                    continue
-            if dst_coord:
-                lat_dst, lon_dst = second["coords"][dst_idx]
-                if _haversine(dst_coord[0], dst_coord[1], lat_dst, lon_dst) > 1.5:
-                    continue
+            lat_src, lon_src = first["coords"][src_idx]
+            s_walk = _haversine(ref_src[0], ref_src[1], lat_src, lon_src) if ref_src else s_walk_est
+            if src_coord and s_walk > 1.5:
+                continue
+            lat_dst, lon_dst = second["coords"][dst_idx]
+            d_walk = _haversine(ref_dst[0], ref_dst[1], lat_dst, lon_dst) if ref_dst else d_walk_est
+            if dst_coord and d_walk > 1.5:
+                continue
 
             base_first = first["base_route"]
             base_second = second["base_route"]
@@ -689,24 +765,31 @@ def _fast_transfer_options(
             total_time = sum(t["duration"] for t in times) + t1_waiting + TRANSFER_TIME + t2_waiting
             distance = sum(t["distance"] for t in times)
             buses = [base_first, base_second]
+            total_walk_km = round(s_walk + d_walk, 3)
+            walk_mins = int(round(total_walk_km * 12.5))
+            door_to_door_time = int(total_time) + walk_mins
+            walk_tier = 0 if (s_walk <= 0.30 and d_walk <= 0.30) else (1 if (s_walk <= 0.55 and d_walk <= 0.55) else 2)
             p_lower = preference.lower()
             if p_lower in ("convenience", "comfort", "vajra"):
                 score_val = (
+                    walk_tier,
                     _route_priority(base_first, actual_src, actual_dst, preference)[0] +
                     _route_priority(base_second, actual_src, actual_dst, preference)[0],
-                    total_time,
+                    door_to_door_time,
                     total_fare,
                 )
             elif p_lower == "cost":
                 score_val = (
+                    walk_tier,
                     total_fare,
-                    total_time,
+                    door_to_door_time,
                     _route_priority(base_first, actual_src, actual_dst, preference)[0] +
                     _route_priority(base_second, actual_src, actual_dst, preference)[0],
                 )
             else:  # time / fastest (default)
                 score_val = (
-                    total_time,
+                    walk_tier,
+                    door_to_door_time,
                     total_fare,
                     _route_priority(base_first, actual_src, actual_dst, preference)[0] +
                     _route_priority(base_second, actual_src, actual_dst, preference)[0],
@@ -715,6 +798,9 @@ def _fast_transfer_options(
                 "transfers": 1,
                 "distance": round(distance, 1),
                 "total_time": int(total_time),
+                "door_to_door_time": door_to_door_time,
+                "walk_tier": walk_tier,
+                "total_walk_km": total_walk_km,
                 "total_fare": total_fare,
                 "waiting_time": t1_waiting,
                 "buses": buses,

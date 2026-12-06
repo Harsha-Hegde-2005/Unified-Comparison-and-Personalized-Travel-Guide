@@ -350,9 +350,25 @@ HUB_MAPPINGS = {
         "metro": "Indiranagar",
         "bmtc": "Indiranagara",
     },
+    "banashankari ttmc": {
+        "metro": "Banashankari",
+        "bmtc": "Banashankari Bus Station",
+    },
+    "banashankari bus station": {
+        "metro": "Banashankari",
+        "bmtc": "Banashankari Bus Station",
+    },
+    "banashankari bus stand": {
+        "metro": "Banashankari",
+        "bmtc": "Banashankari Bus Station",
+    },
     "banashankari": {
         "metro": "Banashankari",
-        "bmtc": "Banashankari",
+        "bmtc": "Banashankari Bus Station",
+    },
+    "bsk": {
+        "metro": "Banashankari",
+        "bmtc": "Banashankari Bus Station",
     },
     "konanakunte": {
         "metro": "Konanakunte Cross",
@@ -466,18 +482,29 @@ def resolve_stop_name(
         return cleaned
 
     # ── BMTC MODE RESOLUTION ─────────────────────────────────────────────────
-    # 1. Check direct hub substring matches (most specific/longest first)
-    for key in sorted(HUB_MAPPINGS.keys(), key=len, reverse=True):
-        if key in cleaned_lower:
-            resolved = HUB_MAPPINGS[key].get(mode.lower())
-            if resolved:
-                return resolved
+    # 1. Exact key match in HUB_MAPPINGS first (e.g. "banashankari", "banashankari ttmc", "kbs")
+    if cleaned_lower in HUB_MAPPINGS:
+        resolved = HUB_MAPPINGS[cleaned_lower].get(mode.lower())
+        if resolved:
+            return resolved
 
     # 2. Case-insensitive exact matching against bmtc_stops
+    # Checked BEFORE substring hub matching so "Banashankari 3rd Stage" or "Hosakerehalli Cross"
+    # are not overwritten by shorter hub substrings like "banashankari" or "hosakerehalli".
     if bmtc_stops:
         for bs in bmtc_stops:
             if bs.lower() == cleaned_lower:
                 return bs
 
-    # 3. Fallback to cleaned title case or original name
+    # 3. Direct hub substring matches (most specific/longest first), skipping sub-locality qualifiers
+    _sub_qualifiers = ("stage", "phase", "block", "cross", "layout", "post office", "bata", "janatha", "hunase", "depot", "college", "colony")
+    for key in sorted(HUB_MAPPINGS.keys(), key=len, reverse=True):
+        if key in cleaned_lower:
+            if key in ("banashankari", "hosakerehalli", "hoskerehalli") and any(q in cleaned_lower for q in _sub_qualifiers):
+                continue
+            resolved = HUB_MAPPINGS[key].get(mode.lower())
+            if resolved:
+                return resolved
+
+    # 4. Fallback to cleaned title case or original name
     return cleaned

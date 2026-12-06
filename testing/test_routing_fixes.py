@@ -77,3 +77,31 @@ def test_route_priority_ac_vajra():
     score_comfort = _route_priority("V-500C", preference="convenience")[0]
     assert score_comfort < 0
     assert score_comfort < score_cost - 1900
+
+
+def test_hoskerehalli_petrol_bunk_to_banashankari_ttmc_exact_stops():
+    """Verify closest stops are chosen instead of distant stops like Janatha Bazar or Kadirenahalli Cross."""
+    for pref in ("fastest", "cost"):
+        resp = client.post("/api/bmtc/plan", json={
+            "source": "Hoskerehalli Petrol Bunk",
+            "destination": "Banashankari TTMC",
+            "time": "10:00",
+            "preference": pref,
+        })
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["available"] is True
+        bmtc_segs = [s for s in data["segments"] if s["type"] == "bmtc"]
+        assert len(bmtc_segs) >= 1
+        assert "hosakerehalli petrol bunk" in bmtc_segs[0]["from"].lower()
+        assert "banashankari" in bmtc_segs[-1]["to"].lower()
+        assert "kadirenahalli" not in bmtc_segs[-1]["to"].lower()
+        assert "janatha" not in bmtc_segs[0]["from"].lower()
+
+
+def test_nearby_coords_hoskerehalli_petrol_bunk_priority():
+    """Coordinates right next to Hoskerehalli Petrol Bunk should pick it as the top BMTC stop."""
+    from main import find_top_nearby_bmtc_stops
+    candidates = find_top_nearby_bmtc_stops(12.9345, 77.5398, n=3)
+    assert len(candidates) >= 1
+    assert "hosakerehalli petrol bunk" in candidates[0][0].lower() or "hoskerehalli petrol bunk" in candidates[0][0].lower()

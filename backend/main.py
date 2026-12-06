@@ -447,9 +447,9 @@ def find_top_nearby_bmtc_stops(lat: float, lng: float, n: int = 5) -> list[tuple
         norm_key = norm.strip().lower()
         route_count = len(_routes_by_stop.get(norm_key, []))
         if route_count > 0:
-            score = (1.0 / (dist + 0.05)) * (1.0 + 0.05 * min(route_count, 30))
+            score = (1.0 / (dist + 0.12)) * (1.0 + 0.08 * min(route_count, 30))
         else:
-            score = 0.01 / (dist + 0.05)
+            score = 0.01 / (dist + 0.12)
         canon = canonical_stop_name(norm)
         scored.append((score, dist, canon))
 
@@ -1481,9 +1481,9 @@ def bmtc_plan(req: JourneyRequest, max_options: int = 8):
         # Both are available, decide based on preference
         pref = req.preference or "cost"
         if pref == "time":
-            # For time (fastest), choose the one with the minimum total time
-            direct_time = direct[0].get("total_time", 9999)
-            transfer_time = transfers[0].get("total_time", 9999)
+            # For time (fastest), compare door-to-door time (including walking to/from stops)
+            direct_time = direct[0].get("door_to_door_time", direct[0].get("total_time", 9999))
+            transfer_time = transfers[0].get("door_to_door_time", transfers[0].get("total_time", 9999))
             if transfer_time < direct_time:
                 use_direct = False
         elif pref == "cost":
