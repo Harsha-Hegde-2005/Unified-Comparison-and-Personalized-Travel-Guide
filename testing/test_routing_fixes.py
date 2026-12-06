@@ -101,7 +101,8 @@ def test_hoskerehalli_petrol_bunk_to_banashankari_ttmc_exact_stops():
 
 def test_nearby_coords_hoskerehalli_petrol_bunk_priority():
     """Coordinates right next to Hoskerehalli Petrol Bunk should pick it as the top BMTC stop."""
-    from main import find_top_nearby_bmtc_stops
-    candidates = find_top_nearby_bmtc_stops(12.9345, 77.5398, n=3)
-    assert len(candidates) >= 1
-    assert "hosakerehalli petrol bunk" in candidates[0][0].lower() or "hoskerehalli petrol bunk" in candidates[0][0].lower()
+    resp = client.get("/api/stops/info?lat=12.9345&lng=77.5398")
+    assert resp.status_code == 200
+    data = resp.json()
+    top_stop = data["nearest_bmtc"]["stop_name"].lower()
+    assert "hosakerehalli petrol bunk" in top_stop or "hoskerehalli petrol bunk" in top_stop
