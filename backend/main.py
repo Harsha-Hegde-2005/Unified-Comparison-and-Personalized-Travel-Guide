@@ -1243,11 +1243,66 @@ def metro_plan(req: JourneyRequest):
 
 _bmtc_cache = {}
 
+
+def _attach_bmtc_live_tracking(res: dict) -> dict:
+    """Overlay real-time BMTC bus positions, ETAs, and nearest approaching bus onto a BMTC plan response."""
+    if not res or not res.get("available"):
+        return res
+    try:
+        from backend.modes.bmtc.features.live_tracker import get_live_summary_for_routes
+
+        segs = res.get("segments") or []
+        bus_segs = [s for s in segs if s.get("type") == "bmtc"]
+        if not bus_segs:
+            return res
+
+        first_bus = bus_segs[0]
+        board_stop = first_bus.get("from") or ""
+        alight_stop = first_bus.get("to") or ""
+        bc = get_stop_coords(board_stop) if board_stop else None
+        ac = get_stop_coords(alight_stop) if alight_stop else None
+
+        candidates = list(res.get("all_direct") or [])
+        primary = first_bus.get("route") or res.get("route")
+        if primary and primary not in candidates:
+            candidates.insert(0, primary)
+
+        route_stops_map = {}
+        raw_stops = first_bus.get("stops") or []
+        if primary and raw_stops:
+            pts = []
+            for st_name in raw_stops:
+                c = get_stop_coords(st_name)
+                if c:
+                    pts.append((st_name, c[0], c[1]))
+            if pts:
+                route_stops_map[primary] = pts
+
+        live_summary = get_live_summary_for_routes(
+            candidates,
+            board_lat=bc[0] if bc else None,
+            board_lng=bc[1] if bc else None,
+            alight_lat=ac[0] if ac else None,
+            alight_lng=ac[1] if ac else None,
+            board_stop_name=board_stop,
+            alight_stop_name=alight_stop,
+            route_stops_map=route_stops_map,
+        )
+        out = {**res, "live_tracking": live_summary}
+        rec = live_summary.get("nearest_approaching_bus")
+        if rec and rec.get("direction_status") == "approaching" and rec.get("eta_minutes") is not None:
+            out["live_eta_minutes"] = rec["eta_minutes"]
+            out["recommended_live_route"] = live_summary.get("best_live_route") or rec.get("route_short_name")
+        return out
+    except Exception:
+        return res
+
+
 @app.post("/api/bmtc/plan")
 def bmtc_plan(req: JourneyRequest, max_options: int = 8):
     cache_key = (req.source, req.destination, req.time, req.preference, max_options)
     if cache_key in _bmtc_cache:
-        return _bmtc_cache[cache_key]
+        return _attach_bmtc_live_tracking(_bmtc_cache[cache_key])
 
     from shared.utils import resolve_stop_name
     start_lat, start_lng = None, None
@@ -1692,7 +1747,7 @@ def bmtc_plan(req: JourneyRequest, max_options: int = 8):
             "short_distance_info": short_info
         }
         _bmtc_cache[cache_key] = res
-        return res
+        return _attach_bmtc_live_tracking(res)
 
     # Transfer option
     opt  = transfers[0]
@@ -1896,10 +1951,70 @@ def bmtc_plan(req: JourneyRequest, max_options: int = 8):
         "short_distance_info": short_info
     }
     _bmtc_cache[cache_key] = res
-    return res
+    return _attach_bmtc_live_tracking(res)
 
 
 _all_buses_cache = {}
+
+
+def _attach_all_buses_live_tracking(
+    res: dict,
+    board_stop: str = "",
+    alight_stop: str = "",
+    board_coord: tuple[float, float] | None = None,
+    alight_coord: tuple[float, float] | None = None,
+) -> dict:
+    """Attach fresh live bus telemetry and per-route approaching ETAs to All-Buses results."""
+    try:
+        from backend.modes.bmtc.features.live_tracker import get_live_summary_for_routes
+
+        direct_list = res.get("direct") or []
+        cand_routes = [b.get("route") for b in direct_list[:12] if b.get("route")]
+        if not cand_routes:
+            return res
+
+        bc = board_coord or (get_stop_coords(board_stop) if board_stop else None)
+        ac = alight_coord or (get_stop_coords(alight_stop) if alight_stop else None)
+        live_summary = get_live_summary_for_routes(
+            cand_routes,
+            board_lat=bc[0] if bc else None,
+            board_lng=bc[1] if bc else None,
+            alight_lat=ac[0] if ac else None,
+            alight_lng=ac[1] if ac else None,
+            board_stop_name=board_stop,
+            alight_stop_name=alight_stop,
+            max_routes=12,
+        )
+        by_route = live_summary.get("by_route") or {}
+        enriched_direct = []
+        for b in direct_list:
+            info = by_route.get(b.get("route")) or {}
+            if info.get("approaching_count", 0) > 0:
+                enriched_direct.append({
+                    **b,
+                    "live_eta_minutes": info.get("eta_minutes"),
+                    "live_vehicle": info.get("vehicle_label"),
+                    "live_current_stop": info.get("current_stop_name"),
+                    "live_stops_away": info.get("stops_away"),
+                    "approaching_count": info.get("approaching_count", 0),
+                    "live_active_count": info.get("active_count", 0),
+                    "is_best_live": (b.get("route") == live_summary.get("best_live_route")),
+                })
+            else:
+                enriched_direct.append({
+                    **b,
+                    "approaching_count": info.get("approaching_count", 0),
+                    "live_active_count": info.get("active_count", 0),
+                    "is_best_live": False,
+                })
+        return {
+            **res,
+            "direct": enriched_direct,
+            "live_tracking": live_summary,
+        }
+    except Exception:
+        return res
+
 
 @app.post("/api/bmtc/all-buses")
 def bmtc_all_buses(req: AllBusesRequest):
@@ -1908,7 +2023,14 @@ def bmtc_all_buses(req: AllBusesRequest):
     if ckey in _all_buses_cache:
         cdata, cts = _all_buses_cache[ckey]
         if now_ts - cts < 300:
-            return cdata
+            meta = cdata.get("_live_meta") or {}
+            return _attach_all_buses_live_tracking(
+                cdata,
+                board_stop=meta.get("board_stop", ""),
+                alight_stop=meta.get("alight_stop", ""),
+                board_coord=meta.get("board_coord"),
+                alight_coord=meta.get("alight_coord"),
+            )
 
     from shared.utils import resolve_stop_name
     
@@ -1995,14 +2117,89 @@ def bmtc_all_buses(req: AllBusesRequest):
                     except Exception:
                         continue
 
+        bc_meta = get_stop_coords(source) or src_coord
+        ac_meta = get_stop_coords(destination) or dst_coord
         res = {
             "direct": direct,
-            "transfer": transfers
+            "transfer": transfers,
+            "_live_meta": {
+                "board_stop": source,
+                "alight_stop": destination,
+                "board_coord": bc_meta,
+                "alight_coord": ac_meta,
+            },
         }
         _all_buses_cache[ckey] = (res, now_ts)
-        return res
+        return _attach_all_buses_live_tracking(
+            res,
+            board_stop=source,
+            alight_stop=destination,
+            board_coord=bc_meta,
+            alight_coord=ac_meta,
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/bmtc/live/status")
+def bmtc_live_status():
+    """Return live GTFS-RT feed health & index metadata."""
+    from backend.modes.bmtc.features.live_tracker import get_live_feed_status
+    return get_live_feed_status()
+
+
+@app.get("/api/bmtc/live/route")
+def bmtc_live_route(
+    route: str,
+    board_stop: Optional[str] = None,
+    alight_stop: Optional[str] = None,
+    board_lat: Optional[float] = None,
+    board_lng: Optional[float] = None,
+    alight_lat: Optional[float] = None,
+    alight_lng: Optional[float] = None,
+    force_refresh: bool = False,
+):
+    """Return live buses along `route` (with direction filter, ETA & nearest approaching bus)."""
+    from backend.modes.bmtc.features.live_tracker import get_live_buses_for_route
+
+    if board_lat is None and board_stop:
+        sc = get_stop_coords(board_stop)
+        if sc:
+            board_lat, board_lng = sc[0], sc[1]
+    if alight_lat is None and alight_stop:
+        ac = get_stop_coords(alight_stop)
+        if ac:
+            alight_lat, alight_lng = ac[0], ac[1]
+
+    return get_live_buses_for_route(
+        route_no=route,
+        board_lat=board_lat,
+        board_lng=board_lng,
+        alight_lat=alight_lat,
+        alight_lng=alight_lng,
+        board_stop_name=board_stop,
+        alight_stop_name=alight_stop,
+        force_refresh=force_refresh,
+    )
+
+
+@app.get("/api/bmtc/live/nearby")
+def bmtc_live_nearby(
+    lat: float,
+    lng: float,
+    radius_km: float = 1.5,
+    limit: int = 25,
+    force_refresh: bool = False,
+):
+    """Return all live BMTC buses within `radius_km` of `(lat, lng)`."""
+    from backend.modes.bmtc.features.live_tracker import get_live_buses_nearby
+    return get_live_buses_nearby(
+        lat=lat,
+        lng=lng,
+        radius_km=min(max(radius_km, 0.2), 10.0),
+        limit=min(max(limit, 1), 60),
+        force_refresh=force_refresh,
+    )
 
 
 @app.get("/api/bmtc/routes")

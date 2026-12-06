@@ -545,6 +545,27 @@ class ApiService {
   static Future<Map<String, dynamic>?> fetchNearbyStops(double lat, double lng) async =>
       _get('/api/stops/nearby?lat=$lat&lng=$lng');
 
+  static Future<Map<String, dynamic>?> fetchLiveBusRoute(
+    String route, {
+    String? boardStop,
+    String? alightStop,
+  }) async {
+    final qs = <String, String>{'route': route};
+    if (boardStop != null && boardStop.isNotEmpty) qs['board_stop'] = boardStop;
+    if (alightStop != null && alightStop.isNotEmpty) qs['alight_stop'] = alightStop;
+    final query = qs.entries
+        .map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}')
+        .join('&');
+    return _get('/api/bmtc/live/route?$query');
+  }
+
+  static Future<Map<String, dynamic>?> fetchLiveBusNearby(
+    double lat,
+    double lng, {
+    double radiusKm = 1.5,
+  }) async =>
+      _get('/api/bmtc/live/nearby?lat=$lat&lng=$lng&radius_km=$radiusKm');
+
   // ═══════════════════════════════════════════════════════════════════════════
   // CAB  (/api/cab/*)
   // ═══════════════════════════════════════════════════════════════════════════

@@ -417,6 +417,30 @@ async function apiRouteSearch(route) {
   return res.json();
 }
 
+async function apiLiveBusRoute(route, params = {}) {
+  try {
+    const qs = new URLSearchParams({ route });
+    if (params.boardStop) qs.set("board_stop", params.boardStop);
+    if (params.alightStop) qs.set("alight_stop", params.alightStop);
+    if (params.force) qs.set("force_refresh", "true");
+    const res = await fetch(`${API_BASE}/api/bmtc/live/route?${qs.toString()}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+async function apiLiveBusNearby(lat, lng, radiusKm = 1.5) {
+  try {
+    const res = await fetch(`${API_BASE}/api/bmtc/live/nearby?lat=${lat}&lng=${lng}&radius_km=${radiusKm}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
 async function apiRouteSuggestions(q) {
   try {
     const res = await fetch(`${API_BASE}/api/bmtc/routes?q=${encodeURIComponent(q)}`);
@@ -812,10 +836,11 @@ function getSegmentIndexForGuideStep(step, guide, segments) {
   return null;
 }
 
-function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegmentIndex = null, setActiveSegmentIndex = () => { }, useOsm, setUseOsm, isNavigating = false, currentGpsCoords = null, gpsHeading = 0, mapStyle = "dark" }) {
+function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegmentIndex = null, setActiveSegmentIndex = () => { }, useOsm, setUseOsm, isNavigating = false, currentGpsCoords = null, gpsHeading = 0, mapStyle = "dark", liveBuses = [], nearestBus = null, showLiveBuses = true, onToggleLiveBuses = null }) {
   const ref = useRef(null);
   const mapRef = useRef(null);
   const osmMapRef = useRef(null);
+  const osmLiveLayerRef = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const [osmLoaded, setOsmLoaded] = useState(false);
   const [mapReady, setMapReady] = useState(false); // tracks when mapRef.current is first set
@@ -1678,6 +1703,134 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
     resolveAndRender();
   }, [loaded, useOsm, osmLoaded, src, dst, segments, activeMode, activeSegmentIndex, userCoords]);
 
+  // Dedicated lightweight Live BMTC Bus Marker Overlay Effect (updates every ~15s without flickering route)
+  useEffect(() => {
+    const clearLiveMarkers = () => {
+      if (window._utrsLiveMarkers) {
+        window._utrsLiveMarkers.forEach(m => m.setMap(null));
+      }
+      window._utrsLiveMarkers = [];
+      if (osmLiveLayerRef.current) {
+        try {
+          osmLiveLayerRef.current.clearLayers();
+        } catch { }
+      }
+    };
+
+    clearLiveMarkers();
+    if (!showLiveBuses || !liveBuses || liveBuses.length === 0) return clearLiveMarkers;
+
+    const recId = nearestBus?.vehicle_id || nearestBus?.vehicle_label;
+
+    if (useOsm && osmLoaded && osmMapRef.current && window.L) {
+      const osmMap = osmMapRef.current;
+      if (!osmLiveLayerRef.current) {
+        osmLiveLayerRef.current = window.L.layerGroup().addTo(osmMap);
+      } else if (!osmMap.hasLayer(osmLiveLayerRef.current)) {
+        osmLiveLayerRef.current.addTo(osmMap);
+      }
+
+      liveBuses.forEach((bus) => {
+        if (bus.lat == null || bus.lng == null) return;
+        const isRec = bus.recommended || (recId && (bus.vehicle_id === recId || bus.vehicle_label === recId));
+        const isPassed = bus.direction_status === "passed_boarding" || bus.direction_status === "opposite_direction";
+        const bg = isRec ? "#10b981" : isPassed ? "#64748b" : "#f97316";
+        const ring = isRec ? "box-shadow: 0 0 0 5px rgba(16,185,129,0.28), 0 4px 12px rgba(0,0,0,0.45);" : "box-shadow: 0 3px 10px rgba(0,0,0,0.4);";
+        const rot = typeof bus.bearing === "number" ? bus.bearing : 0;
+        const etaTxt = bus.eta_minutes != null ? `${bus.eta_minutes}m` : "LIVE";
+        const plateShort = (bus.vehicle_label || bus.route_short_name || "BUS").slice(-8);
+
+        const html = `
+          <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-85%);pointer-events:auto;">
+            <div style="background:${bg};color:#fff;border:2px solid #fff;border-radius:999px;padding:3px 8px;font-size:10px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:4px;${ring}">
+              <span style="display:inline-block;transform:rotate(${rot}deg);font-size:10px;">▲</span>
+              <span>${bus.route_short_name || "BMTC"} · ${etaTxt}</span>
+            </div>
+            <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid ${bg};margin-top:-1px;"></div>
+          </div>
+        `;
+        const icon = window.L.divIcon({
+          html,
+          className: "utrs-live-bus-pin",
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+        });
+        const marker = window.L.marker([bus.lat, bus.lng], {
+          icon,
+          zIndexOffset: isRec ? 1200 : isPassed ? 400 : 800,
+        }).addTo(osmLiveLayerRef.current);
+
+        const statusBadge = isRec
+          ? "<span style='color:#10b981;font-weight:800'>● Nearest Approaching</span>"
+          : bus.direction_status === "approaching"
+            ? "<span style='color:#f97316;font-weight:700'>● Approaching</span>"
+            : `<span style='color:#94a3b8;font-weight:600'>● ${bus.direction_status === "passed_boarding" ? "Passed Stop" : "Opposite Dir"}</span>`;
+
+        marker.bindPopup(`
+          <div style="font-family:system-ui,sans-serif;min-width:190px;line-height:1.45">
+            <div style="font-weight:800;font-size:13px;">🚌 ${bus.route_short_name || "BMTC"} · ${plateShort}</div>
+            <div style="font-size:11px;margin:3px 0;">${statusBadge}</div>
+            ${bus.eta_minutes != null ? `<div style="font-size:12px;font-weight:700;color:#0f172a;">ETA: ${bus.eta_minutes} min ${bus.stops_away != null ? `(${bus.stops_away} stops away)` : ""}</div>` : ""}
+            ${bus.current_stop_name ? `<div style="font-size:11px;color:#475569;">At: ${bus.current_stop_name}</div>` : ""}
+            ${bus.headsign ? `<div style="font-size:10px;color:#64748b;">Towards: ${bus.headsign}</div>` : ""}
+            <div style="font-size:10px;color:#64748b;margin-top:3px;">Updated ${bus.last_seen_sec_ago ?? 0}s ago ${bus.speed_kmh ? `· ${bus.speed_kmh} km/h` : ""}</div>
+          </div>
+        `);
+      });
+    } else if (!useOsm && loaded && mapRef.current && window.google && window.google.maps) {
+      const map = mapRef.current;
+      window._utrsLiveMarkers = [];
+
+      liveBuses.forEach((bus) => {
+        if (bus.lat == null || bus.lng == null) return;
+        const isRec = bus.recommended || (recId && (bus.vehicle_id === recId || bus.vehicle_label === recId));
+        const isPassed = bus.direction_status === "passed_boarding" || bus.direction_status === "opposite_direction";
+        const fill = isRec ? "#10b981" : isPassed ? "#64748b" : "#f97316";
+        const etaTxt = bus.eta_minutes != null ? `${bus.eta_minutes}m` : "LIVE";
+
+        const marker = new window.google.maps.Marker({
+          map,
+          position: { lat: Number(bus.lat), lng: Number(bus.lng) },
+          title: `${bus.route_short_name || "BMTC"} (${bus.vehicle_label || ""}) • ${etaTxt}`,
+          zIndex: isRec ? 1200 : isPassed ? 400 : 800,
+          label: {
+            text: `${bus.route_short_name || "BUS"} • ${etaTxt}`,
+            color: "#ffffff",
+            fontSize: "10px",
+            fontWeight: "800",
+          },
+          icon: {
+            path: window.google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+            scale: isRec ? 7 : 5.5,
+            rotation: typeof bus.bearing === "number" ? bus.bearing : 0,
+            fillColor: fill,
+            fillOpacity: isPassed ? 0.65 : 1,
+            strokeColor: "#ffffff",
+            strokeWeight: 2,
+          },
+        });
+
+        const iw = new window.google.maps.InfoWindow({
+          content: `
+            <div style="color:#0f172a;font-family:system-ui,sans-serif;min-width:190px;line-height:1.45">
+              <div style="font-weight:800;font-size:13px;">🚌 ${bus.route_short_name || "BMTC"} (${bus.vehicle_label || "Live"})</div>
+              <div style="font-size:11px;font-weight:700;color:${fill};margin:2px 0;">
+                ${isRec ? "★ Nearest Approaching Bus" : (bus.direction_status === "approaching" ? "Approaching Boarding Stop" : "Active on Route")}
+              </div>
+              ${bus.eta_minutes != null ? `<div style="font-size:12px;font-weight:700;">Arrival ETA: ${bus.eta_minutes} min ${bus.stops_away != null ? `(${bus.stops_away} stops away)` : ""}</div>` : ""}
+              ${bus.current_stop_name ? `<div style="font-size:11px;color:#475569;">Last stop: ${bus.current_stop_name}</div>` : ""}
+              <div style="font-size:10px;color:#64748b;">Ping ${bus.last_seen_sec_ago ?? 0}s ago ${bus.speed_kmh ? `· ${bus.speed_kmh} km/h` : ""}</div>
+            </div>
+          `,
+        });
+        marker.addListener("click", () => iw.open(map, marker));
+        window._utrsLiveMarkers.push(marker);
+      });
+    }
+
+    return clearLiveMarkers;
+  }, [loaded, useOsm, osmLoaded, mapReady, liveBuses, nearestBus, showLiveBuses]);
+
 
   // Compute navigation legs
   const navLegs = [];
@@ -1751,6 +1904,40 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
         <span style={{ fontSize: 13 }}>🎯</span>
         <span>Recenter</span>
       </button>
+
+      {/* Floating Live BMTC Radar Toggle Pill */}
+      {liveBuses && liveBuses.length > 0 && (
+        <button
+          onClick={() => onToggleLiveBuses && onToggleLiveBuses()}
+          title="Toggle live BMTC buses on map"
+          style={{
+            position: "absolute",
+            bottom: 14,
+            right: 12,
+            background: showLiveBuses ? "rgba(16, 185, 129, 0.94)" : "rgba(15, 17, 32, 0.9)",
+            backdropFilter: "blur(8px)",
+            border: `1.5px solid ${showLiveBuses ? "#34d399" : C.border2}`,
+            borderRadius: 999,
+            padding: "6px 12px",
+            color: "#ffffff",
+            fontSize: 11.5,
+            fontWeight: 800,
+            cursor: "pointer",
+            zIndex: 1000,
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            boxShadow: "0 4px 16px rgba(0,0,0,0.35)",
+          }}
+        >
+          <span style={{
+            width: 8, height: 8, borderRadius: "50%",
+            background: showLiveBuses ? "#ffffff" : "#94a3b8",
+            animation: showLiveBuses ? "livePulse 1.6s infinite" : "none"
+          }} />
+          <span>{showLiveBuses ? `Live Buses (${liveBuses.length})` : `Show Live (${liveBuses.length})`}</span>
+        </button>
+      )}
 
       {/* Floating Navigation Card Overlay */}
       {activeSegmentIndex !== null && currentLeg && (
@@ -4288,11 +4475,20 @@ function AllBusesPanel({ src, dst, time, onClose, onSelectBus }) {
   const [expandedId, setExpandedId] = useState(null);
 
   useEffect(() => {
-    setLoading(true);
-    setData(null);
-    apiAllBuses(src.toLowerCase(), dst.toLowerCase(), time)
-      .then(setData).catch(() => setData({ direct: [], transfer: [] }))
-      .finally(() => setLoading(false));
+    let active = true;
+    const fetchBuses = (initial = false) => {
+      if (initial) {
+        setLoading(true);
+        setData(null);
+      }
+      apiAllBuses(src.toLowerCase(), dst.toLowerCase(), time)
+        .then((d) => { if (active) setData(d); })
+        .catch(() => { if (active && initial) setData({ direct: [], transfer: [] }); })
+        .finally(() => { if (active && initial) setLoading(false); });
+    };
+    fetchBuses(true);
+    const id = setInterval(() => fetchBuses(false), 20000);
+    return () => { active = false; clearInterval(id); };
   }, [src, dst, time]);
 
   const toggleExpand = (id) => setExpandedId(expandedId === id ? null : id);
@@ -4331,6 +4527,56 @@ function AllBusesPanel({ src, dst, time, onClose, onSelectBus }) {
           fontSize: 12, flexShrink: 0, marginLeft: 12,
         }}>✕ Close</button>
       </div>
+
+      {/* Quick bus numbers summary */}
+      {!loading && data?.live_tracking?.nearest_approaching_bus && (() => {
+        const rec = data.live_tracking.nearest_approaching_bus;
+        const planRoute = rec.matched_plan_route || rec.route_short_name;
+        const matchingBusObj = direct.find(d => d.route === planRoute);
+        return (
+          <div style={{
+            background: "linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(6, 182, 212, 0.08))",
+            border: "1.5px solid rgba(16, 185, 129, 0.45)",
+            borderRadius: 12,
+            padding: "11px 14px",
+            marginBottom: 12,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+            flexWrap: "wrap",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{
+                width: 10, height: 10, borderRadius: "50%", background: "#10b981",
+                boxShadow: "0 0 0 4px rgba(16, 185, 129, 0.25)",
+                animation: "livePulse 1.6s infinite", flexShrink: 0,
+              }} />
+              <div>
+                <div style={{ fontSize: 10, fontWeight: 800, color: "#10b981", letterSpacing: "0.06em" }}>
+                  RECOMMENDED NEAREST LIVE BUS
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: C.text, marginTop: 2 }}>
+                  Bus {planRoute} · <span style={{ color: "#10b981" }}>{rec.eta_minutes != null ? `${rec.eta_minutes} min away` : "Active"}</span>
+                  {rec.vehicle_label ? <span style={{ fontSize: 11, color: C.muted, fontWeight: 700 }}> ({rec.vehicle_label})</span> : null}
+                </div>
+                <div style={{ fontSize: 11, color: C.muted, marginTop: 1 }}>
+                  {rec.stops_away != null ? `${rec.stops_away} stops away` : (rec.distance_to_board_km != null ? `${rec.distance_to_board_km} km from stop` : "Approaching")}
+                  {rec.current_stop_name ? ` · Currently near ${rec.current_stop_name}` : ""}
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={() => onSelectBus?.(planRoute, matchingBusObj)}
+              style={{
+                background: "#10b981", color: "#fff", border: "none",
+                borderRadius: 8, padding: "7px 12px", fontSize: 11, fontWeight: 800,
+                cursor: "pointer", fontFamily: "inherit", flexShrink: 0,
+              }}
+            >Track &amp; Select →</button>
+          </div>
+        );
+      })()}
 
       {/* Quick bus numbers summary */}
       {!loading && uniqueBusNums.length > 0 && (
@@ -4439,7 +4685,28 @@ function AllBusesPanel({ src, dst, time, onClose, onSelectBus }) {
                       cursor: "pointer", textAlign: "left", fontFamily: "inherit",
                     }}>
                       <Pill color={isVajra ? C.accent : MC.bmtc.color}>{b.route}</Pill>
-                      <div style={{ flex: 1, fontSize: 12, color: C.muted }}>{b.stop_count} stops</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 12, color: C.muted }}>{b.stop_count} stops</div>
+                        {b.live_eta_minutes != null && (
+                          <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 2, flexWrap: "wrap" }}>
+                            <span style={{
+                              display: "inline-flex", alignItems: "center", gap: 4,
+                              background: "rgba(16, 185, 129, 0.14)", color: "#10b981",
+                              border: "1px solid rgba(16, 185, 129, 0.35)",
+                              borderRadius: 999, padding: "1px 6px", fontSize: 9.5, fontWeight: 800,
+                            }}>
+                              <span style={{ width: 5, height: 5, borderRadius: "50%", background: "#10b981" }} />
+                              LIVE {b.live_eta_minutes}m {b.live_vehicle ? `· ${b.live_vehicle}` : ""}
+                            </span>
+                            {b.is_best_live && (
+                              <span style={{
+                                background: "rgba(245, 158, 11, 0.15)", color: "#f59e0b",
+                                borderRadius: 4, padding: "1px 5px", fontSize: 9, fontWeight: 800,
+                              }}>⚡ FASTEST</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                       <div style={{ fontSize: 11, color: MC.bmtc.color, fontWeight: 700, marginRight: 4 }}>{b.trips}/day</div>
                       {b.fare !== undefined && <div style={{ fontSize: 13, color: C.text, fontWeight: 700 }}>₹{b.fare}</div>}
                       {b.departure && (
@@ -5780,6 +6047,7 @@ function ResultCard({
   onStartNavigation,
   onOpenModeDetail,
   onOpenSeeAllBuses,
+  onQuickSwitchBus,
   isDetailView = false
 }) {
   const [tab, setTab] = useState(null);
@@ -5862,14 +6130,23 @@ function ResultCard({
           {modeKey === "bmtc" && (
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>
               {data.all_direct && data.all_direct.length > 0 ? (
-                data.all_direct.slice(0, 6).map(rn => (
-                  <span key={rn} style={{
-                    background: isVajraBus(rn) ? C.accent + "18" : m.color + "12",
-                    color: isVajraBus(rn) ? C.accent : m.color,
-                    border: `1px solid ${isVajraBus(rn) ? C.accent : m.color}33`,
-                    borderRadius: 4, padding: "2px 6px", fontSize: 10, fontWeight: 700,
-                  }}>{rn}</span>
-                ))
+                data.all_direct.slice(0, 6).map(rn => {
+                  const rLive = data.live_tracking?.by_route?.[rn];
+                  const hasLiveEta = rLive && rLive.approaching_count > 0 && rLive.eta_minutes != null;
+                  return (
+                    <span key={rn} style={{
+                      background: hasLiveEta ? "rgba(16, 185, 129, 0.14)" : (isVajraBus(rn) ? C.accent + "18" : m.color + "12"),
+                      color: hasLiveEta ? "#10b981" : (isVajraBus(rn) ? C.accent : m.color),
+                      border: `1px solid ${hasLiveEta ? "rgba(16, 185, 129, 0.45)" : (isVajraBus(rn) ? C.accent : m.color) + "33"}`,
+                      borderRadius: 5, padding: "2px 6px", fontSize: 10, fontWeight: 700,
+                      display: "inline-flex", alignItems: "center", gap: 4,
+                    }}>
+                      {hasLiveEta && <span style={{ width: 5, height: 5, borderRadius: "50%", background: "#10b981" }} />}
+                      <span>{rn}</span>
+                      {hasLiveEta && <span style={{ fontWeight: 800 }}>· {rLive.eta_minutes}m</span>}
+                    </span>
+                  );
+                })
               ) : data.segments && data.segments.length > 0 ? (
                 data.segments.map((seg, sidx) => (
                   <span key={sidx} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
@@ -5924,6 +6201,104 @@ function ResultCard({
           <div style={{ fontSize: 11, color: C.muted }}>{realDuration} min</div>
         </div>
       </div>
+
+      {/* Live BMTC Bus Radar & Nearest Approaching Bus Recommendation */}
+      {modeKey === "bmtc" && data.live_tracking && (() => {
+        const lt = data.live_tracking;
+        const rec = lt.nearest_approaching_bus;
+        const approachingBuses = (lt.live_buses || []).filter(b => b.direction_status === "approaching");
+        const recRoute = rec?.matched_plan_route || rec?.route_short_name || data.route;
+        const isApproaching = rec && rec.direction_status === "approaching";
+
+        return (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              margin: "0 14px 10px",
+              borderRadius: 12,
+              padding: "10px 12px",
+              background: isApproaching
+                ? "linear-gradient(135deg, rgba(16, 185, 129, 0.13), rgba(59, 130, 246, 0.06))"
+                : "rgba(148, 163, 184, 0.08)",
+              border: `1.5px solid ${isApproaching ? "rgba(16, 185, 129, 0.42)" : C.border2}`,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                <span style={{
+                  width: 8, height: 8, borderRadius: "50%",
+                  background: isApproaching ? "#10b981" : "#94a3b8",
+                  boxShadow: isApproaching ? "0 0 0 4px rgba(16, 185, 129, 0.22)" : "none",
+                  animation: isApproaching ? "livePulse 1.6s infinite" : "none",
+                  flexShrink: 0,
+                }} />
+                <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: "0.05em", color: isApproaching ? "#10b981" : C.muted }}>
+                  {isApproaching ? "LIVE BUS RADAR · NEAREST APPROACHING" : "LIVE BUS RADAR"}
+                </span>
+              </div>
+              {lt.feed_age_sec != null && (
+                <span style={{ fontSize: 9.5, fontWeight: 700, color: C.muted }}>
+                  GTFS-RT · {lt.feed_age_sec <= 60 ? `${lt.feed_age_sec}s ago` : `${Math.round(lt.feed_age_sec / 60)}m ago`}
+                </span>
+              )}
+            </div>
+
+            {rec ? (
+              <div style={{ marginTop: 6, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <span style={{
+                      background: isApproaching ? "#10b981" : "#64748b",
+                      color: "#fff", borderRadius: 6, padding: "2px 7px", fontSize: 11, fontWeight: 800,
+                    }}>{recRoute}</span>
+                    {rec.vehicle_label && (
+                      <span style={{ fontSize: 11, fontWeight: 700, color: C.text, background: C.surface, border: `1px solid ${C.border2}`, borderRadius: 5, padding: "1px 6px" }}>
+                        🚌 {rec.vehicle_label}
+                      </span>
+                    )}
+                    <span style={{ fontSize: 12.5, fontWeight: 900, color: isApproaching ? "#10b981" : C.muted }}>
+                      {isApproaching && rec.eta_minutes != null
+                        ? (rec.eta_minutes <= 1 ? "Arriving now" : `${rec.eta_minutes} min away`)
+                        : (rec.direction_status === "passed_boarding" ? "Last bus passed stop" : "En route")}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>
+                    {rec.stops_away != null ? `${rec.stops_away} stops away` : (rec.distance_to_board_km != null ? `${rec.distance_to_board_km} km away` : "")}
+                    {rec.current_stop_name ? ` · Near ${rec.current_stop_name}` : ""}
+                    {rec.speed_kmh ? ` · ${rec.speed_kmh} km/h` : ""}
+                  </div>
+                </div>
+                {isApproaching && recRoute && recRoute !== data.route && onQuickSwitchBus && (
+                  <button
+                    onClick={() => onQuickSwitchBus(recRoute)}
+                    style={{
+                      background: "#10b981", color: "#fff", border: "none", borderRadius: 7,
+                      padding: "5px 10px", fontSize: 10.5, fontWeight: 800, cursor: "pointer", fontFamily: "inherit",
+                    }}
+                  >
+                    Board {recRoute} ✓
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>
+                No active GPS telemetry on this route right now — showing scheduled arrival estimate.
+              </div>
+            )}
+
+            {approachingBuses.length > 1 && (
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 7, paddingTop: 6, borderTop: `1px dashed ${C.border2}` }}>
+                <span style={{ fontSize: 10, color: C.muted, fontWeight: 700 }}>Next live:</span>
+                {approachingBuses.slice(1, 3).map((b, bi) => (
+                  <span key={bi} style={{ fontSize: 10, color: C.text, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 5, padding: "1px 6px", fontWeight: 600 }}>
+                    {b.route_short_name} ({b.vehicle_label}) · {b.eta_minutes != null ? `${b.eta_minutes}m` : "Live"}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Stats strip */}
       <div style={{ margin: "0 14px 14px", background: C.surface, borderRadius: 10, padding: "10px 14px", display: "flex", flexWrap: "wrap" }}>
@@ -9981,441 +10356,6 @@ function LandingPage({ onLoginClick, onSignUpClick, isMobile = false }) {
             style={{
               background: "#7c3aed",
               border: "none",
-              borderRadius: isMobile ? 10 : 12,
-              padding: isMobile ? "8px 14px" : "11px 22px",
-              color: "#ffffff",
-              fontWeight: 700,
-              fontSize: isMobile ? 12 : 13,
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              boxShadow: "rgba(124, 58, 237, 0.25) 0 4px 12px",
-              transition: "all 0.2s"
-            }}
-            onMouseEnter={e => { e.currentTarget.style.opacity = 0.95; e.currentTarget.style.transform = "translateY(-1px)"; }}
-            onMouseLeave={e => { e.currentTarget.style.opacity = 1; e.currentTarget.style.transform = "none"; }}
-          >
-            <Ic n="users" s={13} c="#ffffff" /> Sign Up
-          </button>
-        </div>
-      </header>
-
-      {/* Hero Section */}
-      <section id="home" style={{
-        background: "linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%)",
-        padding: isMobile ? "32px 16px" : "60px 40px",
-        position: "relative",
-        overflow: "hidden",
-        borderBottom: "1px solid #f1f5f9"
-      }}>
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.1fr 1.2fr", gap: isMobile ? 24 : 40, maxWidth: 1300, margin: "0 auto", alignItems: "center" }}>
-          
-          {/* Left Text and Buttons */}
-          <div style={{ zIndex: 2 }}>
-            <h1 style={{
-              fontSize: isMobile ? 30 : 48,
-              fontWeight: 900,
-              color: "#1e1b24",
-              lineHeight: 1.15,
-              margin: 0,
-              letterSpacing: "-0.04em",
-              fontFamily: "'Outfit', sans-serif"
-            }}>
-              Smart Routes.<br />
-              <span style={{ color: "#7c3aed", background: "linear-gradient(135deg, #7c3aed 0%, #ec4899 100%)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Better Journeys.</span>
-            </h1>
-            <p style={{
-              color: "#64748b",
-              fontSize: isMobile ? 13.5 : 16,
-              lineHeight: 1.6,
-              margin: isMobile ? "16px 0 20px 0" : "24px 0 32px 0",
-              fontWeight: 500
-            }}>
-              Your all-in-one solution for navigating Bengaluru.<br />
-              Find the best routes across bus, metro, cabs and more.
-            </p>
-            <div style={{ display: "flex", gap: isMobile ? 10 : 16, flexWrap: "wrap" }}>
-              <button
-                onClick={onSignUpClick}
-                style={{
-                  background: "#7c3aed",
-                  border: "none",
-                  color: "#ffffff",
-                  borderRadius: 14,
-                  padding: isMobile ? "12px 20px" : "16px 28px",
-                  fontSize: isMobile ? 13 : 14,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  boxShadow: "rgba(124, 58, 237, 0.35) 0 10px 20px",
-                  transition: "all 0.2s"
-                }}
-                onMouseEnter={e => { e.currentTarget.style.opacity = 0.95; e.currentTarget.style.transform = "translateY(-2px)"; }}
-                onMouseLeave={e => { e.currentTarget.style.opacity = 1; e.currentTarget.style.transform = "none"; }}
-              >
-                Explore Services <Ic n="grid" s={14} c="#ffffff" />
-              </button>
-              <button
-                onClick={onLoginClick}
-                style={{
-                  background: "#ffffff",
-                  border: "2px solid #7c3aed",
-                  color: "#7c3aed",
-                  borderRadius: 14,
-                  padding: isMobile ? "12px 20px" : "14px 28px",
-                  fontSize: isMobile ? 13 : 14,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  transition: "all 0.2s"
-                }}
-                onMouseEnter={e => { e.currentTarget.style.background = "rgba(124, 58, 237, 0.04)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
-                onMouseLeave={e => { e.currentTarget.style.background = "#ffffff"; e.currentTarget.style.transform = "none"; }}
-              >
-                View All Routes <Ic n="route" s={14} c="#7c3aed" />
-              </button>
-            </div>
-          </div>
-
-          {/* Right Image Graphic & Overlay Card */}
-          <div style={{ position: "relative", height: isMobile ? 220 : 420, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            {/* The Cityscape Hero Image */}
-            <div style={{
-              width: "100%",
-              height: "100%",
-              borderRadius: 24,
-              overflow: "hidden",
-              position: "relative",
-              boxShadow: "0 20px 40px rgba(0,0,0,0.06)",
-              border: "1px solid #ede9fe"
-            }}>
-              <img src={heroImg} alt="Bengaluru Cityscape" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-            </div>
-
-            {/* Floating Info Card (Desktop only) */}
-            {!isMobile && (
-              <div style={{
-                position: "absolute",
-                right: -30,
-                top: "50%",
-                transform: "translateY(-50%)",
-                background: "#ffffff",
-                borderRadius: 20,
-                width: 240,
-                padding: "24px 20px",
-                boxShadow: "0 20px 50px rgba(26,22,37,0.1), 0 1px 3px rgba(0,0,0,0.02)",
-                border: "1px solid #ede9fe",
-                display: "flex",
-                flexDirection: "column",
-                gap: 16,
-                zIndex: 3
-              }}>
-                {[
-                  { label: "Live Tracking", sub: "Real-time vehicle updates", icon: "gps", color: "#3b82f6", bg: "#eff6ff" },
-                  { label: "Best Routes", sub: "Fastest & economical", icon: "route", color: "#8b5cf6", bg: "#f5f3ff" },
-                  { label: "Multiple Modes", sub: "All transport in one place", icon: "grid", color: "#ec4899", bg: "#fdf2f8" },
-                  { label: "AI Assistant", sub: "24/7 travel support", icon: "chat", color: "#10b981", bg: "#ecfdf5" },
-                ].map(item => (
-                  <div key={item.label} style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                    <div style={{ width: 36, height: 36, borderRadius: 10, background: item.bg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                      <Ic n={item.icon} s={15} c={item.color} sw={2.2} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 12, fontWeight: 800, color: "#1e293b" }}>{item.label}</div>
-                      <div style={{ fontSize: 10, color: "#64748b", marginTop: 2, fontWeight: 500 }}>{item.sub}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Transit Services Section */}
-      <section id="services" style={{ padding: isMobile ? "40px 16px" : "80px 40px", background: "#ffffff" }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-          
-          <h2 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 900, color: "#1e1b24", textAlign: "center", marginBottom: isMobile ? 24 : 40, fontFamily: "'Outfit', sans-serif", letterSpacing: "-0.02em" }}>
-            Explore Transit Options
-          </h2>
-
-          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2, 1fr)" : "repeat(5, 1fr)", gap: isMobile ? 12 : 20 }}>
-            {services.map(s => (
-              <div
-                key={s.name}
-                onClick={onLoginClick}
-                style={{
-                  background: "#ffffff",
-                  border: "1px solid #f1f5f9",
-                  borderRadius: 20,
-                  padding: "24px 20px",
-                  boxShadow: "rgba(0, 0, 0, 0.01) 0 10px 30px",
-                  transition: "all 0.25s ease",
-                  cursor: "pointer",
-                  position: "relative",
-                  display: "flex",
-                  flexDirection: "column"
-                }}
-                onMouseEnter={e => {
-                  e.currentTarget.style.transform = "translateY(-4px)";
-                  e.currentTarget.style.borderColor = s.color + "40";
-                  e.currentTarget.style.boxShadow = "rgba(0, 0, 0, 0.05) 0 15px 35px";
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.transform = "none";
-                  e.currentTarget.style.borderColor = "#f1f5f9";
-                  e.currentTarget.style.boxShadow = "rgba(0, 0, 0, 0.01) 0 10px 30px";
-                }}
-              >
-                <div style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  background: s.bg,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  marginBottom: 16
-                }}>
-                  <Ic n={s.icon} s={20} c={s.color} sw={2.2} />
-                </div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: "#1e1b24" }}>{s.name}</div>
-                <div style={{ fontSize: 12, color: "#64748b", marginTop: 4, fontWeight: 500 }}>{s.desc}</div>
-                
-                <div style={{ marginTop: 24, fontSize: 13, fontWeight: 800, color: "#1e1b24" }}>
-                  {s.price}
-                  {s.note && <span style={{ fontSize: 10, color: "#64748b", fontWeight: 500, display: "block", marginTop: 2 }}>{s.note}</span>}
-                </div>
-
-                <div style={{
-                  position: "absolute",
-                  bottom: 20,
-                  right: 20,
-                  width: 24,
-                  height: 24,
-                  borderRadius: "50%",
-                  background: "#f8fafc",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center"
-                }}>
-                  <Ic n="arrow" s={10} c={s.color} sw={2.5} />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Stats Bar Ribbon */}
-          <div style={{
-            marginTop: isMobile ? 32 : 60,
-            background: "linear-gradient(135deg, rgba(124, 58, 237, 0.03) 0%, rgba(236, 72, 153, 0.03) 100%)",
-            border: "1px solid rgba(124, 58, 237, 0.08)",
-            borderRadius: 24,
-            padding: isMobile ? "16px 14px" : "24px 40px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: isMobile ? "center" : "space-between",
-            flexWrap: "wrap",
-            gap: isMobile ? 12 : 20
-          }}>
-            {stats.map(item => (
-              <div key={item.label} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <Ic n={item.icon} s={15} c="#7c3aed" sw={2.2} />
-                <span style={{ fontSize: isMobile ? 12 : 14, fontWeight: 500, color: "#475569" }}>
-                  <strong style={{ fontSize: isMobile ? 13.5 : 16, fontWeight: 800, color: "#1e1b24", marginRight: 4 }}>{item.val}</strong> {item.label}
-                </span>
-              </div>
-            ))}
-          </div>
-
-        </div>
-      </section>
-
-      {/* Why Choose Us Features Section */}
-      <section id="features" style={{ padding: isMobile ? "40px 16px" : "80px 40px", background: "#f8fafc", borderTop: "1px solid #f1f5f9" }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-          
-          <h2 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 900, color: "#1e1b24", textAlign: "center", marginBottom: isMobile ? 24 : 40, fontFamily: "'Outfit', sans-serif", letterSpacing: "-0.02em" }}>
-            Why Choose Us?
-          </h2>
-
-          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2, 1fr)" : "repeat(5, 1fr)", gap: isMobile ? 12 : 20 }}>
-            {whyChooseUs.map(f => (
-              <div key={f.title} style={{
-                background: "#ffffff",
-                border: "1px solid #ede9fe",
-                borderRadius: 20,
-                padding: "24px 20px",
-                boxShadow: "rgba(0,0,0,0.01) 0 10px 30px",
-                display: "flex",
-                flexDirection: "column",
-                gap: 12
-              }}>
-                <div style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 12,
-                  background: f.bg,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center"
-                }}>
-                  <Ic n={f.icon} s={18} c={f.color} sw={2.2} />
-                </div>
-                <div style={{ fontSize: 14, fontWeight: 800, color: "#1e1b24" }}>{f.title}</div>
-                <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, fontWeight: 500 }}>{f.desc}</div>
-              </div>
-            ))}
-          </div>
-
-        </div>
-      </section>
-
-      {/* About Us & Move Bengaluru Forward Section */}
-      <section id="about" style={{ padding: isMobile ? "40px 16px" : "80px 40px", background: "#ffffff", borderTop: "1px solid #f1f5f9" }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto", display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.1fr 1fr", gap: isMobile ? 16 : 30 }}>
-          
-          {/* Card 1: About Us */}
-          <div style={{
-            background: "#ffffff",
-            border: "1px solid #ede9fe",
-            borderRadius: 24,
-            padding: isMobile ? "22px 18px" : "36px",
-            boxShadow: "0 10px 30px rgba(0,0,0,0.01)",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between"
-          }}>
-            <div>
-              <h2 style={{ fontSize: isMobile ? 16 : 18, fontWeight: 800, color: "#1e1b24", margin: "0 0 12px 0" }}>About Us</h2>
-              <p style={{ fontSize: isMobile ? 12 : 13, color: "#64748b", lineHeight: 1.6, fontWeight: 500, margin: 0 }}>
-                Bengaluru Transport Navigator is an initiative to make public transportation simple, smart and accessible for everyone.
-                Our mission is to connect Bengaluru, one journey at a time.
-              </p>
-            </div>
-            <button
-              onClick={onSignUpClick}
-              style={{
-                marginTop: isMobile ? 16 : 28,
-                background: "none",
-                border: "1.5px solid #7c3aed",
-                borderRadius: 12,
-                padding: "8px 16px",
-                color: "#7c3aed",
-                fontWeight: 700,
-                fontSize: 12,
-                cursor: "pointer",
-                fontFamily: "inherit",
-                alignSelf: "start",
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                transition: "all 0.2s"
-              }}
-              onMouseEnter={e => { e.currentTarget.style.background = "rgba(124, 58, 237, 0.04)"; }}
-              onMouseLeave={e => { e.currentTarget.style.background = "none"; }}
-            >
-              Learn More About Us <Ic n="arrow" s={12} c="#7c3aed" sw={2.5} />
-            </button>
-          </div>
-
-          {/* Card 2: Move Bengaluru Forward */}
-          <div style={{
-            background: "linear-gradient(135deg, #7c3aed 0%, #ec4899 100%)",
-            borderRadius: 24,
-            padding: isMobile ? "22px 18px" : "36px",
-            color: "#ffffff",
-            position: "relative",
-            overflow: "hidden",
-            boxShadow: "rgba(124, 58, 237, 0.2) 0 10px 30px",
-            minHeight: isMobile ? 130 : "auto"
-          }}>
-            <div style={{ maxWidth: isMobile ? "70%" : "60%", zIndex: 2, position: "relative" }}>
-              <h2 style={{ fontSize: isMobile ? 16 : 18, fontWeight: 800, color: "#ffffff", margin: "0 0 8px 0" }}>Move Bengaluru Forward</h2>
-              <p style={{ fontSize: isMobile ? 11.5 : 12, opacity: 0.9, lineHeight: 1.5, fontWeight: 500, margin: 0 }}>
-                Smart choices. Better cities. Join us in making commutes efficient.
-              </p>
-            </div>
-            {/* Landscape background clip */}
-            <div style={{
-              position: "absolute",
-              bottom: 0,
-              right: 0,
-              width: "50%",
-              height: "70%",
-              opacity: 0.8,
-              pointerEvents: "none",
-              overflow: "hidden",
-              borderBottomRightRadius: 24
-            }}>
-              <img src={heroImg} alt="Bengaluru" style={{ width: "100%", height: "100%", objectFit: "contain", transform: "scale(1.3)", transformOrigin: "bottom right" }} />
-            </div>
-          </div>
-
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer id="footer" style={{
-        background: "#0f172a",
-        color: "#94a3b8",
-        padding: "48px 40px 32px 40px",
-        borderTop: "1px solid #1e293b",
-        marginTop: "auto"
-      }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-          
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 24, paddingBottom: 28, borderBottom: "1px solid #1e293b" }}>
-            
-            {/* Logo */}
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <div style={{
-                width: 38,
-                height: 38,
-                borderRadius: 10,
-                background: "linear-gradient(135deg, #7c3aed, #ec4899)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center"
-              }}>
-                <Ic n="bus" s={18} c="white" sw={2.2} />
-              </div>
-              <div>
-                <div style={{ fontWeight: 800, fontSize: 14, color: "#ffffff", letterSpacing: "-0.01em", lineHeight: "1.2" }}>Bengaluru</div>
-                <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>Transport Navigator</div>
-              </div>
-            </div>
-
-            {/* Links */}
-            <div style={{ display: "flex", gap: 24 }}>
-              {["Privacy Policy", "Terms of Use", "FAQs", "Help Center"].map(link => (
-                <a key={link} href="#" onClick={e => e.preventDefault()} style={{ fontSize: 12, color: "#94a3b8", textDecoration: "none", fontWeight: 600, transition: "color 0.2s" }} onMouseEnter={e => { e.currentTarget.style.color = "#ffffff"; }} onMouseLeave={e => { e.currentTarget.style.color = "#94a3b8"; }}>
-                  {link}
-                </a>
-              ))}
-            </div>
-
-            {/* Social Links */}
-            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: "#475569" }}>Follow Us</span>
-              {["facebook", "twitter", "instagram", "youtube"].map(s => (
-                <a key={s} href="#" onClick={e => e.preventDefault()} style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: "50%",
-                  background: "#1e293b",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  transition: "all 0.2s"
-                }}
-                onMouseEnter={e => { e.currentTarget.style.background = "#7c3aed"; e.currentTarget.style.transform = "translateY(-2px)"; }}
                 onMouseLeave={e => { e.currentTarget.style.background = "#1e293b"; e.currentTarget.style.transform = "none"; }}
                 >
                   <Ic n={s} s={13} c="#ffffff" sw={2.2} />
@@ -10556,6 +10496,8 @@ function AppContent() {
   const [error, setError] = useState(null);
   const [stops, setStops] = useState({ all: [], bmtc: [], metro: [] });
   const [showAllBuses, setShowAllBuses] = useState(false);
+  const [liveBusData, setLiveBusData] = useState(null);
+  const [showLiveBusesOnMap, setShowLiveBusesOnMap] = useState(true);
   const [showRouteSearch, setShowRouteSearch] = useState(false);
   const [showTimetable, setShowTimetable] = useState(false);
   const [mapView, setMapView] = useState("gmap"); // "gmap" | "linear"
@@ -10697,6 +10639,7 @@ function AppContent() {
     try {
       const res = await apiCompare(source, destination, customTime || time || nowTime(), prefOverride || pref, selectedVehicle);
       setResults(res.results);
+      setLiveBusData(res.results?.bmtc?.live_tracking || null);
       setRecommendations(res.recommendations || []);
       setJourneyMeta(res.journey || null);
       setTrafficMeta(res.traffic || null);
@@ -10770,7 +10713,70 @@ function AppContent() {
     });
     setSelected("bmtc");
     setShowAllBuses(false);
+
+    // Fetch live telemetry immediately for newly selected bus route
+    const busSeg = results?.bmtc?.segments?.find(s => s.type === "bmtc");
+    apiLiveBusRoute(busNo, {
+      boardStop: busSeg?.from || src,
+      alightStop: busSeg?.to || dst,
+    }).then((liveRes) => {
+      if (!liveRes) return;
+      setLiveBusData((prev) => ({
+        ...(prev || {}),
+        feed_age_sec: liveRes.feed_age_sec ?? prev?.feed_age_sec,
+        nearest_approaching_bus: liveRes.recommended_bus || prev?.nearest_approaching_bus || null,
+        live_buses: liveRes.buses || prev?.live_buses || [],
+        best_live_route: busNo,
+      }));
+    });
   };
+
+  // Auto-refresh live BMTC bus radar every 15s while viewing results
+  const activeBmtcRoute = results?.bmtc?.route;
+  const activeBmtcBoard = results?.bmtc?.segments?.find(s => s.type === "bmtc")?.from || src;
+  const activeBmtcAlight = results?.bmtc?.segments?.find(s => s.type === "bmtc")?.to || dst;
+  useEffect(() => {
+    if (page !== "results" || !results?.bmtc?.available || !activeBmtcRoute) return;
+    let cancelled = false;
+
+    const pollLive = async () => {
+      const liveRes = await apiLiveBusRoute(activeBmtcRoute, {
+        boardStop: activeBmtcBoard,
+        alightStop: activeBmtcAlight,
+      });
+      if (cancelled || !liveRes) return;
+      setLiveBusData((prev) => {
+        const mergedByRoute = { ...(prev?.by_route || {}) };
+        if (liveRes.recommended_bus && liveRes.recommended_bus.direction_status === "approaching") {
+          mergedByRoute[activeBmtcRoute] = {
+            active_count: liveRes.active_count,
+            approaching_count: liveRes.approaching_count,
+            eta_minutes: liveRes.recommended_bus.eta_minutes,
+            vehicle_label: liveRes.recommended_bus.vehicle_label,
+            current_stop_name: liveRes.recommended_bus.current_stop_name,
+            stops_away: liveRes.recommended_bus.stops_away,
+            eta_source: liveRes.recommended_bus.eta_source,
+            direction_status: liveRes.recommended_bus.direction_status,
+          };
+        }
+        return {
+          ...(prev || {}),
+          status: liveRes.status,
+          source: liveRes.source,
+          feed_age_sec: liveRes.feed_age_sec,
+          nearest_approaching_bus: liveRes.recommended_bus || prev?.nearest_approaching_bus || null,
+          live_buses: (liveRes.buses && liveRes.buses.length > 0) ? liveRes.buses : (prev?.live_buses || []),
+          by_route: mergedByRoute,
+        };
+      });
+    };
+
+    const timerId = setInterval(pollLive, 15000);
+    return () => {
+      cancelled = true;
+      clearInterval(timerId);
+    };
+  }, [page, results?.bmtc?.available, activeBmtcRoute, activeBmtcBoard, activeBmtcAlight]);
 
   const handleSaveJourney = async () => {
     if (!token || !selectedData) return;
@@ -11851,6 +11857,10 @@ function AppContent() {
                   currentGpsCoords={currentGpsCoords}
                   gpsHeading={gpsHeading}
                   mapStyle={mapStyle}
+                  liveBuses={selected === "bmtc" ? (liveBusData?.live_buses || selectedData?.live_tracking?.live_buses || []) : []}
+                  nearestBus={selected === "bmtc" ? (liveBusData?.nearest_approaching_bus || selectedData?.live_tracking?.nearest_approaching_bus || null) : null}
+                  showLiveBuses={showLiveBusesOnMap}
+                  onToggleLiveBuses={() => setShowLiveBusesOnMap(v => !v)}
                 />
               </div>
             </div>
@@ -11942,6 +11952,7 @@ function AppContent() {
 
                       const cardData = {
                         ...baseData,
+                        ...(m === "bmtc" && liveBusData ? { live_tracking: liveBusData } : {}),
                         aiRank: recInfo ? recommendations.indexOf(recInfo) + 1 : null,
                         aiScore: recInfo ? recInfo.score : null
                       };
@@ -11960,6 +11971,7 @@ function AppContent() {
                           onOpenRideMode={handleOpenRideMode}
                           onStartNavigation={handleStartNavigation}
                           onOpenSeeAllBuses={() => setShowAllBuses(!showAllBuses)}
+                          onQuickSwitchBus={handleSelectBus}
                           isDetailView={true}
                         />
                       );
@@ -12113,6 +12125,7 @@ function AppContent() {
 
                       const cardData = {
                         ...baseData,
+                        ...(m === "bmtc" && liveBusData ? { live_tracking: liveBusData } : {}),
                         aiRank: recInfo ? recommendations.indexOf(recInfo) + 1 : null,
                         aiScore: recInfo ? recInfo.score : null
                       };
@@ -12138,6 +12151,7 @@ function AppContent() {
                             setModeDetailPage("bmtc");
                             setShowAllBuses(true);
                           }}
+                          onQuickSwitchBus={handleSelectBus}
                           selectedCabVehicle={selectedCabVehicle}
                           setSelectedCabVehicle={setSelectedCabVehicle}
                           selectedMultimodalOption={selectedMultimodalOption}
@@ -12328,6 +12342,10 @@ function AppContent() {
                     currentGpsCoords={currentGpsCoords}
                     gpsHeading={gpsHeading}
                     mapStyle={mapStyle}
+                    liveBuses={selected === "bmtc" ? (liveBusData?.live_buses || selectedData?.live_tracking?.live_buses || []) : []}
+                    nearestBus={selected === "bmtc" ? (liveBusData?.nearest_approaching_bus || selectedData?.live_tracking?.nearest_approaching_bus || null) : null}
+                    showLiveBuses={showLiveBusesOnMap}
+                    onToggleLiveBuses={() => setShowLiveBusesOnMap(v => !v)}
                   />
                 )}
               </div>
@@ -12920,6 +12938,10 @@ function AppContent() {
 
       <style>{`
         @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes livePulse {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.45; transform: scale(1.25); }
+        }
         @keyframes bounce {
           0%, 80%, 100% { transform: scale(0); }
           40% { transform: scale(1.0); }

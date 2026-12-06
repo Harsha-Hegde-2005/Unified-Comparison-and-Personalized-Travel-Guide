@@ -43,6 +43,9 @@ class _RouteDetailsScreenState extends State<RouteDetailsScreen> {
   double _liveProgress = 0.0;
   ll.LatLng? _liveGpsPoint;
   VoiceNavigationEngine? _voiceEngine;
+  List<Map<String, dynamic>> _liveBuses = [];
+  Map<String, dynamic>? _nearestLiveBus;
+  Timer? _liveBusTimer;
 
   static const Map<String, ll.LatLng> _knownCoords = {
     'majestic': ll.LatLng(12.9767, 77.5713),
@@ -66,10 +69,41 @@ class _RouteDetailsScreenState extends State<RouteDetailsScreen> {
   void initState() {
     super.initState();
     _fetchRouteCoords();
+    final lt = widget.option['live_tracking'];
+    if (lt is Map<String, dynamic>) {
+      _liveBuses = (lt['live_buses'] as List<dynamic>?)?.whereType<Map<String, dynamic>>().toList() ?? [];
+      _nearestLiveBus = lt['nearest_approaching_bus'] as Map<String, dynamic>?;
+    }
+    if ((widget.option['mode']?.toString() ?? '') == 'bmtc') {
+      _startLiveBusPolling();
+    }
+  }
+
+  void _startLiveBusPolling() {
+    final rawRoute = (widget.option['route'] ?? widget.option['bus_number'] ?? '').toString();
+    if (rawRoute.isEmpty) return;
+    final cleanRoute = rawRoute.split('/').first.trim();
+    _liveBusTimer?.cancel();
+    _liveBusTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
+      final res = await ApiService.fetchLiveBusRoute(
+        cleanRoute,
+        boardStop: widget.source,
+        alightStop: widget.destination,
+      );
+      if (!mounted || res == null) return;
+      final buses = (res['buses'] as List<dynamic>?)?.whereType<Map<String, dynamic>>().toList() ?? [];
+      setState(() {
+        if (buses.isNotEmpty) _liveBuses = buses;
+        if (res['recommended_bus'] is Map<String, dynamic>) {
+          _nearestLiveBus = res['recommended_bus'] as Map<String, dynamic>;
+        }
+      });
+    });
   }
 
   @override
   void dispose() {
+    _liveBusTimer?.cancel();
     _navTimer?.cancel();
     _gpsSubscription?.cancel();
     super.dispose();
@@ -534,6 +568,8 @@ class _RouteDetailsScreenState extends State<RouteDetailsScreen> {
               dstPoint: widget.dstCoord,
               liveGpsPoint: _liveGpsPoint,
               liveGpsProgress: _isLiveNavigating ? _liveProgress : null,
+              liveBuses: mode == 'bmtc' ? _liveBuses : const [],
+              nearestLiveBus: mode == 'bmtc' ? _nearestLiveBus : null,
               routeColor: modeColor,
               height: 240,
             ),

@@ -779,6 +779,9 @@ class ResultCard extends StatelessWidget {
                       final bStr = b.toString();
                       final isV = bStr.toUpperCase().startsWith('V-') || bStr.toUpperCase().startsWith('KIA');
                       final isChosen = _cleanBusNo(busNo) == _cleanBusNo(bStr);
+                      final byRoute = (data['live_tracking'] as Map<String, dynamic>?)?['by_route'] as Map<String, dynamic>?;
+                      final rLive = byRoute?[bStr] as Map<String, dynamic>?;
+                      final hasLiveEta = (rLive?['approaching_count'] ?? 0) > 0 && rLive?['eta_minutes'] != null;
                       return InkWell(
                         onTap: () {
                           data['bus_number'] = bStr;
@@ -791,12 +794,12 @@ class ResultCard extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: isChosen
                                 ? (isV ? AppTheme.blue : AppTheme.bmtcColor)
-                                : (isV ? AppTheme.blue : AppTheme.bmtcColor).withValues(alpha: 0.12),
+                                : (hasLiveEta ? AppTheme.green : (isV ? AppTheme.blue : AppTheme.bmtcColor)).withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(
                               color: isChosen
                                   ? (isV ? AppTheme.blue : AppTheme.bmtcColor)
-                                  : (isV ? AppTheme.blue : AppTheme.bmtcColor).withValues(alpha: 0.4),
+                                  : (hasLiveEta ? AppTheme.green : (isV ? AppTheme.blue : AppTheme.bmtcColor)).withValues(alpha: 0.45),
                               width: isChosen ? 1.5 : 1.0,
                             ),
                           ),
@@ -806,13 +809,20 @@ class ResultCard extends StatelessWidget {
                               if (isChosen) ...[
                                 const Icon(Icons.check_circle_rounded, size: 10, color: Colors.white),
                                 const SizedBox(width: 3),
+                              ] else if (hasLiveEta) ...[
+                                Container(
+                                  width: 5,
+                                  height: 5,
+                                  margin: const EdgeInsets.only(right: 4),
+                                  decoration: const BoxDecoration(color: AppTheme.green, shape: BoxShape.circle),
+                                ),
                               ],
                               Text(
-                                bStr,
+                                hasLiveEta ? '$bStr · ${rLive!['eta_minutes']}m' : bStr,
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
-                                  color: isChosen ? Colors.white : (isV ? AppTheme.blue : AppTheme.bmtcColor),
+                                  color: isChosen ? Colors.white : (hasLiveEta ? AppTheme.green : (isV ? AppTheme.blue : AppTheme.bmtcColor)),
                                 ),
                               ),
                             ],
@@ -826,6 +836,142 @@ class ResultCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 8),
+          // Live BMTC Bus Radar & Nearest Approaching Recommendation
+          if (data['live_tracking'] is Map<String, dynamic>) ...[
+            Builder(builder: (context) {
+              final lt = data['live_tracking'] as Map<String, dynamic>;
+              final rec = lt['nearest_approaching_bus'] as Map<String, dynamic>?;
+              final isApproaching = rec != null && rec['direction_status'] == 'approaching';
+              final recRoute = (rec?['matched_plan_route'] ?? rec?['route_short_name'] ?? busNo).toString();
+              final etaVal = rec?['eta_minutes'];
+              final stopsAway = rec?['stops_away'];
+              final curStop = rec?['current_stop_name']?.toString() ?? '';
+              final plate = rec?['vehicle_label']?.toString() ?? '';
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: (isApproaching ? AppTheme.green : mutedColor).withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: (isApproaching ? AppTheme.green : mutedColor).withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: isApproaching ? AppTheme.green : mutedColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              isApproaching ? 'LIVE BUS RADAR · NEAREST APPROACHING' : 'LIVE BUS RADAR',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.4,
+                                color: isApproaching ? AppTheme.green : mutedColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (lt['feed_age_sec'] != null)
+                          Text(
+                            'GTFS-RT · ${lt['feed_age_sec']}s ago',
+                            style: TextStyle(fontSize: 9.5, color: mutedColor, fontWeight: FontWeight.w600),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    if (rec != null) ...[
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: isApproaching ? AppTheme.green : const Color(0xFF64748B),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              recRoute,
+                              style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          if (plate.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppTheme.getCard(isDark),
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(color: AppTheme.getBorder(isDark)),
+                              ),
+                              child: Text('🚌 $plate', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: textColor)),
+                            ),
+                          ],
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              isApproaching && etaVal != null
+                                  ? (etaVal <= 1 ? 'Arriving now' : '$etaVal min away')
+                                  : (rec['direction_status'] == 'passed_boarding' ? 'Last passed stop' : 'En route'),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w900,
+                                color: isApproaching ? AppTheme.green : mutedColor,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${stopsAway != null ? '$stopsAway stops away' : (rec['distance_to_board_km'] != null ? '${rec['distance_to_board_km']} km away' : '')}'
+                        '${curStop.isNotEmpty ? ' · Near $curStop' : ''}',
+                        style: TextStyle(fontSize: 10.5, color: mutedColor, fontWeight: FontWeight.w500),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (isApproaching && _cleanBusNo(recRoute) != _cleanBusNo(busNo)) ...[
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          height: 26,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.green,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+                            ),
+                            onPressed: () {
+                              data['bus_number'] = recRoute;
+                              data['route'] = recRoute;
+                              onSelectBus?.call(recRoute);
+                            },
+                            child: Text('Board $recRoute ✓', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                      ],
+                    ] else
+                      Text(
+                        'No active GPS ping on this route right now · Using schedule ETA.',
+                        style: TextStyle(fontSize: 10.5, color: mutedColor),
+                      ),
+                  ],
+                ),
+              );
+            }),
+          ],
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [

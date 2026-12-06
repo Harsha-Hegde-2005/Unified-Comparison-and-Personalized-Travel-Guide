@@ -77,6 +77,9 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
   ll.LatLng? _dstCoord;
   ll.LatLng? _liveUserGps;
   StreamSubscription<ll.LatLng>? _gpsSubscription;
+  List<Map<String, dynamic>> _liveBuses = [];
+  Map<String, dynamic>? _nearestLiveBus;
+  Timer? _liveBusTimer;
 
   static const Map<String, ll.LatLng> _knownCoords = {
     'majestic': ll.LatLng(12.9767, 77.5713),
@@ -123,8 +126,50 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
     });
   }
 
+  void _startLiveBusPolling() {
+    _liveBusTimer?.cancel();
+    final routeNo = _selectedBusNo ?? _results?['bmtc']?['route']?.toString();
+    if (routeNo == null || routeNo.isEmpty || _results?['bmtc']?['available'] != true) return;
+    final cleanRoute = routeNo.split('/').first.trim();
+    final segs = (_results?['bmtc']?['segments'] as List<dynamic>?) ?? const [];
+    String boardStop = _sourceController.text.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
+    String alightStop = _destController.text.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
+    for (final s in segs) {
+      if (s is Map<String, dynamic> && s['type'] == 'bmtc') {
+        boardStop = s['from']?.toString() ?? boardStop;
+        alightStop = s['to']?.toString() ?? alightStop;
+        break;
+      }
+    }
+    _liveBusTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
+      if (!mounted || _results?['bmtc']?['available'] != true) return;
+      final res = await ApiService.fetchLiveBusRoute(
+        cleanRoute,
+        boardStop: boardStop,
+        alightStop: alightStop,
+      );
+      if (!mounted || res == null) return;
+      final buses = (res['buses'] as List<dynamic>?)?.whereType<Map<String, dynamic>>().toList() ?? [];
+      final rec = res['recommended_bus'] as Map<String, dynamic>?;
+      setState(() {
+        if (buses.isNotEmpty) _liveBuses = buses;
+        if (rec != null) _nearestLiveBus = rec;
+        if (_results?['bmtc'] is Map<String, dynamic>) {
+          final existingLt = (_results!['bmtc']['live_tracking'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+          _results!['bmtc']['live_tracking'] = {
+            ...existingLt,
+            'feed_age_sec': res['feed_age_sec'] ?? existingLt['feed_age_sec'],
+            if (rec != null) 'nearest_approaching_bus': rec,
+            if (buses.isNotEmpty) 'live_buses': buses,
+          };
+        }
+      });
+    });
+  }
+
   @override
   void dispose() {
+    _liveBusTimer?.cancel();
     _gpsSubscription?.cancel();
     _sourceController.dispose();
     _destController.dispose();
@@ -614,9 +659,13 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
       _delayOfferData = {'dist': dist, 'wait': busWait};
       _showBicycleOffer = dist > 0 && dist <= 3.0;
       _bicycleOfferData = {'dist': dist};
+      final bmtcLt = resultsMap['bmtc']?['live_tracking'] as Map<String, dynamic>?;
+      _liveBuses = (bmtcLt?['live_buses'] as List<dynamic>?)?.whereType<Map<String, dynamic>>().toList() ?? [];
+      _nearestLiveBus = bmtcLt?['nearest_approaching_bus'] as Map<String, dynamic>?;
     });
 
     _updateMapPoints();
+    _startLiveBusPolling();
 
     // Persist search history to backend DB per user account
     ApiService.saveJourney(
@@ -1264,6 +1313,8 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
                     srcPoint: _srcCoord,
                     dstPoint: _dstCoord,
                     liveGpsPoint: _liveUserGps,
+                    liveBuses: _selectedMode == 'bmtc' ? _liveBuses : const [],
+                    nearestLiveBus: _selectedMode == 'bmtc' ? _nearestLiveBus : null,
                     routeColor: modeColor,
                     height: dynamicMapHeight,
                   ),
@@ -1354,11 +1405,13 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
                             time: _timeController.text.trim(),
                             onSelectBus: (busNo) {
                               setState(() {
+                                _selectedBusNo = busNo;
                                 _results?['bmtc']?['bus_number'] = busNo;
                                 _results?['bmtc']?['route'] = busNo;
                                 _selectedMode = 'bmtc';
                               });
                               _updateMapPoints();
+                              _startLiveBusPolling();
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text('Selected BMTC bus $busNo! Route updated.'),

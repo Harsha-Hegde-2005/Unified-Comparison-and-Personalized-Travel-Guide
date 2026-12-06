@@ -2439,6 +2439,77 @@ class _AllBusesModalState extends State<AllBusesModal> {
           ),
           const SizedBox(height: 14),
 
+          // Recommended Nearest Approaching Live Bus Banner
+          if (!_isLoading && (_data?['live_tracking']?['nearest_approaching_bus'] is Map<String, dynamic>)) ...[
+            Builder(builder: (context) {
+              final rec = _data!['live_tracking']['nearest_approaching_bus'] as Map<String, dynamic>;
+              final planRoute = (rec['matched_plan_route'] ?? rec['route_short_name'] ?? '').toString();
+              final etaVal = rec['eta_minutes'];
+              final plate = rec['vehicle_label']?.toString() ?? '';
+              final stopsAway = rec['stops_away'];
+              final curStop = rec['current_stop_name']?.toString() ?? '';
+              final isApproaching = rec['direction_status'] == 'approaching';
+              if (!isApproaching) return const SizedBox.shrink();
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.green.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.green.withValues(alpha: 0.45), width: 1.4),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: const BoxDecoration(color: AppTheme.green, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'RECOMMENDED NEAREST LIVE BUS',
+                            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppTheme.green, letterSpacing: 0.5),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Bus $planRoute · ${etaVal != null ? '$etaVal min away' : 'Live'}'
+                            '${plate.isNotEmpty ? ' ($plate)' : ''}',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: textColor),
+                          ),
+                          if (stopsAway != null || curStop.isNotEmpty)
+                            Text(
+                              '${stopsAway != null ? '$stopsAway stops away' : 'Approaching'}'
+                              '${curStop.isNotEmpty ? ' · Near $curStop' : ''}',
+                              style: TextStyle(fontSize: 10.5, color: mutedColor),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.green,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      onPressed: () {
+                        widget.onSelectBus?.call(planRoute);
+                        Navigator.pop(context, {'bus_number': planRoute, 'route': planRoute});
+                      },
+                      child: const Text('Select', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+
           // Quick Bus Numbers Summary Strip
           if (!_isLoading && uniqueBusNums.isNotEmpty) ...[
             Container(
@@ -2643,6 +2714,39 @@ class _AllBusesModalState extends State<AllBusesModal> {
                         ),
                         const SizedBox(height: 2),
                         Text('$stopsCount stops · $freq', style: TextStyle(fontSize: 10, color: mutedColor)),
+                        if (b['live_eta_minutes'] != null) ...[
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 5,
+                            runSpacing: 3,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.green.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: AppTheme.green.withValues(alpha: 0.4)),
+                                ),
+                                child: Text(
+                                  '● LIVE ${b['live_eta_minutes']}m${b['live_vehicle'] != null ? ' · ${b['live_vehicle']}' : ''}',
+                                  style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppTheme.green),
+                                ),
+                              ),
+                              if (b['is_best_live'] == true)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.amber.withValues(alpha: 0.18),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Text(
+                                    '⚡ FASTEST',
+                                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Colors.amber),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),

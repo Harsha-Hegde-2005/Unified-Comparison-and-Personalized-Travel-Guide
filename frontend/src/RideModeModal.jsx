@@ -65,6 +65,31 @@ export default function RideModeModal({ isOpen, onClose, initialData = null }) {
   const [offRouteWarningDismissed, setOffRouteWarningDismissed] = useState(false);
   const [rideStartTime, setRideStartTime] = useState(null);
   const [rideSummaryData, setRideSummaryData] = useState(null);
+  const [liveRouteRadar, setLiveRouteRadar] = useState(null);
+
+  // Poll GTFS-RT live bus positions when tracking a BMTC bus ride
+  useEffect(() => {
+    if (!isOpen || step !== "TRACKING" || rideSession?.type !== "BUS" || !rideSession?.routeNumber) {
+      return;
+    }
+    let cancelled = false;
+    const fetchLive = async () => {
+      try {
+        const qs = new URLSearchParams({
+          route: rideSession.routeNumber,
+          board_stop: rideSession.boardingStop || "",
+          alight_stop: rideSession.destination || "",
+        });
+        const r = await fetch(`${API_BASE}/api/bmtc/live/route?${qs.toString()}`);
+        if (!r.ok || cancelled) return;
+        const d = await r.json();
+        if (!cancelled) setLiveRouteRadar(d);
+      } catch { }
+    };
+    fetchLive();
+    const id = setInterval(fetchLive, 15000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [isOpen, step, rideSession?.type, rideSession?.routeNumber, rideSession?.boardingStop, rideSession?.destination]);
 
   // Polling interval reference
   const gpsIntervalRef = useRef(null);
@@ -1280,6 +1305,46 @@ export default function RideModeModal({ isOpen, onClose, initialData = null }) {
                   </button>
                 </div>
               )}
+              {/* LIVE GTFS-RT BMTC RADAR CARD (IN BUS TRACKING) */}
+              {rideSession.type === "BUS" && liveRouteRadar && (
+                <div style={{
+                  background: "linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(59, 130, 246, 0.08))",
+                  border: "1px solid rgba(16, 185, 129, 0.4)",
+                  borderRadius: "14px",
+                  padding: "12px 16px",
+                  marginBottom: "16px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "12px",
+                  flexWrap: "wrap",
+                }}>
+                  <div>
+                    <div style={{ fontSize: "11px", fontWeight: "800", color: "#10b981", letterSpacing: "0.05em" }}>
+                      🛰️ LIVE FLEET RADAR · BUS {rideSession.routeNumber}
+                    </div>
+                    {liveRouteRadar.recommended_bus ? (
+                      <div style={{ fontSize: "13px", color: "#fff", marginTop: "3px", fontWeight: "700" }}>
+                        Nearest Bus: {liveRouteRadar.recommended_bus.vehicle_label}
+                        {liveRouteRadar.recommended_bus.eta_minutes != null && (
+                          <span style={{ color: "#34d399" }}> · {liveRouteRadar.recommended_bus.eta_minutes} min away</span>
+                        )}
+                        {liveRouteRadar.recommended_bus.current_stop_name && (
+                          <span style={{ color: "#9ca3af", fontWeight: "500" }}> (At {liveRouteRadar.recommended_bus.current_stop_name})</span>
+                        )}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: "12px", color: "#9ca3af", marginTop: "3px" }}>
+                        Monitoring active BMTC vehicles along route {rideSession.routeNumber}...
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ fontSize: "11px", fontWeight: "700", color: "#34d399", background: "rgba(16,185,129,0.15)", padding: "5px 10px", borderRadius: "999px" }}>
+                    {liveRouteRadar.active_count || 0} Active Live
+                  </div>
+                </div>
+              )}
+
               {/* TOP DASHBOARD METRICS CARDS */}
               <div
                 style={{
