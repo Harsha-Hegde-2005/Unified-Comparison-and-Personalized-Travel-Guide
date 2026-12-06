@@ -74,7 +74,7 @@ const C = {
 
 const MC = {
   bmtc: { label: "BMTC Bus", short: "BUS", color: "#f97316", bg: "#1a0f06", icon: "bus", line: "Ordinary · Vajra · AC" },
-  metro: { label: "Namma Metro", short: "METRO", color: "#8b5cf6", bg: "#100c1a", icon: "metro", line: "Green · Purple · Yellow" },
+  metro: { label: "Namma Metro", short: "METRO", color: "#8b5cf6", bg: "#100c1a", icon: "metro", line: "Green · Purple · Yellow · Pink" },
   cab: { label: "Cab / Auto", short: "CAB", color: "#f59e0b", bg: "#1a1200", icon: "cab", line: "NammaMove · GoRide · SwiftCab · SwiftGo" },
   car: { label: "Own Vehicle", short: "CAR", color: "#10b981", bg: "#051510", icon: "car", line: "Fuel + Parking est." },
   multimodal: { label: "Multimodal Transit", short: "MULTI", color: "#ec4899", bg: "#1c0d18", icon: "transfer", line: "Bus + Metro + Auto combos" },
@@ -627,6 +627,7 @@ function LinearRouteMap({ segments, activeMode }) {
       if (rName.includes("green")) color = "#22c55e";
       else if (rName.includes("purple")) color = "#8b5cf6";
       else if (rName.includes("yellow")) color = "#eab308";
+      else if (rName.includes("pink")) color = "#ec4899";
       else color = "#8b5cf6";
     } else if (isWalk) {
       color = "#6b7a99";
@@ -1338,6 +1339,7 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
               if (rName.includes("green")) color = "#22c55e";
               else if (rName.includes("purple")) color = "#8b5cf6";
               else if (rName.includes("yellow")) color = "#eab308";
+              else if (rName.includes("pink")) color = "#ec4899";
               else color = "#8b5cf6";
             } else if (isWalk) {
               color = "#6b7a99";
@@ -1489,6 +1491,7 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
             if (rName.includes("green")) color = "#22c55e";
             else if (rName.includes("purple")) color = "#8b5cf6";
             else if (rName.includes("yellow")) color = "#eab308";
+            else if (rName.includes("pink")) color = "#ec4899";
             else color = "#8b5cf6"; // default purple metro
           } else if (isWalk) {
             color = "#6b7a99";
@@ -4764,8 +4767,9 @@ function RouteSearchPanel({ onClose } = {}) {
 
   const metroLines = [
     { name: "Purple Line", color: "#800080", route: "Whitefield (Kadugodi) ↔ Challaghatta", stations: 37 },
-    { name: "Green Line", color: "#008000", route: "Silk Institute ↔ Nagasandra / Madavara", stations: 31 },
+    { name: "Green Line", color: "#008000", route: "Silk Institute ↔ Nagasandra / Madavara", stations: 32 },
     { name: "Yellow Line", color: "#EAB308", route: "R.V. Road ↔ Bommasandra", stations: 16 },
+    { name: "Pink Line", color: "#EC4899", route: "Kalena Agrahara ↔ Nagawara", stations: 18 },
   ];
 
   const visibleSuggestions = showDrop && suggestions.length > 0
@@ -4922,7 +4926,7 @@ function RouteSearchPanel({ onClose } = {}) {
             background: C.surface, borderRadius: 10, padding: "12px 14px",
             marginBottom: 12, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap",
           }}>
-            <Pill color={result.type === "metro" ? (result.route.toLowerCase().includes("purple") ? "#800080" : result.route.toLowerCase().includes("yellow") ? "#EAB308" : "#008000") : (isVajraBus(result.route) ? C.accent : MC.bmtc.color)}>{result.route}</Pill>
+            <Pill color={result.type === "metro" ? (result.route.toLowerCase().includes("purple") ? "#800080" : result.route.toLowerCase().includes("yellow") ? "#EAB308" : result.route.toLowerCase().includes("pink") ? "#EC4899" : "#008000") : (isVajraBus(result.route) ? C.accent : MC.bmtc.color)}>{result.route}</Pill>
             <span style={{ fontSize: 12, color: C.muted }}>
               {direction === "forward" ? result.stop_count : (result.reverse_stops?.length || 0)} stops
             </span>
@@ -4946,7 +4950,7 @@ function RouteSearchPanel({ onClose } = {}) {
                 { k: "forward", l: "Outbound / Forward" },
                 { k: "return", l: "Inbound / Return" },
               ].map(d => {
-                const activeColor = result.type === "metro" ? (result.route.toLowerCase().includes("purple") ? "#800080" : result.route.toLowerCase().includes("yellow") ? "#EAB308" : "#008000") : MC.bmtc.color;
+                const activeColor = result.type === "metro" ? (result.route.toLowerCase().includes("purple") ? "#800080" : result.route.toLowerCase().includes("yellow") ? "#EAB308" : result.route.toLowerCase().includes("pink") ? "#EC4899" : "#008000") : MC.bmtc.color;
                 return (
                   <button key={d.k}
                     onClick={() => setDirection(d.k)}
@@ -4972,7 +4976,7 @@ function RouteSearchPanel({ onClose } = {}) {
           <div style={{ maxHeight: 320, overflowY: "auto", paddingRight: 4 }}>
             <StopTimeline
               stops={direction === "forward" ? (result.stops || []) : (result.reverse_stops || [])}
-              color={result.type === "metro" ? (result.route.toLowerCase().includes("purple") ? "#800080" : result.route.toLowerCase().includes("yellow") ? "#EAB308" : "#008000") : (isVajraBus(result.route) ? C.accent : MC.bmtc.color)}
+              color={result.type === "metro" ? (result.route.toLowerCase().includes("purple") ? "#800080" : result.route.toLowerCase().includes("yellow") ? "#EAB308" : result.route.toLowerCase().includes("pink") ? "#EC4899" : "#008000") : (isVajraBus(result.route) ? C.accent : MC.bmtc.color)}
             />
           </div>
         </div>
@@ -5451,12 +5455,22 @@ function FareCalculatorPanel({ onClose, stops, src, dst }) {
                 <div style={{ background: C.card, border: `1px solid ${C.border2}`, borderRadius: 12, padding: 14 }}>
                   <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase" }}>BMTC Ordinary Non-AC</div>
                   <div style={{ fontSize: 22, fontWeight: 900, color: C.text, marginTop: 4 }}>₹{result.ordinary_fare}</div>
-                  <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>Blue / Non-AC bus ticket</div>
+                  <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>
+                    Adult ticket (from ₹6)
+                    {(result.ordinary_child_fare != null || result.ordinary_senior_fare != null) && (
+                      <> · Child: ₹{result.ordinary_child_fare} · Senior: ₹{result.ordinary_senior_fare}</>
+                    )}
+                  </div>
                 </div>
                 <div style={{ background: MC.bmtc.color + "12", border: `1px solid ${MC.bmtc.color}40`, borderRadius: 12, padding: 14 }}>
                   <div style={{ fontSize: 10, fontWeight: 700, color: MC.bmtc.color, textTransform: "uppercase" }}>BMTC Vajra AC</div>
                   <div style={{ fontSize: 22, fontWeight: 900, color: MC.bmtc.color, marginTop: 4 }}>₹{result.vajra_fare}</div>
-                  <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>Volvo AC Volvo ticket</div>
+                  <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>
+                    Volvo AC (incl. 5% GST)
+                    {(result.vajra_child_fare != null || result.vajra_senior_fare != null) && (
+                      <> · Child: ₹{result.vajra_child_fare} · Senior: ₹{result.vajra_senior_fare}</>
+                    )}
+                  </div>
                 </div>
               </>
             )}
@@ -11989,7 +12003,7 @@ function AppContent() {
                         onClick={() => {
                           let rideType = modeDetailPage === "metro" ? "METRO" : "BUS";
                           let busNo = selectedData?.all_direct && selectedData.all_direct.length > 0 ? selectedData.all_direct[0] : (selectedData?.segments?.[0]?.route || "500C");
-                          let line = modeDetailPage === "metro" ? "Purple Line" : undefined;
+                          let line = modeDetailPage === "metro" ? (selectedData?.line || selectedData?.segments?.find(s => s.type === "metro")?.route || "Purple Line") : undefined;
                           handleOpenRideMode({ type: rideType, busNumber: busNo, line: line });
                         }}
                         style={{
@@ -12211,7 +12225,7 @@ function AppContent() {
                       onClick={() => {
                         let rideType = selected === "metro" ? "METRO" : "BUS";
                         let busNo = selectedData?.all_direct && selectedData.all_direct.length > 0 ? selectedData.all_direct[0] : (selectedData?.segments?.[0]?.route || "500C");
-                        let line = selected === "metro" ? "Purple Line" : undefined;
+                        let line = selected === "metro" ? (selectedData?.line || selectedData?.segments?.find(s => s.type === "metro")?.route || "Purple Line") : undefined;
                         handleOpenRideMode({ type: rideType, busNumber: busNo, line: line });
                       }}
                       style={{

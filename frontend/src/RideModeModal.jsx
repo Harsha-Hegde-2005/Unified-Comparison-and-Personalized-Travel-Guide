@@ -940,13 +940,13 @@ export default function RideModeModal({ isOpen, onClose, initialData = null }) {
                   <label style={{ display: "block", marginBottom: "8px", fontWeight: "600", color: "#d1d5db" }}>
                     Select Metro Line:
                   </label>
-                  <div style={{ display: "flex", gap: "10px", marginBottom: "20px" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginBottom: "20px" }}>
                     {Object.keys(metroLines).map((lineName) => (
                       <button
                         key={lineName}
                         onClick={() => handleMetroLineChange(lineName)}
                         style={{
-                          flex: 1,
+                          flex: "1 1 110px",
                           padding: "12px",
                           borderRadius: "12px",
                           border: selectedMetroLine === lineName ? "2px solid #a78bfa" : "1px solid #2d3248",
@@ -956,6 +956,8 @@ export default function RideModeModal({ isOpen, onClose, initialData = null }) {
                                 ? "#5b21b6"
                                 : lineName.includes("Green")
                                 ? "#065f46"
+                                : lineName.includes("Pink")
+                                ? "#9d174d"
                                 : "#854d0e"
                               : "#171a29",
                           color: "#fff",

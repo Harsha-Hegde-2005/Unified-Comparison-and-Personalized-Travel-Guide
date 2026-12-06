@@ -14,6 +14,7 @@ METRO_COLORS = {
     "Green": "#2e7d32",
     "Purple": "#6a1b9a",
     "Yellow": "#f9a825",
+    "Pink": "#ec4899",
 }
 
 # Operational hours

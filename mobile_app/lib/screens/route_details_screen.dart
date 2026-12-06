@@ -190,6 +190,8 @@ class _RouteDetailsScreenState extends State<RouteDetailsScreen> {
               segColor = const Color(0xFF8B5CF6); 
             } else if (r.contains('yellow')) {
               segColor = const Color(0xFFEAB308); 
+            } else if (r.contains('pink')) {
+              segColor = const Color(0xFFEC4899); 
             } else {
               segColor = const Color(0xFF8B5CF6);
             }

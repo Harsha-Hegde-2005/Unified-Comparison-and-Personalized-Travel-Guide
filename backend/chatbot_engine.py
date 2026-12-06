@@ -996,7 +996,7 @@ class ChatbotEngine:
                 "Namaskara! 🙏 I am your Bengaluru Intelligent Transport & Travel Assistant.\n\n"
                 "I can help you navigate the city and plan your journey:\n"
                 "• 🚌 **BMTC Bus**: Routes, schedules, timings, fares, and AC Vajra\n"
-                "• 🚇 **Namma Metro**: Purple, Green & Yellow lines, interchanges\n"
+                "• 🚇 **Namma Metro**: Purple, Green, Yellow & Pink lines, interchanges\n"
                 "• 🚕 **Cab & Auto Prices**: Instant price comparison across GoRide, SwiftCab, SwiftGo, and NammaMove\n"
                 "• 🍽️ **Nearest Restaurants**: Famous South Indian breakfast spots, cafes, and biryani\n"
                 "• 🏨 **Hotels & Stays**: Budget to luxury hotels across Bengaluru\n"
@@ -1665,9 +1665,9 @@ class ChatbotEngine:
             elif any(k in msg for k in ["bmtc pass", "daily pass", "monthly pass", "bus pass"]):
                 return (
                     "BMTC offers convenient daily and monthly travel passes:\n"
-                    "• **Ordinary Daily Pass**: ₹70 (valid on all ordinary/non-AC buses).\n"
-                    "• **AC Vajra Daily Pass**: ₹140 (valid on both AC Vajra and ordinary buses).\n"
-                    "• **Monthly Passes**: Ordinary pass is ₹1050, AC Vajra monthly pass is ₹2300 (+ ID card fee).\n"
+                    "• **Ordinary Daily Pass**: ₹70 (valid on all ordinary/non-AC buses; stage fares ₹6–₹32).\n"
+                    "• **AC Vajra Daily Pass**: ₹120 (valid on both AC Vajra and ordinary buses; stage fares ₹15–₹65 incl. 5% GST).\n"
+                    "• **Monthly Passes**: Ordinary pass is ₹1,050, AC Vajra monthly pass is ₹1,500 (+ ID card fee).\n"
                     "Passes can be purchased directly from the bus conductor or at major bus stations."
                 )
             elif any(k in msg for k in ["airport", "kia", "kempegowda", "vayu vajra", "airport bus"]):

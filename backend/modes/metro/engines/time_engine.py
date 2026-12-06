@@ -25,7 +25,7 @@ class TimeEngine:
         if line in ["Green", "Purple"]:
             return 8 if is_peak else 10
 
-        if line == "Yellow":
+        if line in ["Yellow", "Pink"]:
             return 15 if is_peak else 20
 
         return 10  # safe default

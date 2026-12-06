@@ -300,8 +300,13 @@ class _FareCalculatorModalState extends State<FareCalculatorModal> {
                                     children: [
                                       Text('Ordinary Direct Bus', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: mutedColor)),
                                       const SizedBox(height: 4),
-                                      Text('₹${_result!['ordinary_fare'] ?? _result!['ordinary'] ?? 20}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: textColor)),
-                                      const Text('Single direct ticket', style: TextStyle(fontSize: 9, color: Colors.grey)),
+                                      Text('₹${_result!['ordinary_fare'] ?? _result!['ordinary'] ?? 6}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: textColor)),
+                                      Text(
+                                        (_result!['ordinary_child_fare'] != null && _result!['ordinary_senior_fare'] != null)
+                                            ? 'Child ₹${_result!['ordinary_child_fare']} · Senior ₹${_result!['ordinary_senior_fare']}'
+                                            : 'Single direct ticket (from ₹6)',
+                                        style: const TextStyle(fontSize: 9, color: Colors.grey),
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -344,8 +349,13 @@ class _FareCalculatorModalState extends State<FareCalculatorModal> {
                                     children: [
                                       const Text('Vajra Volvo AC Direct', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.bmtcColor)),
                                       const SizedBox(height: 4),
-                                      Text('₹${_result!['vajra_fare'] ?? _result!['vajra_ac_fare'] ?? 35}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppTheme.bmtcColor)),
-                                      const Text('Single Volvo ticket', style: TextStyle(fontSize: 9, color: Colors.grey)),
+                                      Text('₹${_result!['vajra_fare'] ?? _result!['vajra_ac_fare'] ?? 15}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppTheme.bmtcColor)),
+                                      Text(
+                                        (_result!['vajra_child_fare'] != null && _result!['vajra_senior_fare'] != null)
+                                            ? 'Child ₹${_result!['vajra_child_fare']} · Senior ₹${_result!['vajra_senior_fare']}'
+                                            : 'Single Volvo AC (incl. 5% GST)',
+                                        style: const TextStyle(fontSize: 9, color: Colors.grey),
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -998,21 +1008,33 @@ class FareGuideModal extends StatelessWidget {
           Expanded(
             child: ListView(
               children: [
-                _buildSection('BMTC Ordinary Buses', [
-                  'Stage 1 (0–2 km): ₹6',
-                  'Stage 2 (2–4 km): ₹12',
-                  'Stage 3 (4–6 km): ₹17',
-                  'Stage 4 (6–8 km): ₹21',
-                  'Stage 5 (8–10 km): ₹23',
-                  'Daily Pass: ₹70 (Ordinary)',
+                _buildSection('BMTC Ordinary Buses (2025 Gazette)', [
+                  'Stage 1 (0–2 km): ₹6 (Child ₹3 · Senior ₹5)',
+                  'Stage 2 (2–4 km): ₹12 (Child ₹6 · Senior ₹9)',
+                  'Stage 3 (4–6 km): ₹18 (Child ₹9 · Senior ₹14)',
+                  'Stages 4–5 (6–10 km): ₹23 (Child ₹12 · Senior ₹18)',
+                  'Stages 6–7 (10–14 km): ₹24 (Child ₹12 · Senior ₹18)',
+                  'Stages 8–10 (14–20 km): ₹28 (Child ₹14 · Senior ₹21)',
+                  'Stages 11–20 (20–40 km): ₹30 (Child ₹15 · Senior ₹23)',
+                  'Stages 21–25+ (40–50+ km): ₹32 (Child ₹16 · Senior ₹24)',
+                  'Daily Pass: ₹70 · Monthly Pass: ₹1,050',
                 ], AppTheme.bmtcColor, isDark),
                 const SizedBox(height: 14),
 
-                _buildSection('BMTC Vajra (Volvo AC)', [
-                  'Base fare (0–2 km): ₹15',
-                  'Next stages: ₹25, ₹35, ₹45, ₹65, ₹80',
-                  'Airport Vayu Vajra: ₹180 – ₹320',
-                  'Daily Vajra Pass: ₹120',
+                _buildSection('BMTC Vajra AC (2025 Gazette incl. 5% GST)', [
+                  'Stage 1 (0–2 km): ₹15 (Child ₹10 · Senior ₹15)',
+                  'Stage 2 (2–4 km): ₹20 (Child ₹10 · Senior ₹15)',
+                  'Stage 3 (4–6 km): ₹25 (Child ₹15 · Senior ₹20)',
+                  'Stages 4–5 (6–10 km): ₹30 (Child ₹15 · Senior ₹25)',
+                  'Stages 6–7 (10–14 km): ₹35 (Child ₹20 · Senior ₹30)',
+                  'Stages 8–10 (14–20 km): ₹40 (Child ₹20 · Senior ₹30)',
+                  'Stages 11–13 (20–26 km): ₹45 (Child ₹25 · Senior ₹35)',
+                  'Stages 14–16 (26–32 km): ₹50 (Child ₹25 · Senior ₹40)',
+                  'Stages 17–19 (32–38 km): ₹55 (Child ₹30 · Senior ₹45)',
+                  'Stages 20–22 (38–44 km): ₹60 (Child ₹30 · Senior ₹45)',
+                  'Stages 23–25+ (44–50+ km): ₹65 (Child ₹35 · Senior ₹50)',
+                  'Airport Vayu Vajra (KIA): ₹150 – ₹310',
+                  'Daily Vajra Pass: ₹120 · Monthly Pass: ₹1,500',
                 ], AppTheme.blue, isDark),
                 const SizedBox(height: 14),
 
@@ -1240,13 +1262,17 @@ class MetroPlatformGuideModal extends StatelessWidget {
 
     final pNo = platformNo ?? 'Platform 2';
     final targetLine = toLine ??
-        (instruction.toLowerCase().contains('yellow')
-            ? 'Yellow Line'
-            : (instruction.toLowerCase().contains('green') ? 'Green Line' : 'Purple Line'));
+        (instruction.toLowerCase().contains('pink')
+            ? 'Pink Line'
+            : (instruction.toLowerCase().contains('yellow')
+                ? 'Yellow Line'
+                : (instruction.toLowerCase().contains('green') ? 'Green Line' : 'Purple Line')));
 
     final lineCol = targetLine.toLowerCase().contains('green')
         ? const Color(0xFF22C55E)
-        : (targetLine.toLowerCase().contains('yellow') ? const Color(0xFFEAB308) : const Color(0xFF8B5CF6));
+        : (targetLine.toLowerCase().contains('yellow')
+            ? const Color(0xFFEAB308)
+            : (targetLine.toLowerCase().contains('pink') ? const Color(0xFFEC4899) : const Color(0xFF8B5CF6)));
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -4519,7 +4545,11 @@ class _TimetableModalState extends State<TimetableModal> {
     final lastTrain = data['last_train']?.toString() ?? '11:00 PM';
     final peakFreq = data['peak_frequency']?.toString() ?? 'Every 4-5 mins';
 
-    final Color lineClr = line.toLowerCase().contains('green') ? const Color(0xFF10B981) : AppTheme.metroPurple;
+    final Color lineClr = line.toLowerCase().contains('green')
+        ? const Color(0xFF10B981)
+        : (line.toLowerCase().contains('yellow')
+            ? const Color(0xFFEAB308)
+            : (line.toLowerCase().contains('pink') ? const Color(0xFFEC4899) : AppTheme.metroPurple));
 
     return SingleChildScrollView(
       child: Column(

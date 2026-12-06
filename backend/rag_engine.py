@@ -51,12 +51,14 @@ TRANSIT_KNOWLEDGE_BASE = [
     {
         "id": "metro_lines_interchange",
         "category": "metro",
-        "keywords": ["metro lines", "purple line", "green line", "interchange", "change train", "majestic interchange"],
+        "keywords": ["metro lines", "purple line", "green line", "yellow line", "pink line", "interchange", "change train", "majestic interchange", "jayadeva", "mg road"],
         "fact": (
-            "Namma Metro currently operates two primary lines: "
+            "Namma Metro operates four corridors in Bengaluru: "
             "1. Purple Line: Connects Challaghatta (West) to Whitefield / Kadugodi (East), spanning 43.5 km. "
-            "2. Green Line: Connects Nagasandra / Madavara (North) to Silk Institute (South), spanning 33.5 km. "
-            "The two lines intersect at Nadaprabhu Kempegowda Station Majestic, where commuters can transfer via dedicated underground concourses."
+            "2. Green Line: Connects Madavara / Nagasandra (North) to Silk Institute (South), spanning 33.5 km. "
+            "3. Yellow Line: Connects Rashtriya Vidyalaya (R.V.) Road to Delta Electronics Bommasandra. "
+            "4. Pink Line: Connects Kalena Agrahara (South) to Nagawara (North) via Jayadeva Hospital, Dairy Circle, MG Road, and Shivajinagar. "
+            "Major interchanges: Majestic (Purple ↔ Green), R.V. Road (Green ↔ Yellow), Jayadeva Hospital (Yellow ↔ Pink), and MG Road (Purple ↔ Pink)."
         )
     },
     {
@@ -74,10 +76,10 @@ TRANSIT_KNOWLEDGE_BASE = [
         "category": "bmtc",
         "keywords": ["vajra", "volvo", "ac bus", "ordinary bus", "bus types", "pushpak", "vayu vajra", "airport bus"],
         "fact": (
-            "BMTC operates multiple bus tiers across Bengaluru: "
-            "1. Ordinary / Suvarna: Non-AC municipal buses with fare stages starting at ₹5 up to ₹25 (maximum). "
-            "2. Vajra (Volvo AC): Air-conditioned city buses connecting arterial hubs (fares ₹15 to ₹50). "
-            "3. Vayu Vajra (KIA Series): 24/7 air-conditioned Volvo airport shuttles connecting Kempegowda International Airport (fares ₹150 to ₹350)."
+            "BMTC operates multiple bus tiers across Bengaluru (official 2025 revised gazette w.e.f. 04/05.01.2025): "
+            "1. Ordinary / Suvarna: Non-AC municipal buses with 25 fare stages starting at ₹6 (Stage 1, 2 km) up to ₹32 (maximum) for adults (Child: ₹3–₹16, Senior Citizen: ₹5–₹24). "
+            "2. Vajra (Volvo AC): Air-conditioned city buses connecting arterial hubs with fares from ₹15 (Stage 1) to ₹65 (Stage 23–25+) including 5% GST (Child: ₹10–₹35, Senior Citizen: ₹15–₹50). "
+            "3. Vayu Vajra (KIA Series): 24/7 air-conditioned Volvo airport shuttles connecting Kempegowda International Airport (fares ₹150 to ₹310)."
         )
     },
     {
@@ -89,7 +91,7 @@ TRANSIT_KNOWLEDGE_BASE = [
             "1. Ordinary Daily Pass: ₹70 (valid on all non-AC ordinary and Suvarna buses for the entire calendar day). "
             "2. Vajra AC Daily Pass: ₹120 (valid on both AC Vajra and all Ordinary buses). "
             "3. Ordinary Monthly Pass: ₹1,050. "
-            "4. Vajra AC Monthly Pass: ₹2,300. "
+            "4. Vajra AC Monthly Pass: ₹1,500. "
             "Passes can be purchased directly from bus conductors or digitally via the Tummoc mobile app."
         )
     },
@@ -538,7 +540,8 @@ class RAGChatbotAssistant:
             knowledge_facts = self.retrieve_transit_knowledge(query, top_k=3)
             if not knowledge_facts:
                 knowledge_facts = [
-                    "Namma Metro runs from 5:00 AM to 11:00 PM daily. BMTC ordinary fare starts at ₹5 up to ₹25. "
+                    "Namma Metro runs from 5:00 AM to 11:00 PM daily across Purple, Green, Yellow, and Pink lines. "
+                    "BMTC ordinary fare starts at ₹6 up to ₹32 (2025 revised gazette). "
                     "Vajra Volvo AC daily pass costs ₹120 and ordinary daily pass costs ₹70."
                 ]
 

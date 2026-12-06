@@ -197,6 +197,7 @@ class _BusRouteLookupTabViewState extends State<BusRouteLookupTabView> {
       final n = routeName.toLowerCase();
       if (n.contains('purple')) return const Color(0xFF800080);
       if (n.contains('yellow')) return const Color(0xFFD97706);
+      if (n.contains('pink')) return const Color(0xFFEC4899);
       return const Color(0xFF008000); // Green
     }
     if (routeName.toUpperCase().startsWith('KIA') || routeName.toUpperCase().startsWith('V-')) {
@@ -214,8 +215,9 @@ class _BusRouteLookupTabViewState extends State<BusRouteLookupTabView> {
 
     final metroLines = [
       {'name': 'Purple Line', 'color': const Color(0xFF800080), 'desc': 'Whitefield ↔ Challaghatta', 'stations': '37'},
-      {'name': 'Green Line', 'color': const Color(0xFF008000), 'desc': 'Silk Institute ↔ Nagasandra/Madavara', 'stations': '31'},
+      {'name': 'Green Line', 'color': const Color(0xFF008000), 'desc': 'Silk Institute ↔ Nagasandra/Madavara', 'stations': '32'},
       {'name': 'Yellow Line', 'color': const Color(0xFFD97706), 'desc': 'R.V. Road ↔ Bommasandra', 'stations': '16'},
+      {'name': 'Pink Line', 'color': const Color(0xFFEC4899), 'desc': 'Kalena Agrahara ↔ Nagawara', 'stations': '18'},
     ];
 
     return ListView(

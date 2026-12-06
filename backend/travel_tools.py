@@ -552,12 +552,13 @@ class TravelTools:
         t_lower = topic.lower()
         if "metro" in t_lower:
             guidance = (
-                "Namma Metro operates from 5:00 AM to 11:00 PM daily. Smart Cards offer a 5% discount. "
-                "Major interchange: Majestic (Nadaprabhu Kempegowda Station) connects Green and Purple lines."
+                "Namma Metro operates from 5:00 AM to 11:00 PM daily across Purple, Green, Yellow, and Pink lines. Smart Cards offer a 5% discount. "
+                "Major interchanges: Majestic (Green ↔ Purple), R.V. Road (Green ↔ Yellow), Jayadeva Hospital (Yellow ↔ Pink), and MG Road (Purple ↔ Pink)."
             )
         elif "pass" in t_lower or "bmtc" in t_lower:
             guidance = (
-                "BMTC Daily Pass: ₹70 (Ordinary), ₹140 (AC Vajra). "
+                "BMTC Ordinary stage fares start at ₹6 up to ₹32 (Vajra AC ₹15 to ₹65 incl. 5% GST). "
+                "BMTC Daily Pass: ₹70 (Ordinary), ₹120 (AC Vajra). Monthly Pass: ₹1,050 (Ordinary), ₹1,500 (AC Vajra). "
                 "Passes can be bought directly from conductors on board."
             )
         elif "airport" in t_lower:

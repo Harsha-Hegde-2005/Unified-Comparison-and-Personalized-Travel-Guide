@@ -114,6 +114,43 @@ INTERCHANGE_POINTS = {
         "coords": (12.874721, 77.649721),
         "nearby_bmtc_stops": ["Hosa Road", "Hosa Road Junction"],
     },
+    # Pink Line interchanges
+    "Kalena Agrahara": {
+        "metro_station": "Kalena Agrahara",
+        "line": "Pink",
+        "coords": (12.8716, 77.5936),
+        "nearby_bmtc_stops": ["Kalena Agrahara", "Gottigere"],
+    },
+    "IIM Bangalore": {
+        "metro_station": "IIM Bangalore",
+        "line": "Pink",
+        "coords": (12.89564, 77.59967),
+        "nearby_bmtc_stops": ["IIM Bangalore", "Bilekahalli"],
+    },
+    "Dairy Circle": {
+        "metro_station": "Dairy Circle",
+        "line": "Pink",
+        "coords": (12.9421, 77.5997),
+        "nearby_bmtc_stops": ["Dairy Circle", "Mico Check Post"],
+    },
+    "Shivajinagar": {
+        "metro_station": "Shivajinagar",
+        "line": "Pink",
+        "coords": (12.9836, 77.6031),
+        "nearby_bmtc_stops": ["Shivajinagar Bus Station", "Shivajinagar"],
+    },
+    "Cantonment": {
+        "metro_station": "Cantonment",
+        "line": "Pink",
+        "coords": (12.9914, 77.6061),
+        "nearby_bmtc_stops": ["Cantonment Railway Station", "Cantonment"],
+    },
+    "Nagawara": {
+        "metro_station": "Nagawara",
+        "line": "Pink",
+        "coords": (13.0405, 77.6247),
+        "nearby_bmtc_stops": ["Nagawara", "Nagawara Junction"],
+    },
 }
 
 # Settings

@@ -71,6 +71,8 @@ class LinearRouteMap extends StatelessWidget {
           color = const Color(0xFF8B5CF6);
         } else if (rLow.contains('yellow')) {
           color = const Color(0xFFEAB308);
+        } else if (rLow.contains('pink')) {
+          color = const Color(0xFFEC4899);
         } else {
           color = const Color(0xFF8B5CF6);
         }

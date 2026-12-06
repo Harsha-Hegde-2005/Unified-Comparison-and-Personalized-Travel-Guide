@@ -1214,10 +1214,12 @@ def metro_plan(req: JourneyRequest):
 
     total_mins = start_walk_mins + result["estimated_time"]["minutes"] + end_walk_mins
     total_dist = round(start_walk_dist + (result["stations_crossed"] * 1.2) + end_walk_dist, 1)
+    primary_line = (result["route"]["legs"][0]["line"] + " Line") if result.get("route", {}).get("legs") else "Purple Line"
 
     res = {
         "available":        True,
         "mode":             "metro",
+        "line":             primary_line,
         "time":             total_mins,
         "cost":             int(result["fare"]["token"]),
         "cost_smart":       int(result["fare"]["smart_card"]),
@@ -2009,7 +2011,7 @@ def bmtc_all_routes(q: str = ""):
     all_routes = sorted(set(
         r.replace("_REV", "") for r in _route_trips.keys()
     ))
-    metro_lines = ["Purple Line", "Green Line"]
+    metro_lines = ["Purple Line", "Green Line", "Yellow Line", "Pink Line"]
     
     if q.strip():
         q_norm = q.strip().replace("-", "").upper()
@@ -2138,6 +2140,15 @@ def metro_timetable(source: Optional[str] = None, time: Optional[str] = None):
             "peak_frequency": "15 min",
             "non_peak_frequency": "20 min",
             "peak_hours": "07:30 - 10:30, 16:30 - 19:30"
+        },
+        {
+            "line": "Pink Line",
+            "color": "#EC4899",
+            "first_train": "05:00",
+            "last_train": "23:00",
+            "peak_frequency": "15 min",
+            "non_peak_frequency": "20 min",
+            "peak_hours": "07:30 - 10:30, 16:30 - 19:30"
         }
     ]
     
@@ -2180,6 +2191,8 @@ def metro_timetable(source: Optional[str] = None, time: Optional[str] = None):
             line_color = "#008000"
         elif line_name == "Yellow":
             line_color = "#E6B800"
+        elif line_name == "Pink":
+            line_color = "#EC4899"
 
     dep_time = _parse_time(time)
     from modes.metro.engines.time_engine import TimeEngine
@@ -2449,69 +2462,6 @@ def get_bmtc_buses_for_stop(stop: str):
         "total_buses": len(route_list),
         "buses": route_details
     }
-
-
-@app.get("/api/fare/calculate")
-def calculate_transit_fare(mode: str = "bmtc", source: str = "Majestic", destination: str = "Indiranagar"):
-    c_src = get_stop_coords(source)
-    c_dst = get_stop_coords(destination)
-
-    if not c_src:
-        c_src = parse_coords(source) or (12.9716, 77.5946)
-    if not c_dst:
-        c_dst = parse_coords(destination) or (12.93496, 77.53488)
-
-    dist_km = max(0.5, round(_haversine_road_km(c_src[0], c_src[1], c_dst[0], c_dst[1]), 2))
-
-    if mode.lower() == "metro":
-        from shared.utils import resolve_stop_name
-        src_res = resolve_stop_name(source, "metro", metro_stations=_metro_stations) or source
-        dst_res = resolve_stop_name(destination, "metro", metro_stations=_metro_stations) or destination
-        
-        if dist_km <= 2: token = 10
-        elif dist_km <= 4: token = 15
-        elif dist_km <= 6: token = 20
-        elif dist_km <= 8: token = 25
-        elif dist_km <= 12: token = 30
-        elif dist_km <= 18: token = 45
-        elif dist_km <= 24: token = 55
-        else: token = 60
-
-        smart_card = round(token * 0.95, 2)
-
-        return {
-            "mode": "metro",
-            "source": src_res,
-            "destination": dst_res,
-            "distance_km": dist_km,
-            "token_fare": token,
-            "smart_card_fare": smart_card
-        }
-    else:
-        from shared.utils import resolve_stop_name
-        src_res = resolve_stop_name(source, "bmtc", bmtc_stops=ALL_STOPS) or source
-        dst_res = resolve_stop_name(destination, "bmtc", bmtc_stops=ALL_STOPS) or destination
-
-        from modes.bmtc.features.fare import bmtc_fare
-        ord_fare = bmtc_fare(dist_km, "ORDINARY")
-        vajra_fare = bmtc_fare(dist_km, "V-335E")
-        ord_child = bmtc_fare(dist_km, "ORDINARY", passenger_type="child")
-        ord_senior = bmtc_fare(dist_km, "ORDINARY", passenger_type="senior")
-        vajra_child = bmtc_fare(dist_km, "V-335E", passenger_type="child")
-        vajra_senior = bmtc_fare(dist_km, "V-335E", passenger_type="senior")
-
-        return {
-            "mode": "bmtc",
-            "source": src_res,
-            "destination": dst_res,
-            "distance_km": dist_km,
-            "ordinary_fare": ord_fare,
-            "vajra_fare": vajra_fare,
-            "ordinary_child_fare": ord_child,
-            "ordinary_senior_fare": ord_senior,
-            "vajra_child_fare": vajra_child,
-            "vajra_senior_fare": vajra_senior
-        }
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -3998,14 +3948,24 @@ def stops_nearby(lat: float, lng: float, radius_m: float = 1000, limit: int = 15
                     continue
                 dist = haversine_distance(lat, lng, slat, slng)
                 if dist <= radius_m:
+                    st_line = coords.get("line", "")
+                    if not st_line:
+                        st_info = _metro_planner.routing_engine.stations.get(station)
+                        st_line = f"{st_info['line']} Line" if st_info else ""
+                    l_low = st_line.lower()
+                    st_color = coords.get("color") or (
+                        "#008000" if "green" in l_low else
+                        "#EAB308" if "yellow" in l_low else
+                        "#EC4899" if "pink" in l_low else "#800080"
+                    )
                     results.append({
                         "name": station,
                         "type": "metro",
                         "lat": slat,
                         "lng": slng,
                         "distance_m": round(dist),
-                        "line": coords.get("line", ""),
-                        "color": coords.get("color", "#800080"),
+                        "line": st_line,
+                        "color": st_color,
                     })
         except Exception:
             pass
@@ -6122,13 +6082,13 @@ def get_google_maps_key():
     return {"key": client_key}
 
 @app.get("/api/fare/calculate")
-def calculate_fare(mode: str, source: str, destination: str):
+def calculate_fare(mode: str = "bmtc", source: str = "Majestic", destination: str = "Indiranagar"):
     from shared.utils import resolve_stop_name
     from modes.bmtc.features.fare import bmtc_fare
 
     if mode.lower() == "metro":
-        m_src = resolve_stop_name(source, "metro", metro_stations=_metro_stations)
-        m_dst = resolve_stop_name(destination, "metro", metro_stations=_metro_stations)
+        m_src = resolve_stop_name(source, "metro", metro_stations=_metro_stations) or source
+        m_dst = resolve_stop_name(destination, "metro", metro_stations=_metro_stations) or destination
         
         token_fare = 20
         smart_card_fare = 19
@@ -6138,10 +6098,15 @@ def calculate_fare(mode: str, source: str, destination: str):
         try:
             res = _metro_planner.plan_journey(m_src, m_dst)
             if res and "fare" in res:
-                token_fare = res["fare"]
-                smart_card_fare = int(math.ceil(token_fare * 0.95))
+                raw_fare = res["fare"]
+                if isinstance(raw_fare, dict):
+                    token_fare = int(round(raw_fare.get("token", 20)))
+                    smart_card_fare = round(float(raw_fare.get("smart_card", token_fare * 0.95)), 2)
+                else:
+                    token_fare = int(round(raw_fare))
+                    smart_card_fare = round(token_fare * 0.95, 2)
                 stations_crossed = res.get("stations_crossed", 5)
-                dist_km = round(res.get("distance_km", 8.5), 1)
+                dist_km = round(res.get("route_km", res.get("distance_km", 8.5)), 1)
         except Exception:
             c1 = get_stop_coords(m_src)
             c2 = get_stop_coords(m_dst)
@@ -6161,7 +6126,7 @@ def calculate_fare(mode: str, source: str, destination: str):
                     token_fare = 55
                 else:
                     token_fare = 60
-                smart_card_fare = int(math.ceil(token_fare * 0.95))
+                smart_card_fare = round(token_fare * 0.95, 2)
 
         return {
             "mode": "metro",
@@ -6174,15 +6139,15 @@ def calculate_fare(mode: str, source: str, destination: str):
         }
 
     else:
-        b_src = resolve_stop_name(source, "bmtc", bmtc_stops=ALL_STOPS)
-        b_dst = resolve_stop_name(destination, "bmtc", bmtc_stops=ALL_STOPS)
+        b_src = resolve_stop_name(source, "bmtc", bmtc_stops=ALL_STOPS) or source
+        b_dst = resolve_stop_name(destination, "bmtc", bmtc_stops=ALL_STOPS) or destination
 
         c1 = get_stop_coords(b_src) or parse_coords(source)
         c2 = get_stop_coords(b_dst) or parse_coords(destination)
 
         dist_km = 10.0
         if c1 and c2:
-            dist_km = round(_haversine_km(c1[0], c1[1], c2[0], c2[1]), 1)
+            dist_km = max(0.5, round(_haversine_road_km(c1[0], c1[1], c2[0], c2[1]), 1))
 
         has_direct = True
         has_transfer = False
@@ -6208,9 +6173,13 @@ def calculate_fare(mode: str, source: str, destination: str):
             pass
 
         ordinary_fare = bmtc_fare(direct_dist, "ORDINARY")
+        ordinary_child_fare = bmtc_fare(direct_dist, "ORDINARY", passenger_type="child")
+        ordinary_senior_fare = bmtc_fare(direct_dist, "ORDINARY", passenger_type="senior")
         ordinary_transfer_fare = bmtc_fare(transfer_leg1_dist, "ORDINARY") + bmtc_fare(transfer_leg2_dist, "ORDINARY")
 
         vajra_fare = bmtc_fare(direct_dist, "V-335E")
+        vajra_child_fare = bmtc_fare(direct_dist, "V-335E", passenger_type="child")
+        vajra_senior_fare = bmtc_fare(direct_dist, "V-335E", passenger_type="senior")
         vajra_transfer_fare = bmtc_fare(transfer_leg1_dist, "V-335E") + bmtc_fare(transfer_leg2_dist, "V-335E")
 
         kia_fare = bmtc_fare(direct_dist, "KIA-8")
@@ -6221,9 +6190,13 @@ def calculate_fare(mode: str, source: str, destination: str):
             "destination": b_dst,
             "distance_km": direct_dist,
             "ordinary_fare": ordinary_fare,
+            "ordinary_child_fare": ordinary_child_fare,
+            "ordinary_senior_fare": ordinary_senior_fare,
             "ordinary_transfer_fare": ordinary_transfer_fare,
             "vajra_fare": vajra_fare,
             "vajra_ac_fare": vajra_fare,
+            "vajra_child_fare": vajra_child_fare,
+            "vajra_senior_fare": vajra_senior_fare,
             "vajra_transfer_fare": vajra_transfer_fare,
             "kia_fare": kia_fare,
             "has_direct": has_direct,
@@ -6300,6 +6273,7 @@ def get_ride_metro_lines(direction: str = "forward"):
     purple = ["Challaghatta", "Kengeri", "Mysore Road", "Vijayanagar", "Majestic", "MG Road", "Indiranagar", "Baiyappanahalli", "KR Pura", "Whitefield (Kadugodi)"]
     green = ["Silk Institute", "Yelachenahalli", "Banashankari", "Jayanagar", "Majestic", "Malleshwaram", "Yeshwanthpur", "Nagasandra", "Madavara"]
     yellow = ["R.V. Road", "Jayadeva Hospital", "BTM Layout", "Central Silk Board", "Bommanahalli", "Electronic City", "Infosys Foundation Konappana Agrahara", "Hebbagodi", "Bommasandra"]
+    pink = ["Kalena Agrahara", "Hulimavu", "IIM Bangalore", "JP Nagar 4th Phase", "Jayadeva Hospital", "Tavarekere", "Dairy Circle", "Lakkasandra", "Langford Town", "National Military School", "MG Road", "Shivajinagar", "Cantonment", "Pottery Town", "Tannery Road", "Venkateshpura", "Kadugondanahalli", "Nagawara"]
 
     is_rev = direction.lower() in ("return", "reverse", "rev", "backward", "down")
 
@@ -6321,17 +6295,20 @@ def get_ride_metro_lines(direction: str = "forward"):
         "lines": {
             "Purple Line": format_line(purple, is_rev),
             "Green Line": format_line(green, is_rev),
-            "Yellow Line": format_line(yellow, is_rev)
+            "Yellow Line": format_line(yellow, is_rev),
+            "Pink Line": format_line(pink, is_rev)
         },
         "forward_lines": {
             "Purple Line": format_line(purple, False),
             "Green Line": format_line(green, False),
-            "Yellow Line": format_line(yellow, False)
+            "Yellow Line": format_line(yellow, False),
+            "Pink Line": format_line(pink, False)
         },
         "reverse_lines": {
             "Purple Line": format_line(purple, True),
             "Green Line": format_line(green, True),
-            "Yellow Line": format_line(yellow, True)
+            "Yellow Line": format_line(yellow, True),
+            "Pink Line": format_line(pink, True)
         }
     }
 

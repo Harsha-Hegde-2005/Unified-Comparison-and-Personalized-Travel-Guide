@@ -900,7 +900,8 @@ class ResultCard extends StatelessWidget {
         'Purple Line').toString();
     final isGreen = lineName.toLowerCase().contains('green');
     final isYellow = lineName.toLowerCase().contains('yellow');
-    final lineColor = isGreen ? const Color(0xFF22C55E) : (isYellow ? const Color(0xFFEAB308) : const Color(0xFF8B5CF6));
+    final isPink = lineName.toLowerCase().contains('pink');
+    final lineColor = isGreen ? const Color(0xFF22C55E) : (isYellow ? const Color(0xFFEAB308) : (isPink ? const Color(0xFFEC4899) : const Color(0xFF8B5CF6)));
 
     return Container(
       padding: const EdgeInsets.all(12),
