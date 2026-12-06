@@ -69,14 +69,14 @@ export default function RideModeModal({ isOpen, onClose, initialData = null }) {
 
   // Poll GTFS-RT live bus positions when tracking a BMTC bus ride
   useEffect(() => {
-    if (!isOpen || step !== "TRACKING" || rideSession?.type !== "BUS" || !rideSession?.routeNumber) {
+    if (!isOpen || step !== "TRACKING" || rideSession?.rideType !== "BUS" || !rideSession?.routeId) {
       return;
     }
     let cancelled = false;
     const fetchLive = async () => {
       try {
         const qs = new URLSearchParams({
-          route: rideSession.routeNumber,
+          route: rideSession.routeId,
           board_stop: rideSession.boardingStop || "",
           alight_stop: rideSession.destination || "",
         });
@@ -89,7 +89,7 @@ export default function RideModeModal({ isOpen, onClose, initialData = null }) {
     fetchLive();
     const id = setInterval(fetchLive, 15000);
     return () => { cancelled = true; clearInterval(id); };
-  }, [isOpen, step, rideSession?.type, rideSession?.routeNumber, rideSession?.boardingStop, rideSession?.destination]);
+  }, [isOpen, step, rideSession?.rideType, rideSession?.routeId, rideSession?.boardingStop, rideSession?.destination]);
 
   // Polling interval reference
   const gpsIntervalRef = useRef(null);
@@ -1306,7 +1306,7 @@ export default function RideModeModal({ isOpen, onClose, initialData = null }) {
                 </div>
               )}
               {/* LIVE GTFS-RT BMTC RADAR CARD (IN BUS TRACKING) */}
-              {rideSession.type === "BUS" && liveRouteRadar && (
+              {rideSession.rideType === "BUS" && liveRouteRadar && (
                 <div style={{
                   background: "linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(59, 130, 246, 0.08))",
                   border: "1px solid rgba(16, 185, 129, 0.4)",
@@ -1321,7 +1321,7 @@ export default function RideModeModal({ isOpen, onClose, initialData = null }) {
                 }}>
                   <div>
                     <div style={{ fontSize: "11px", fontWeight: "800", color: "#10b981", letterSpacing: "0.05em" }}>
-                      🛰️ LIVE FLEET RADAR · BUS {rideSession.routeNumber}
+                      🛰️ LIVE FLEET RADAR · BUS {rideSession.routeId}
                     </div>
                     {liveRouteRadar.recommended_bus ? (
                       <div style={{ fontSize: "13px", color: "#fff", marginTop: "3px", fontWeight: "700" }}>
@@ -1335,7 +1335,7 @@ export default function RideModeModal({ isOpen, onClose, initialData = null }) {
                       </div>
                     ) : (
                       <div style={{ fontSize: "12px", color: "#9ca3af", marginTop: "3px" }}>
-                        Monitoring active BMTC vehicles along route {rideSession.routeNumber}...
+                        Monitoring active BMTC vehicles along route {rideSession.routeId}...
                       </div>
                     )}
                   </div>

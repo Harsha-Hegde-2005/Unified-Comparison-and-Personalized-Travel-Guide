@@ -237,7 +237,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       },
     );
   }
-  }
 
   void _showAddDocumentDialog() {
     showDialog(
@@ -271,6 +270,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final docId = doc['id'];
     final tokenParam = ApiService.token != null && ApiService.token!.isNotEmpty ? '?token=${Uri.encodeComponent(ApiService.token!)}' : '';
     final fileUrl = '${ApiService.baseUrl}/api/user/documents/$docId/file$tokenParam';
+    final filePath = (doc['file_path'] ?? fileUrl).toString();
 
     final dType = doc['doc_type'] ?? doc['name'] ?? doc['document_type'] ?? 'Document';
     final dNum = doc['doc_number'] ?? doc['number'] ?? '';

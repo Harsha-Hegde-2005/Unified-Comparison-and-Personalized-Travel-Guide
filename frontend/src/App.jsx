@@ -10356,6 +10356,441 @@ function LandingPage({ onLoginClick, onSignUpClick, isMobile = false }) {
             style={{
               background: "#7c3aed",
               border: "none",
+              borderRadius: isMobile ? 10 : 12,
+              padding: isMobile ? "8px 14px" : "11px 22px",
+              color: "#ffffff",
+              fontWeight: 700,
+              fontSize: isMobile ? 12 : 13,
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              boxShadow: "rgba(124, 58, 237, 0.25) 0 4px 12px",
+              transition: "all 0.2s"
+            }}
+            onMouseEnter={e => { e.currentTarget.style.opacity = 0.95; e.currentTarget.style.transform = "translateY(-1px)"; }}
+            onMouseLeave={e => { e.currentTarget.style.opacity = 1; e.currentTarget.style.transform = "none"; }}
+          >
+            <Ic n="users" s={13} c="#ffffff" /> Sign Up
+          </button>
+        </div>
+      </header>
+
+      {/* Hero Section */}
+      <section id="home" style={{
+        background: "linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%)",
+        padding: isMobile ? "32px 16px" : "60px 40px",
+        position: "relative",
+        overflow: "hidden",
+        borderBottom: "1px solid #f1f5f9"
+      }}>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.1fr 1.2fr", gap: isMobile ? 24 : 40, maxWidth: 1300, margin: "0 auto", alignItems: "center" }}>
+          
+          {/* Left Text and Buttons */}
+          <div style={{ zIndex: 2 }}>
+            <h1 style={{
+              fontSize: isMobile ? 30 : 48,
+              fontWeight: 900,
+              color: "#1e1b24",
+              lineHeight: 1.15,
+              margin: 0,
+              letterSpacing: "-0.04em",
+              fontFamily: "'Outfit', sans-serif"
+            }}>
+              Smart Routes.<br />
+              <span style={{ color: "#7c3aed", background: "linear-gradient(135deg, #7c3aed 0%, #ec4899 100%)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Better Journeys.</span>
+            </h1>
+            <p style={{
+              color: "#64748b",
+              fontSize: isMobile ? 13.5 : 16,
+              lineHeight: 1.6,
+              margin: isMobile ? "16px 0 20px 0" : "24px 0 32px 0",
+              fontWeight: 500
+            }}>
+              Your all-in-one solution for navigating Bengaluru.<br />
+              Find the best routes across bus, metro, cabs and more.
+            </p>
+            <div style={{ display: "flex", gap: isMobile ? 10 : 16, flexWrap: "wrap" }}>
+              <button
+                onClick={onSignUpClick}
+                style={{
+                  background: "#7c3aed",
+                  border: "none",
+                  color: "#ffffff",
+                  borderRadius: 14,
+                  padding: isMobile ? "12px 20px" : "16px 28px",
+                  fontSize: isMobile ? 13 : 14,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  boxShadow: "rgba(124, 58, 237, 0.35) 0 10px 20px",
+                  transition: "all 0.2s"
+                }}
+                onMouseEnter={e => { e.currentTarget.style.opacity = 0.95; e.currentTarget.style.transform = "translateY(-2px)"; }}
+                onMouseLeave={e => { e.currentTarget.style.opacity = 1; e.currentTarget.style.transform = "none"; }}
+              >
+                Explore Services <Ic n="grid" s={14} c="#ffffff" />
+              </button>
+              <button
+                onClick={onLoginClick}
+                style={{
+                  background: "#ffffff",
+                  border: "2px solid #7c3aed",
+                  color: "#7c3aed",
+                  borderRadius: 14,
+                  padding: isMobile ? "12px 20px" : "14px 28px",
+                  fontSize: isMobile ? 13 : 14,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  transition: "all 0.2s"
+                }}
+                onMouseEnter={e => { e.currentTarget.style.background = "rgba(124, 58, 237, 0.04)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
+                onMouseLeave={e => { e.currentTarget.style.background = "#ffffff"; e.currentTarget.style.transform = "none"; }}
+              >
+                View All Routes <Ic n="route" s={14} c="#7c3aed" />
+              </button>
+            </div>
+          </div>
+
+          {/* Right Image Graphic & Overlay Card */}
+          <div style={{ position: "relative", height: isMobile ? 220 : 420, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            {/* The Cityscape Hero Image */}
+            <div style={{
+              width: "100%",
+              height: "100%",
+              borderRadius: 24,
+              overflow: "hidden",
+              position: "relative",
+              boxShadow: "0 20px 40px rgba(0,0,0,0.06)",
+              border: "1px solid #ede9fe"
+            }}>
+              <img src={heroImg} alt="Bengaluru Cityscape" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            </div>
+
+            {/* Floating Info Card (Desktop only) */}
+            {!isMobile && (
+              <div style={{
+                position: "absolute",
+                right: -30,
+                top: "50%",
+                transform: "translateY(-50%)",
+                background: "#ffffff",
+                borderRadius: 20,
+                width: 240,
+                padding: "24px 20px",
+                boxShadow: "0 20px 50px rgba(26,22,37,0.1), 0 1px 3px rgba(0,0,0,0.02)",
+                border: "1px solid #ede9fe",
+                display: "flex",
+                flexDirection: "column",
+                gap: 16,
+                zIndex: 3
+              }}>
+                {[
+                  { label: "Live Tracking", sub: "Real-time vehicle updates", icon: "gps", color: "#3b82f6", bg: "#eff6ff" },
+                  { label: "Best Routes", sub: "Fastest & economical", icon: "route", color: "#8b5cf6", bg: "#f5f3ff" },
+                  { label: "Multiple Modes", sub: "All transport in one place", icon: "grid", color: "#ec4899", bg: "#fdf2f8" },
+                  { label: "AI Assistant", sub: "24/7 travel support", icon: "chat", color: "#10b981", bg: "#ecfdf5" },
+                ].map(item => (
+                  <div key={item.label} style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    <div style={{ width: 36, height: 36, borderRadius: 10, background: item.bg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                      <Ic n={item.icon} s={15} c={item.color} sw={2.2} />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 12, fontWeight: 800, color: "#1e293b" }}>{item.label}</div>
+                      <div style={{ fontSize: 10, color: "#64748b", marginTop: 2, fontWeight: 500 }}>{item.sub}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Transit Services Section */}
+      <section id="services" style={{ padding: isMobile ? "40px 16px" : "80px 40px", background: "#ffffff" }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+          
+          <h2 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 900, color: "#1e1b24", textAlign: "center", marginBottom: isMobile ? 24 : 40, fontFamily: "'Outfit', sans-serif", letterSpacing: "-0.02em" }}>
+            Explore Transit Options
+          </h2>
+
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2, 1fr)" : "repeat(5, 1fr)", gap: isMobile ? 12 : 20 }}>
+            {services.map(s => (
+              <div
+                key={s.name}
+                onClick={onLoginClick}
+                style={{
+                  background: "#ffffff",
+                  border: "1px solid #f1f5f9",
+                  borderRadius: 20,
+                  padding: "24px 20px",
+                  boxShadow: "rgba(0, 0, 0, 0.01) 0 10px 30px",
+                  transition: "all 0.25s ease",
+                  cursor: "pointer",
+                  position: "relative",
+                  display: "flex",
+                  flexDirection: "column"
+                }}
+                onMouseEnter={e => {
+                  e.currentTarget.style.transform = "translateY(-4px)";
+                  e.currentTarget.style.borderColor = s.color + "40";
+                  e.currentTarget.style.boxShadow = "rgba(0, 0, 0, 0.05) 0 15px 35px";
+                }}
+                onMouseLeave={e => {
+                  e.currentTarget.style.transform = "none";
+                  e.currentTarget.style.borderColor = "#f1f5f9";
+                  e.currentTarget.style.boxShadow = "rgba(0, 0, 0, 0.01) 0 10px 30px";
+                }}
+              >
+                <div style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 12,
+                  background: s.bg,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginBottom: 16
+                }}>
+                  <Ic n={s.icon} s={20} c={s.color} sw={2.2} />
+                </div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: "#1e1b24" }}>{s.name}</div>
+                <div style={{ fontSize: 12, color: "#64748b", marginTop: 4, fontWeight: 500 }}>{s.desc}</div>
+                
+                <div style={{ marginTop: 24, fontSize: 13, fontWeight: 800, color: "#1e1b24" }}>
+                  {s.price}
+                  {s.note && <span style={{ fontSize: 10, color: "#64748b", fontWeight: 500, display: "block", marginTop: 2 }}>{s.note}</span>}
+                </div>
+
+                <div style={{
+                  position: "absolute",
+                  bottom: 20,
+                  right: 20,
+                  width: 24,
+                  height: 24,
+                  borderRadius: "50%",
+                  background: "#f8fafc",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center"
+                }}>
+                  <Ic n="arrow" s={10} c={s.color} sw={2.5} />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Stats Bar Ribbon */}
+          <div style={{
+            marginTop: isMobile ? 32 : 60,
+            background: "linear-gradient(135deg, rgba(124, 58, 237, 0.03) 0%, rgba(236, 72, 153, 0.03) 100%)",
+            border: "1px solid rgba(124, 58, 237, 0.08)",
+            borderRadius: 24,
+            padding: isMobile ? "16px 14px" : "24px 40px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: isMobile ? "center" : "space-between",
+            flexWrap: "wrap",
+            gap: isMobile ? 12 : 20
+          }}>
+            {stats.map(item => (
+              <div key={item.label} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Ic n={item.icon} s={15} c="#7c3aed" sw={2.2} />
+                <span style={{ fontSize: isMobile ? 12 : 14, fontWeight: 500, color: "#475569" }}>
+                  <strong style={{ fontSize: isMobile ? 13.5 : 16, fontWeight: 800, color: "#1e1b24", marginRight: 4 }}>{item.val}</strong> {item.label}
+                </span>
+              </div>
+            ))}
+          </div>
+
+        </div>
+      </section>
+
+      {/* Why Choose Us Features Section */}
+      <section id="features" style={{ padding: isMobile ? "40px 16px" : "80px 40px", background: "#f8fafc", borderTop: "1px solid #f1f5f9" }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+          
+          <h2 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 900, color: "#1e1b24", textAlign: "center", marginBottom: isMobile ? 24 : 40, fontFamily: "'Outfit', sans-serif", letterSpacing: "-0.02em" }}>
+            Why Choose Us?
+          </h2>
+
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2, 1fr)" : "repeat(5, 1fr)", gap: isMobile ? 12 : 20 }}>
+            {whyChooseUs.map(f => (
+              <div key={f.title} style={{
+                background: "#ffffff",
+                border: "1px solid #ede9fe",
+                borderRadius: 20,
+                padding: "24px 20px",
+                boxShadow: "rgba(0,0,0,0.01) 0 10px 30px",
+                display: "flex",
+                flexDirection: "column",
+                gap: 12
+              }}>
+                <div style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 12,
+                  background: f.bg,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center"
+                }}>
+                  <Ic n={f.icon} s={18} c={f.color} sw={2.2} />
+                </div>
+                <div style={{ fontSize: 14, fontWeight: 800, color: "#1e1b24" }}>{f.title}</div>
+                <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, fontWeight: 500 }}>{f.desc}</div>
+              </div>
+            ))}
+          </div>
+
+        </div>
+      </section>
+
+      {/* About Us & Move Bengaluru Forward Section */}
+      <section id="about" style={{ padding: isMobile ? "40px 16px" : "80px 40px", background: "#ffffff", borderTop: "1px solid #f1f5f9" }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto", display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.1fr 1fr", gap: isMobile ? 16 : 30 }}>
+          
+          {/* Card 1: About Us */}
+          <div style={{
+            background: "#ffffff",
+            border: "1px solid #ede9fe",
+            borderRadius: 24,
+            padding: isMobile ? "22px 18px" : "36px",
+            boxShadow: "0 10px 30px rgba(0,0,0,0.01)",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between"
+          }}>
+            <div>
+              <h2 style={{ fontSize: isMobile ? 16 : 18, fontWeight: 800, color: "#1e1b24", margin: "0 0 12px 0" }}>About Us</h2>
+              <p style={{ fontSize: isMobile ? 12 : 13, color: "#64748b", lineHeight: 1.6, fontWeight: 500, margin: 0 }}>
+                Bengaluru Transport Navigator is an initiative to make public transportation simple, smart and accessible for everyone.
+                Our mission is to connect Bengaluru, one journey at a time.
+              </p>
+            </div>
+            <button
+              onClick={onSignUpClick}
+              style={{
+                marginTop: isMobile ? 16 : 28,
+                background: "none",
+                border: "1.5px solid #7c3aed",
+                borderRadius: 12,
+                padding: "8px 16px",
+                color: "#7c3aed",
+                fontWeight: 700,
+                fontSize: 12,
+                cursor: "pointer",
+                fontFamily: "inherit",
+                alignSelf: "start",
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                transition: "all 0.2s"
+              }}
+              onMouseEnter={e => { e.currentTarget.style.background = "rgba(124, 58, 237, 0.04)"; }}
+              onMouseLeave={e => { e.currentTarget.style.background = "none"; }}
+            >
+              Learn More About Us <Ic n="arrow" s={12} c="#7c3aed" sw={2.5} />
+            </button>
+          </div>
+
+          {/* Card 2: Move Bengaluru Forward */}
+          <div style={{
+            background: "linear-gradient(135deg, #7c3aed 0%, #ec4899 100%)",
+            borderRadius: 24,
+            padding: isMobile ? "22px 18px" : "36px",
+            color: "#ffffff",
+            position: "relative",
+            overflow: "hidden",
+            boxShadow: "rgba(124, 58, 237, 0.2) 0 10px 30px",
+            minHeight: isMobile ? 130 : "auto"
+          }}>
+            <div style={{ maxWidth: isMobile ? "70%" : "60%", zIndex: 2, position: "relative" }}>
+              <h2 style={{ fontSize: isMobile ? 16 : 18, fontWeight: 800, color: "#ffffff", margin: "0 0 8px 0" }}>Move Bengaluru Forward</h2>
+              <p style={{ fontSize: isMobile ? 11.5 : 12, opacity: 0.9, lineHeight: 1.5, fontWeight: 500, margin: 0 }}>
+                Smart choices. Better cities. Join us in making commutes efficient.
+              </p>
+            </div>
+            {/* Landscape background clip */}
+            <div style={{
+              position: "absolute",
+              bottom: 0,
+              right: 0,
+              width: "50%",
+              height: "70%",
+              opacity: 0.8,
+              pointerEvents: "none",
+              overflow: "hidden",
+              borderBottomRightRadius: 24
+            }}>
+              <img src={heroImg} alt="Bengaluru" style={{ width: "100%", height: "100%", objectFit: "contain", transform: "scale(1.3)", transformOrigin: "bottom right" }} />
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer id="footer" style={{
+        background: "#0f172a",
+        color: "#94a3b8",
+        padding: "48px 40px 32px 40px",
+        borderTop: "1px solid #1e293b",
+        marginTop: "auto"
+      }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+          
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 24, paddingBottom: 28, borderBottom: "1px solid #1e293b" }}>
+            
+            {/* Logo */}
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <div style={{
+                width: 38,
+                height: 38,
+                borderRadius: 10,
+                background: "linear-gradient(135deg, #7c3aed, #ec4899)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center"
+              }}>
+                <Ic n="bus" s={18} c="white" sw={2.2} />
+              </div>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: 14, color: "#ffffff", letterSpacing: "-0.01em", lineHeight: "1.2" }}>Bengaluru</div>
+                <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>Transport Navigator</div>
+              </div>
+            </div>
+
+            {/* Links */}
+            <div style={{ display: "flex", gap: 24 }}>
+              {["Privacy Policy", "Terms of Use", "FAQs", "Help Center"].map(link => (
+                <a key={link} href="#" onClick={e => e.preventDefault()} style={{ fontSize: 12, color: "#94a3b8", textDecoration: "none", fontWeight: 600, transition: "color 0.2s" }} onMouseEnter={e => { e.currentTarget.style.color = "#ffffff"; }} onMouseLeave={e => { e.currentTarget.style.color = "#94a3b8"; }}>
+                  {link}
+                </a>
+              ))}
+            </div>
+
+            {/* Social Links */}
+            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: "#475569" }}>Follow Us</span>
+              {["facebook", "twitter", "instagram", "youtube"].map(s => (
+                <a key={s} href="#" onClick={e => e.preventDefault()} style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: "50%",
+                  background: "#1e293b",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  transition: "all 0.2s"
+                }}
+                onMouseEnter={e => { e.currentTarget.style.background = "#7c3aed"; e.currentTarget.style.transform = "translateY(-2px)"; }}
                 onMouseLeave={e => { e.currentTarget.style.background = "#1e293b"; e.currentTarget.style.transform = "none"; }}
                 >
                   <Ic n={s} s={13} c="#ffffff" sw={2.2} />
