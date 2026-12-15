@@ -583,6 +583,7 @@ class CompareRequest(BaseModel):
     preference:     Optional[str] = "cost"   # cost | time | convenience
     vehicle:        Optional[str] = None     # personal vehicle name
     vehicle_type:   Optional[str] = None
+    passengers:     int = 1
 
     @property
     def source_name(self) -> str:
@@ -963,6 +964,17 @@ def is_bmtc_operational(dt: datetime, routes_found: list[str] | None = None) -> 
     return False, next_svc, reason
 
 
+def _is_walk_better_than_transit(direct_dist_km: float, total_walking_km: float, explicit_both: bool = False) -> bool:
+    """Return True when walking directly beats walking to/from stops and waiting for transit."""
+    if direct_dist_km is None or direct_dist_km >= 9999 or direct_dist_km <= 0:
+        return False
+    if not explicit_both and direct_dist_km <= 0.75:
+        return True
+    if total_walking_km > 0.25 and total_walking_km >= direct_dist_km * 0.85:
+        return True
+    return False
+
+
 @app.post("/api/metro/plan")
 def metro_plan(req: JourneyRequest):
     cache_key = (req.source, req.destination, req.time, req.preference)
@@ -1065,14 +1077,21 @@ def metro_plan(req: JourneyRequest):
             "error": f"Source and destination stations are the same ({source}) or no direct train connection exists."
         }
 
-    # Only reject for walking exceeding direct distance if walking was actually required (not explicit stations)
-    if not is_explicit_metro_src and not is_explicit_metro_dst:
-        if total_walking > 0.5 and total_walking >= direct_dist:
-            return {
-                "available": False,
-                "mode": "metro",
-                "error": f"No viable metro route found (walking distance {round(total_walking, 2)} km exceeds direct distance {round(direct_dist, 2)} km)"
-            }
+    # Reject when walking directly beats walking to/from Metro stations
+    if _is_walk_better_than_transit(
+        direct_dist,
+        total_walking,
+        explicit_both=(is_explicit_metro_src and is_explicit_metro_dst),
+    ):
+        return {
+            "available": False,
+            "mode": "metro",
+            "walkable_direct": True,
+            "error": (
+                f"Walkable journey ({round(direct_dist, 2)} km direct, ~{max(2, int(round(direct_dist * 12.5)))} min walk) — "
+                f"walking to/from Metro stations ({round(total_walking, 2)} km) takes longer or offers no benefit."
+            ),
+        }
 
     # Metro station proximity rule: only suggest standalone Metro if nearest station walk is within threshold.
     # Otherwise, Metro should be displayed in the multimodal journey with cabs.
@@ -1304,8 +1323,21 @@ def _attach_bmtc_live_tracking(res: dict) -> dict:
         out = {**res, "live_tracking": live_summary}
         rec = live_summary.get("nearest_approaching_bus")
         if rec and rec.get("direction_status") == "approaching" and rec.get("eta_minutes") is not None:
-            out["live_eta_minutes"] = rec["eta_minutes"]
+            live_eta = int(rec["eta_minutes"])
+            out["live_eta_minutes"] = live_eta
             out["recommended_live_route"] = live_summary.get("best_live_route") or rec.get("route_short_name")
+            out["live_board_clock"] = rec.get("eta_arrival_time")
+            # Synchronize live wait & arrival clock when ping is recent (<= 5 min)
+            if (rec.get("last_seen_sec_ago") or 999) <= 300:
+                walk_start = sum(int(s.get("duration") or 0) for s in segs[:1] if s.get("type") == "walk")
+                walk_end = sum(int(s.get("duration") or 0) for s in segs[-1:] if s.get("type") == "walk")
+                transit_dur = sum(int(s.get("duration") or 0) for s in bus_segs)
+                effective_wait = max(0, live_eta - walk_start)
+                live_total_min = walk_start + effective_wait + transit_dur + walk_end
+                now_dt = datetime.now()
+                out["live_waiting_time"] = effective_wait
+                out["live_total_time"] = live_total_min
+                out["live_arrival_clock"] = (now_dt + timedelta(minutes=live_total_min)).strftime("%I:%M %p").lstrip("0")
         return out
     except Exception:
         return res
@@ -1320,6 +1352,8 @@ def bmtc_plan(req: JourneyRequest, max_options: int = 8):
     from shared.utils import resolve_stop_name
     start_lat, start_lng = None, None
     dest_lat, dest_lng = None, None
+    is_valid_source = False
+    is_valid_dest = False
 
     dep_time = _parse_time(req.time)
 
@@ -1719,13 +1753,21 @@ def bmtc_plan(req: JourneyRequest, max_options: int = 8):
         direct_dist = 9999
         if start_lat is not None and dest_lat is not None:
             direct_dist = _haversine_km(start_lat, start_lng, dest_lat, dest_lng)
-        
+
         total_walking = start_walk_dist + end_walk_dist
-        if total_walking >= direct_dist * 2.5 and (start_walk_dist > 3.0 or end_walk_dist > 3.0):
+        if _is_walk_better_than_transit(
+            direct_dist,
+            total_walking,
+            explicit_both=(is_valid_source and is_valid_dest),
+        ):
             res = {
                 "available": False,
                 "mode": "bmtc",
-                "error": f"Walking to/from stops ({round(total_walking, 2)} km) is inefficient compared to direct routing ({round(direct_dist, 2)} km)."
+                "walkable_direct": True,
+                "error": (
+                    f"Walkable journey ({round(direct_dist, 2)} km direct, ~{max(2, int(round(direct_dist * 12.5)))} min walk) — "
+                    f"walking to/from bus stops ({round(total_walking, 2)} km) takes nearly as long or longer."
+                ),
             }
             _bmtc_cache[cache_key] = res
             return res
@@ -1924,13 +1966,21 @@ def bmtc_plan(req: JourneyRequest, max_options: int = 8):
     direct_dist = 9999
     if start_lat is not None and dest_lat is not None:
         direct_dist = _haversine_km(start_lat, start_lng, dest_lat, dest_lng)
-    
+
     total_walking = start_walk_dist + end_walk_dist
-    if total_walking >= direct_dist * 2.5 and (start_walk_dist > 3.0 or end_walk_dist > 3.0):
+    if _is_walk_better_than_transit(
+        direct_dist,
+        total_walking,
+        explicit_both=(is_valid_source and is_valid_dest),
+    ):
         res = {
             "available": False,
             "mode": "bmtc",
-            "error": f"Walking to/from stops ({round(total_walking, 2)} km) is inefficient compared to direct routing ({round(direct_dist, 2)} km)."
+            "walkable_direct": True,
+            "error": (
+                f"Walkable journey ({round(direct_dist, 2)} km direct, ~{max(2, int(round(direct_dist * 12.5)))} min walk) — "
+                f"walking to/from bus stops ({round(total_walking, 2)} km) takes nearly as long or longer."
+            ),
         }
         _bmtc_cache[cache_key] = res
         return res
@@ -3125,6 +3175,18 @@ def multimodal_plan(source: str, destination: str, dep_time: datetime, preferenc
     if not src_coords or not dst_coords:
         return {"available": False, "mode": "multimodal", "error": "Could not resolve source or destination coordinates"}
 
+    direct_dist_km = _haversine_km(src_coords[0], src_coords[1], dst_coords[0], dst_coords[1])
+    if direct_dist_km <= 0.75:
+        return {
+            "available": False,
+            "mode": "multimodal",
+            "walkable_direct": True,
+            "error": (
+                f"Walkable distance ({round(direct_dist_km, 2)} km, ~{max(2, int(round(direct_dist_km * 12.5)))} min) — "
+                "walking directly is faster and free compared to multimodal transit."
+            ),
+        }
+
     # Clean names for matching
     clean_src = clean_input_name(source)
     clean_dst = clean_input_name(destination)
@@ -3618,6 +3680,21 @@ def multimodal_plan(source: str, destination: str, dep_time: datetime, preferenc
         except Exception:
             pass
 
+    filtered_options = []
+    explicit_station_pair = (is_src_bmtc and is_dst_bmtc) or (is_src_metro and is_dst_metro)
+    for opt in options_results:
+        ctype = opt.get("combination_type", "")
+        if "walk" in ctype:
+            walk_leg_km = sum(
+                float(s.get("distance", 0) or 0)
+                for s in opt.get("segments", [])
+                if s.get("type") == "walk"
+            )
+            if _is_walk_better_than_transit(direct_dist_km, walk_leg_km, explicit_both=explicit_station_pair):
+                continue
+        filtered_options.append(opt)
+    options_results = filtered_options
+
     if not options_results:
         return {"available": False, "mode": "multimodal", "error": "No viable multimodal route found"}
 
@@ -3660,6 +3737,125 @@ def multimodal_plan(source: str, destination: str, dep_time: datetime, preferenc
 
 _compare_cache = {}
 
+
+def _filter_cab_estimates_for_passengers(estimates: list[dict], passengers: int) -> list[dict]:
+    """
+    Filter cab/ride-hailing options by passenger count:
+    - When passengers > 1, never suggest 1-seater bikes, moto, or scooty.
+    - Prefer single vehicles fitting all passengers; otherwise scale vehicle count honestly.
+    """
+    import math
+    pax = max(1, int(passengers or 1))
+    if pax <= 1:
+        out_single = []
+        for est in estimates:
+            copy_e = dict(est)
+            copy_e["passengers"] = 1
+            copy_e["vehicles_needed"] = 1
+            copy_e["per_person_cost"] = int(copy_e.get("cost") or 0)
+            out_single.append(copy_e)
+        return out_single
+
+    eligible = []
+    for est in estimates:
+        vtype = str(est.get("vtype") or "").lower()
+        vname = str(est.get("vehicle_name") or est.get("vehicle") or "").lower()
+        cap = int(est.get("capacity") or 4)
+        if est.get("parcel") or vtype in ("bike", "scooty", "parcel"):
+            continue
+        if any(tok in vname for tok in ("bike", "moto", "scooty", "scooter")):
+            continue
+        if cap < 2:
+            continue
+        eligible.append(est)
+
+    if not eligible:
+        return []
+
+    fitting_single = [e for e in eligible if int(e.get("capacity") or 4) >= pax]
+    if fitting_single:
+        out = []
+        for est in fitting_single:
+            copy_e = dict(est)
+            copy_e["passengers"] = pax
+            copy_e["vehicles_needed"] = 1
+            copy_e["per_person_cost"] = max(1, int(round(copy_e["cost"] / pax)))
+            out.append(copy_e)
+        return out
+
+    out = []
+    for est in eligible:
+        cap = max(1, int(est.get("capacity") or 4))
+        vehs = math.ceil(pax / cap)
+        copy_e = dict(est)
+        copy_e["passengers"] = pax
+        copy_e["vehicles_needed"] = vehs
+        copy_e["cost"] = int(est["cost"] * vehs)
+        copy_e["cost_max"] = int((est.get("cost_max") or est["cost"]) * vehs)
+        copy_e["fare_display"] = f"₹{copy_e['cost']} ({vehs}× {est.get('vehicle', 'Cab')})"
+        copy_e["description"] = f"{vehs} vehicles needed for {pax} passengers · " + str(est.get("description") or "")
+        copy_e["per_person_cost"] = max(1, int(round(copy_e["cost"] / pax)))
+        out.append(copy_e)
+    return out
+
+
+def _apply_passenger_scaling_to_results(results: dict, passengers: int) -> None:
+    """Scale ticketed public transit and group metadata accurately when passengers > 1."""
+    import math
+    pax = max(1, int(passengers or 1))
+    for mode_key in ("bmtc", "metro", "walk"):
+        res = results.get(mode_key)
+        if not isinstance(res, dict) or not res.get("available"):
+            continue
+        res["passengers"] = pax
+        if mode_key != "walk" and pax > 1:
+            unit_cost = int(res.get("cost") or 0)
+            res["unit_cost"] = unit_cost
+            res["cost"] = unit_cost * pax
+            res["per_person_cost"] = unit_cost
+
+    multi = results.get("multimodal")
+    if isinstance(multi, dict) and multi.get("available"):
+        multi["passengers"] = pax
+        if pax > 1:
+            opts = multi.get("all_options") or []
+            for opt in opts:
+                new_cost = 0
+                for seg in opt.get("segments") or []:
+                    stype = seg.get("type")
+                    fare = int(seg.get("fare") or 0)
+                    if stype in ("bmtc", "metro"):
+                        new_cost += fare * pax
+                    elif stype == "cab":
+                        new_cost += fare * math.ceil(pax / 3)
+                    else:
+                        new_cost += fare
+                if new_cost > 0:
+                    opt["unit_cost"] = int(opt.get("cost") or 0)
+                    opt["cost"] = new_cost
+                    opt["passengers"] = pax
+                    opt["per_person_cost"] = max(1, int(round(new_cost / pax)))
+            if opts:
+                multi["unit_cost"] = opts[0].get("unit_cost", multi.get("cost", 0))
+                multi["cost"] = opts[0]["cost"]
+                multi["per_person_cost"] = opts[0].get("per_person_cost", multi["cost"])
+            else:
+                unit_c = int(multi.get("cost") or 0)
+                multi["unit_cost"] = unit_c
+                multi["cost"] = unit_c * pax
+
+    car = results.get("car")
+    if isinstance(car, dict) and car.get("available"):
+        car["passengers"] = pax
+        car["per_person_cost"] = max(1, int(round(float(car.get("cost") or 0) / pax)))
+        if str(car.get("vtype") or "").lower() == "bike":
+            if pax > 2:
+                car["available"] = False
+                car["error"] = f"Selected 2-wheeler ({car.get('vehicle', 'Bike')}) cannot carry {pax} passengers."
+            elif pax == 2:
+                car["group_note"] = "Two-wheeler pillion fit (2 riders max)"
+
+
 @app.post("/api/compare")
 def compare(req: CompareRequest):
     import concurrent.futures
@@ -3667,6 +3863,7 @@ def compare(req: CompareRequest):
     src_name = req.source_name
     time_val = req.time_str
     veh_name = req.vehicle_name
+    passengers = max(1, min(20, int(req.passengers or 1)))
 
     dep_time = _parse_time(time_val)
 
@@ -3677,7 +3874,8 @@ def compare(req: CompareRequest):
         (req.destination or "").lower().strip(),
         time_bucket,
         req.preference or "cost",
-        (veh_name or "").lower().strip()
+        (veh_name or "").lower().strip(),
+        passengers,
     )
     if cache_key in _compare_cache:
         cached_ts, cached_res = _compare_cache[cache_key]
@@ -3739,22 +3937,27 @@ def compare(req: CompareRequest):
                             print(f"Error fetching estimates for {p_key}: {ex}")
                     
                     if all_estimates:
-                        all_estimates.sort(key=lambda x: x["cost"])
-                        default_est = all_estimates[0]
-                        return {
-                            "available": True,
-                            "mode": "cab",
-                            "time": default_est["time"],
-                            "cost": default_est["cost"],
-                            "cost_max": default_est["cost_max"],
-                            "transfers": 0,
-                            "distance": default_est["distance"],
-                            "departure": default_est["departure"],
-                            "arrival": default_est["arrival"],
-                            "segments": default_est["segments"],
-                            "guide": default_est["guide"],
-                            "all_estimates": all_estimates,
-                        }
+                        all_estimates = _filter_cab_estimates_for_passengers(all_estimates, passengers)
+                        if all_estimates:
+                            all_estimates.sort(key=lambda x: x["cost"])
+                            default_est = all_estimates[0]
+                            return {
+                                "available": True,
+                                "mode": "cab",
+                                "time": default_est["time"],
+                                "cost": default_est["cost"],
+                                "cost_max": default_est["cost_max"],
+                                "transfers": 0,
+                                "distance": default_est["distance"],
+                                "departure": default_est["departure"],
+                                "arrival": default_est["arrival"],
+                                "segments": default_est["segments"],
+                                "guide": default_est["guide"],
+                                "passengers": passengers,
+                                "vehicles_needed": default_est.get("vehicles_needed", 1),
+                                "per_person_cost": default_est.get("per_person_cost", default_est["cost"]),
+                                "all_estimates": all_estimates,
+                            }
                 except Exception as e:
                     print(f"Real cab estimation error: {e}")
             return _cab_estimate(src_name, req.destination, dep_time)
@@ -3812,18 +4015,83 @@ def compare(req: CompareRequest):
     except Exception as e:
         results["multimodal"] = {"available": False, "mode": "multimodal", "error": str(e)}
 
+    # Direct Walking option for walkable journeys (<= 1.5 km door-to-door)
+    try:
+        direct_hav = _haversine_km(src_coords[0], src_coords[1], dst_coords[0], dst_coords[1])
+        walk_metrics = _google_walk_distance(src_coords[0], src_coords[1], dst_coords[0], dst_coords[1])
+        if walk_metrics:
+            walk_km, walk_mins = walk_metrics
+        else:
+            walk_km = round(direct_hav * 1.18, 2)
+            walk_mins = max(2, int(round(walk_km * 12.5)))
+        if walk_km <= 1.5:
+            results["walk"] = {
+                "available": True,
+                "mode": "walk",
+                "time": int(walk_mins),
+                "cost": 0,
+                "transfers": 0,
+                "distance": round(walk_km, 2),
+                "departure": _fmt(dep_time),
+                "arrival": _fmt(dep_time + timedelta(minutes=int(walk_mins))),
+                "waiting_time": 0,
+                "walkable_direct": True,
+                "calories": max(8, int(round(walk_km * 55))),
+                "passengers": passengers,
+                "segments": [{
+                    "route": "Walk Direct",
+                    "type": "walk",
+                    "from": src_name,
+                    "to": req.destination,
+                    "departure": _fmt(dep_time),
+                    "arrival": _fmt(dep_time + timedelta(minutes=int(walk_mins))),
+                    "duration": int(walk_mins),
+                    "fare": 0,
+                    "distance": round(walk_km, 2),
+                    "stops": [src_name, req.destination],
+                }],
+                "guide": [{
+                    "step": 1,
+                    "icon": "walk",
+                    "text": f"Walk directly to destination ({round(walk_km, 2)} km)",
+                    "duration": f"{int(walk_mins)} min",
+                    "detail": "₹0 · Door-to-door walk beats waiting for transit",
+                }],
+            }
+    except Exception:
+        pass
+
 # Tag the recommended option (strictly operational transit options)
     pref      = req.preference or "cost"
     available = {k: v for k, v in results.items() if v.get("available") and v.get("operational", True) is not False}
     if available:
         if pref == "cost":
-            best = min(available, key=lambda k: available[k].get("cost", 9999))
+            best = min(available, key=lambda k: (available[k].get("cost", 9999), available[k].get("time", 9999)))
         elif pref == "time":
             best = min(available, key=lambda k: available[k].get("time", 9999))
         else:   # convenience
-            best = min(available, key=lambda k: available[k].get("transfers", 9999))
+            best = min(available, key=lambda k: (available[k].get("transfers", 9999), available[k].get("time", 9999)))
         results[best]["recommended"] = True
-        tag_map = {"cost": "Cheapest", "time": "Fastest", "convenience": "Fewest Transfers"}
+        tag_map = {"cost": "Walkable & Free" if best == "walk" else "Cheapest", "time": "Fastest", "convenience": "Fewest Transfers"}
+        results[best]["tag"] = tag_map.get(pref, "Recommended")
+
+    _apply_passenger_scaling_to_results(results, passengers)
+
+    # Re-evaluate recommended tag after group fare scaling if preference is cost
+    available = {k: v for k, v in results.items() if v.get("available") and v.get("operational", True) is not False}
+    if available and passengers > 1:
+        for v in results.values():
+            if isinstance(v, dict):
+                v.pop("recommended", None)
+                v.pop("tag", None)
+        if pref == "cost":
+            best = min(available, key=lambda k: (available[k].get("cost", 9999), available[k].get("time", 9999)))
+        elif pref == "time":
+            best = min(available, key=lambda k: available[k].get("time", 9999))
+        else:
+            best = min(available, key=lambda k: (available[k].get("transfers", 9999), available[k].get("time", 9999)))
+        results[best]["recommended"] = True
+        tag_map = {"cost": "Walkable & Free" if best == "walk" else f"Best for {passengers}", "time": "Fastest", "convenience": "Fewest Transfers"}
         results[best]["tag"] = tag_map.get(pref, "Recommended")
 
     # Estimate representative overall duration for ETA calculation
@@ -3869,12 +4137,20 @@ def compare(req: CompareRequest):
 
     # Call AI Recommender for Top-K ranking and Explainable AI
     from recommender import get_recommendations
-    recs = get_recommendations(results, req.source, req.destination, pref, journey_weather)
+    recs = get_recommendations(results, req.source, req.destination, pref, journey_weather, passengers=passengers)
+
+    # Generate factual Business Partner Strategy insights across all 4 mobility verticals
+    try:
+        from partner_insights import generate_partner_insights
+        partner_insights = generate_partner_insights(results, traffic_meta, journey_weather, passengers=passengers)
+    except Exception:
+        partner_insights = []
 
     response_payload = {
         "journey": {
             "source": req.source,
             "destination": req.destination,
+            "passengers": passengers,
             "departure_time": dep_time.strftime("%I:%M %p").lstrip("0"),
             "estimated_arrival_time": journey_weather.get("estimated_arrival_time"),
             "estimated_duration_min": est_dur
@@ -3883,6 +4159,7 @@ def compare(req: CompareRequest):
         "weather": journey_weather,
         "results": results,
         "recommendations": recs,
+        "partner_insights": partner_insights,
         "searched_at": datetime.now().isoformat()
     }
     _compare_cache[cache_key] = (time.time(), response_payload)
@@ -5982,10 +6259,13 @@ def chatbot_rag_endpoint(req: ChatbotRequest):
 # ── User Auth, Garage, and Document Library Endpoints ──────────────────────
 import shutil
 from fastapi.staticfiles import StaticFiles
-from db import get_db, User, Journey, Vehicle, Document
+from db import get_db, User, Journey, Vehicle, Document, ScheduledRide, init_db
 from auth import hash_password, verify_password, create_access_token, get_current_user, decode_access_token
 from sqlalchemy.orm import Session
 from fastapi import Depends, UploadFile, File, Form, Header
+
+# Ensure newly added tables (e.g. scheduled_rides) exist even without FastAPI lifespan hooks
+init_db()
 
 # Mount uploads static folder
 uploads_path = os.path.join(_HERE, "uploads")
@@ -6017,6 +6297,42 @@ class VehicleAddRequest(BaseModel):
     name: str
     fuel_type: str
     efficiency: float
+
+class ScheduledRideCreateRequest(BaseModel):
+    ride_date: str  # YYYY-MM-DD
+    note: str
+    ride_time: Optional[str] = None
+    from_stop: Optional[str] = None
+    to_stop: Optional[str] = None
+    mode: Optional[str] = "bmtc"
+
+class ScheduledRideUpdateRequest(BaseModel):
+    ride_date: Optional[str] = None
+    note: Optional[str] = None
+    ride_time: Optional[str] = None
+    from_stop: Optional[str] = None
+    to_stop: Optional[str] = None
+    mode: Optional[str] = None
+    completed: Optional[bool] = None
+
+def _normalize_journey_iso_date(raw_date: str, default_year: Optional[int] = None) -> str:
+    """Convert stored journey dates ('2026-12-15' or '15 Dec') into 'YYYY-MM-DD'."""
+    s = (raw_date or "").strip()
+    yr = default_year or datetime.now().year
+    if len(s) >= 10 and s[4] == "-" and s[7] == "-":
+        return s[:10]
+    for fmt in ("%Y-%m-%d", "%d %b %Y", "%d %B %Y", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+    for fmt in ("%d %b", "%d %B"):
+        try:
+            dt = datetime.strptime(s, fmt).replace(year=yr)
+            return dt.strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+    return datetime.now().strftime("%Y-%m-%d")
 
 @app.post("/api/auth/signup", response_model=UserAuthResponse)
 @app.post("/api/auth/register", response_model=UserAuthResponse)
@@ -6067,6 +6383,153 @@ def delete_user_journey(journey_id: int, current_user: User = Depends(get_curren
     if not journey:
         raise HTTPException(status_code=404, detail="Journey not found")
     db.delete(journey)
+    db.commit()
+    return {"status": "success"}
+
+@app.get("/api/user/calendar")
+def get_user_calendar(
+    month: Optional[str] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return journeys taken and scheduled ride reminders/notes grouped cleanly for the calendar UI."""
+    journeys = db.query(Journey).filter(Journey.user_id == current_user.id).order_by(Journey.id.desc()).all()
+    reminders = (
+        db.query(ScheduledRide)
+        .filter(ScheduledRide.user_id == current_user.id)
+        .order_by(ScheduledRide.ride_date.asc(), ScheduledRide.ride_time.asc(), ScheduledRide.id.desc())
+        .all()
+    )
+
+    today_dt = datetime.now().date()
+    tomorrow_dt = today_dt + timedelta(days=1)
+    today_str = today_dt.strftime("%Y-%m-%d")
+    tomorrow_str = tomorrow_dt.strftime("%Y-%m-%d")
+
+    journey_items = []
+    for j in journeys:
+        iso = _normalize_journey_iso_date(j.date, default_year=today_dt.year)
+        if month and not iso.startswith(month):
+            continue
+        journey_items.append({
+            "id": j.id,
+            "from_stop": j.from_stop,
+            "to_stop": j.to_stop,
+            "mode": j.mode,
+            "cost": j.cost,
+            "duration": j.duration,
+            "distance": j.distance,
+            "date": j.date,
+            "iso_date": iso,
+            "is_saved": bool(j.is_saved),
+            "custom_name": j.custom_name,
+        })
+
+    reminder_items = []
+    due_reminders = []
+    for r in reminders:
+        r_iso = _normalize_journey_iso_date(r.ride_date, default_year=today_dt.year)
+        item = {
+            "id": r.id,
+            "ride_date": r_iso,
+            "ride_time": r.ride_time or "",
+            "from_stop": r.from_stop or "",
+            "to_stop": r.to_stop or "",
+            "mode": r.mode or "bmtc",
+            "note": r.note,
+            "completed": bool(r.completed),
+        }
+        if not r.completed and today_str <= r_iso <= tomorrow_str:
+            due_reminders.append(item)
+        if month and not r_iso.startswith(month):
+            continue
+        reminder_items.append(item)
+
+    return {
+        "journeys": journey_items,
+        "reminders": reminder_items,
+        "due_reminders": due_reminders,
+        "today": today_str,
+    }
+
+@app.post("/api/user/calendar/reminders")
+def create_calendar_reminder(
+    req: ScheduledRideCreateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    note_clean = (req.note or "").strip()
+    if not note_clean:
+        raise HTTPException(status_code=400, detail="Reminder note cannot be empty")
+    ride_iso = _normalize_journey_iso_date(req.ride_date)
+    ride = ScheduledRide(
+        user_id=current_user.id,
+        ride_date=ride_iso,
+        ride_time=(req.ride_time or "").strip() or None,
+        from_stop=(req.from_stop or "").strip() or None,
+        to_stop=(req.to_stop or "").strip() or None,
+        mode=(req.mode or "bmtc").strip().lower(),
+        note=note_clean,
+        completed=False,
+    )
+    db.add(ride)
+    db.commit()
+    db.refresh(ride)
+    return {
+        "status": "success",
+        "reminder": {
+            "id": ride.id,
+            "ride_date": ride.ride_date,
+            "ride_time": ride.ride_time or "",
+            "from_stop": ride.from_stop or "",
+            "to_stop": ride.to_stop or "",
+            "mode": ride.mode or "bmtc",
+            "note": ride.note,
+            "completed": bool(ride.completed),
+        },
+    }
+
+@app.patch("/api/user/calendar/reminders/{reminder_id}")
+def update_calendar_reminder(
+    reminder_id: int,
+    req: ScheduledRideUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ride = db.query(ScheduledRide).filter(
+        ScheduledRide.id == reminder_id, ScheduledRide.user_id == current_user.id
+    ).first()
+    if not ride:
+        raise HTTPException(status_code=404, detail="Reminder not found")
+    if req.ride_date is not None:
+        ride.ride_date = _normalize_journey_iso_date(req.ride_date)
+    if req.note is not None and req.note.strip():
+        ride.note = req.note.strip()
+    if req.ride_time is not None:
+        ride.ride_time = req.ride_time.strip() or None
+    if req.from_stop is not None:
+        ride.from_stop = req.from_stop.strip() or None
+    if req.to_stop is not None:
+        ride.to_stop = req.to_stop.strip() or None
+    if req.mode is not None:
+        ride.mode = req.mode.strip().lower()
+    if req.completed is not None:
+        ride.completed = bool(req.completed)
+    db.commit()
+    return {"status": "success"}
+
+@app.delete("/api/user/calendar/reminders/{reminder_id}")
+def delete_calendar_reminder(
+    reminder_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ride = db.query(ScheduledRide).filter(
+        ScheduledRide.id == reminder_id, ScheduledRide.user_id == current_user.id
+    ).first()
+    if not ride:
+        raise HTTPException(status_code=404, detail="Reminder not found")
+    db.delete(ride)
     db.commit()
     return {"status": "success"}
 

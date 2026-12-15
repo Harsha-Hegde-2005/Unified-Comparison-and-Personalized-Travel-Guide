@@ -47,6 +47,7 @@ class User(Base):
     journeys = relationship("Journey", back_populates="user", cascade="all, delete-orphan")
     vehicles = relationship("Vehicle", back_populates="user", cascade="all, delete-orphan")
     documents = relationship("Document", back_populates="user", cascade="all, delete-orphan")
+    scheduled_rides = relationship("ScheduledRide", back_populates="user", cascade="all, delete-orphan")
 
 class Journey(Base):
     __tablename__ = "journeys"
@@ -84,6 +85,20 @@ class Document(Base):
     file_path = Column(String, nullable=False)
 
     user = relationship("User", back_populates="documents")
+
+class ScheduledRide(Base):
+    __tablename__ = "scheduled_rides"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    ride_date = Column(String, nullable=False)  # YYYY-MM-DD
+    ride_time = Column(String, nullable=True)   # HH:MM
+    from_stop = Column(String, nullable=True)
+    to_stop = Column(String, nullable=True)
+    mode = Column(String, nullable=True)
+    note = Column(String, nullable=False)
+    completed = Column(Boolean, default=False, nullable=False)
+
+    user = relationship("User", back_populates="scheduled_rides")
 
 def init_db():
     Base.metadata.create_all(bind=engine)

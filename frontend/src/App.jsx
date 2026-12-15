@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo, Fragment } from "react";
 import heroImg from "./assets/hero.jpg";
 import RideModeModal from "./RideModeModal";
+import JourneyLoadingOverlay from "./components/JourneyLoadingOverlay";
+import PremiumJourneyHub from "./components/PremiumJourneyHub";
+import { SmartSuggestionToast, SmartSuggestionsModal } from "./components/SmartSuggestionToast";
+import RideCalendarView from "./components/RideCalendarView";
+import { formatPlaceName } from "./utils/placeFormat";
 
 import { API_BASE_URL } from "./config";
 
@@ -330,6 +335,7 @@ const P = {
   bicycle: "M18.5 17.5a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zm-13 0a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z M12 15h3.5l1.5-4.5H12M12 15l-3-6H5M12 9V6M9.5 6.5h5",
   settings: "M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.63-.07.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z",
   menu: "M3 12h18M3 6h18M3 18h18",
+  calendar: "M19 4H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zM16 2v4M8 2v4M3 10h18",
 };
 
 
@@ -356,7 +362,7 @@ function Pill({ children, color, small }) {
 /* ─────────────────────────────────────────────────────────────
    API LAYER
 ───────────────────────────────────────────────────────────── */
-async function apiCompare(src, dst, time, pref, vehicle) {
+async function apiCompare(src, dst, time, pref, vehicle, passengers = 1) {
   const res = await fetch(`${API_BASE}/api/compare`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -365,7 +371,8 @@ async function apiCompare(src, dst, time, pref, vehicle) {
       destination: dst,
       time: time || null,
       preference: pref,
-      vehicle: vehicle || null
+      vehicle: vehicle || null,
+      passengers: Math.max(1, Number(passengers) || 1)
     }),
   });
   if (!res.ok) throw new Error(`API ${res.status}`);
@@ -553,6 +560,54 @@ async function apiGetDashboard(token) {
   if (res.status === 401) throw new Error("Unauthorized");
   if (!res.ok) throw new Error("Failed to fetch dashboard");
   return res.json();
+}
+
+async function apiGetCalendar(token) {
+  const res = await fetch(`${API_BASE}/api/user/calendar`, {
+    headers: { "Authorization": `Bearer ${token}` }
+  });
+  if (!res.ok) throw new Error("Failed to fetch calendar");
+  return res.json();
+}
+
+async function apiCreateCalendarReminder(token, payload) {
+  const res = await fetch(`${API_BASE}/api/user/calendar/reminders`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error("Failed to save ride reminder");
+  return res.json();
+}
+
+async function apiUpdateCalendarReminder(token, id, payload) {
+  const res = await fetch(`${API_BASE}/api/user/calendar/reminders/${id}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error("Failed to update reminder");
+  return res.json();
+}
+
+async function apiDeleteCalendarReminder(token, id) {
+  const res = await fetch(`${API_BASE}/api/user/calendar/reminders/${id}`, {
+    method: "DELETE",
+    headers: { "Authorization": `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error("Failed to delete reminder");
+  return res.json();
+}
+
+function getLocalIsoDate() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function parseMapPos(s) {
@@ -836,7 +891,7 @@ function getSegmentIndexForGuideStep(step, guide, segments) {
   return null;
 }
 
-function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegmentIndex = null, setActiveSegmentIndex = () => { }, useOsm, setUseOsm, isNavigating = false, currentGpsCoords = null, gpsHeading = 0, mapStyle = "dark", liveBuses = [], nearestBus = null, showLiveBuses = true, onToggleLiveBuses = null }) {
+function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegmentIndex = null, setActiveSegmentIndex = () => { }, useOsm, setUseOsm, isNavigating = false, currentGpsCoords = null, gpsHeading = 0, mapStyle = "dark", liveBuses = [], nearestBus = null, showLiveBuses = true, onToggleLiveBuses = null, onTurnStepsLoaded = null }) {
   const ref = useRef(null);
   const mapRef = useRef(null);
   const osmMapRef = useRef(null);
@@ -846,6 +901,7 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
   const [mapReady, setMapReady] = useState(false); // tracks when mapRef.current is first set
   const [showPassedBuses, setShowPassedBuses] = useState(false);
   const coordsCacheRef = useRef({});
+  const directionsCacheRef = useRef({});
   const [userCoords, setUserCoords] = useState(null);
 
   const handleRecenter = () => {
@@ -1283,6 +1339,13 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
         }
       }
 
+      // Persist resolved stop coordinates in ref so step/segment changes render instantaneously
+      Object.keys(cache).forEach((k) => {
+        if (k !== "current_location" && cache[k]) {
+          coordsCacheRef.current[k] = cache[k];
+        }
+      });
+
       if (useOsm && window.L) {
         // Render Leaflet OSM
         if (osmMapRef.current) {
@@ -1315,7 +1378,7 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
             fillOpacity: 1,
             color: "#ffffff",
             weight: 2
-          }).addTo(osmMap).bindPopup(`Start: ${src}`);
+          }).addTo(osmMap).bindPopup(`Start: ${formatPlaceName(src, "Origin")}`);
           markers.push(m);
         }
 
@@ -1326,7 +1389,7 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
             fillOpacity: 1,
             color: "#ffffff",
             weight: 2
-          }).addTo(osmMap).bindPopup(`Destination: ${dst}`);
+          }).addTo(osmMap).bindPopup(`Destination: ${formatPlaceName(dst, "Destination")}`);
           markers.push(m);
         }
 
@@ -1448,7 +1511,7 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
 
       if (srcPos && activeSegmentIndex === null) {
         const sm = new window.google.maps.Marker({
-          map, position: srcPos, title: `Start: ${src}`,
+          map, position: srcPos, title: `Start: ${formatPlaceName(src, "Origin")}`,
           icon: {
             path: window.google.maps.SymbolPath.CIRCLE,
             scale: 9,
@@ -1464,7 +1527,7 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
 
       if (dstPos && activeSegmentIndex === null) {
         const dm = new window.google.maps.Marker({
-          map, position: dstPos, title: `Destination: ${dst}`,
+          map, position: dstPos, title: `Destination: ${formatPlaceName(dst, "Destination")}`,
           icon: {
             path: window.google.maps.SymbolPath.CIRCLE,
             scale: 9,
@@ -1576,7 +1639,35 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
             window._utrsMarkers.push(stopMarker);
           });
 
-          // Draw the segment line
+          // Draw the segment line (using DirectionsResult cache for zero-latency turn-by-turn steps)
+          const extractTurnSteps = (dirRes) => {
+            try {
+              const legs = dirRes?.routes?.[0]?.legs || [];
+              const stepsOut = [];
+              legs.forEach((leg) => {
+                (leg.steps || []).forEach((st) => {
+                  const cleanText = String(st.instructions || "")
+                    .replace(/<[^>]*>/g, " ")
+                    .replace(/\s+/g, " ")
+                    .trim();
+                  const endLoc = st.end_location;
+                  stepsOut.push({
+                    instruction: cleanText || "Continue",
+                    distance: st.distance?.text || "",
+                    duration: st.duration?.text || "",
+                    maneuver: st.maneuver || "",
+                    endLat: typeof endLoc?.lat === "function" ? endLoc.lat() : endLoc?.lat,
+                    endLng: typeof endLoc?.lng === "function" ? endLoc.lng() : endLoc?.lng,
+                  });
+                });
+              });
+              return stepsOut;
+            } catch {
+              return [];
+            }
+          };
+
+          const origSegIdx = segments ? segments.indexOf(seg) : idx;
           if (isMetro) {
             if (pathCoords.length > 1) {
               const poly = new window.google.maps.Polyline({
@@ -1586,39 +1677,52 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
             }
           } else if (isWalk) {
             if (seg.from && seg.to) {
-              const ds = new window.google.maps.DirectionsService();
+              const walkKey = `WALK:${seg.from}:${seg.to}`;
               const dr = new window.google.maps.DirectionsRenderer({
                 map, suppressMarkers: true,
                 preserveViewport: activeSegmentIndex === null,
                 polylineOptions: {
                   strokeColor: color, strokeWeight: 4, strokeOpacity: 0,
                   icons: [{
-                    icon: { path: "M 0,-1 0,1", strokeOpacity: 0.8, scale: 3 },
-                    offset: "0", repeat: "15px"
+                    icon: { path: "M 0,-1 0,1", strokeOpacity: 0.85, scale: 3 },
+                    offset: "0", repeat: "14px"
                   }]
                 }
               });
-              ds.route({
-                origin: cache[seg.from] || parseMapPos(seg.from),
-                destination: cache[seg.to] || parseMapPos(seg.to),
-                travelMode: "WALKING"
-              }, (res, status) => {
-                if (status === "OK") {
-                  dr.setDirections(res);
-                } else {
-                  console.warn("Walking DirectionsService failed, drawing straight fallback polyline.", status);
-                  if (pathCoords.length > 1) {
-                    const poly = new window.google.maps.Polyline({
-                      map, path: pathCoords, strokeColor: color, strokeWeight: 4, strokeOpacity: 0,
-                      icons: [{
-                        icon: { path: "M 0,-1 0,1", strokeOpacity: 0.8, scale: 3 },
-                        offset: "0", repeat: "15px"
-                      }]
-                    });
-                    window._utrsPolylines.push(poly);
-                  }
+              if (directionsCacheRef.current[walkKey]) {
+                const cached = directionsCacheRef.current[walkKey];
+                dr.setDirections(cached);
+                if (onTurnStepsLoaded && origSegIdx >= 0) {
+                  onTurnStepsLoaded(origSegIdx, extractTurnSteps(cached));
                 }
-              });
+              } else {
+                const ds = new window.google.maps.DirectionsService();
+                ds.route({
+                  origin: cache[seg.from] || parseMapPos(seg.from),
+                  destination: cache[seg.to] || parseMapPos(seg.to),
+                  travelMode: "WALKING"
+                }, (res, status) => {
+                  if (status === "OK") {
+                    directionsCacheRef.current[walkKey] = res;
+                    dr.setDirections(res);
+                    if (onTurnStepsLoaded && origSegIdx >= 0) {
+                      onTurnStepsLoaded(origSegIdx, extractTurnSteps(res));
+                    }
+                  } else {
+                    console.warn("Walking DirectionsService failed, drawing straight fallback polyline.", status);
+                    if (pathCoords.length > 1) {
+                      const poly = new window.google.maps.Polyline({
+                        map, path: pathCoords, strokeColor: color, strokeWeight: 4, strokeOpacity: 0,
+                        icons: [{
+                          icon: { path: "M 0,-1 0,1", strokeOpacity: 0.8, scale: 3 },
+                          offset: "0", repeat: "15px"
+                        }]
+                      });
+                      window._utrsPolylines.push(poly);
+                    }
+                  }
+                });
+              }
               window._utrsRenderers.push(dr);
             } else if (pathCoords.length > 1) {
               const poly = new window.google.maps.Polyline({
@@ -1633,43 +1737,56 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
           } else {
             // Bus, Cab, Car
             if (seg.from && seg.to) {
-              const ds = new window.google.maps.DirectionsService();
+              const drvKey = `DRV:${seg.route || seg.type}:${seg.from}:${seg.to}:${segStops.length}`;
               const dr = new window.google.maps.DirectionsRenderer({
                 map, suppressMarkers: true,
                 preserveViewport: activeSegmentIndex === null,
-                polylineOptions: { strokeColor: color, strokeWeight: 5, strokeOpacity: 0.85 }
+                polylineOptions: { strokeColor: color, strokeWeight: 5, strokeOpacity: 0.88 }
               });
 
-              let waypoints = [];
-              if (segStops.length > 2) {
-                const innerStops = segStops.slice(1, -1);
-                const maxWaypoints = 15;
-                const step = Math.ceil(innerStops.length / maxWaypoints);
-                const sampled = innerStops.filter((_, sidx) => sidx % step === 0);
-                waypoints = sampled.map(stopName => ({
-                  location: cache[stopName] || parseMapPos(stopName), stopover: false
-                }));
-              }
-
-              ds.route({
-                origin: cache[seg.from] || parseMapPos(seg.from),
-                destination: cache[seg.to] || parseMapPos(seg.to),
-                waypoints: waypoints,
-                optimizeWaypoints: false,
-                travelMode: seg.type === "walk" ? "WALKING" : "DRIVING"
-              }, (res, status) => {
-                if (status === "OK") {
-                  dr.setDirections(res);
-                } else {
-                  console.warn("Directions failed for segment, falling back to Polyline.", status);
-                  if (pathCoords.length > 1) {
-                    const poly = new window.google.maps.Polyline({
-                      map, path: pathCoords, strokeColor: color, strokeWeight: 5, strokeOpacity: 0.8
-                    });
-                    window._utrsPolylines.push(poly);
-                  }
+              if (directionsCacheRef.current[drvKey]) {
+                const cached = directionsCacheRef.current[drvKey];
+                dr.setDirections(cached);
+                if (onTurnStepsLoaded && origSegIdx >= 0) {
+                  onTurnStepsLoaded(origSegIdx, extractTurnSteps(cached));
                 }
-              });
+              } else {
+                const ds = new window.google.maps.DirectionsService();
+                let waypoints = [];
+                if (segStops.length > 2) {
+                  const innerStops = segStops.slice(1, -1);
+                  const maxWaypoints = 15;
+                  const step = Math.ceil(innerStops.length / maxWaypoints);
+                  const sampled = innerStops.filter((_, sidx) => sidx % step === 0);
+                  waypoints = sampled.map(stopName => ({
+                    location: cache[stopName] || parseMapPos(stopName), stopover: false
+                  }));
+                }
+
+                ds.route({
+                  origin: cache[seg.from] || parseMapPos(seg.from),
+                  destination: cache[seg.to] || parseMapPos(seg.to),
+                  waypoints: waypoints,
+                  optimizeWaypoints: false,
+                  travelMode: seg.type === "walk" ? "WALKING" : "DRIVING"
+                }, (res, status) => {
+                  if (status === "OK") {
+                    directionsCacheRef.current[drvKey] = res;
+                    dr.setDirections(res);
+                    if (onTurnStepsLoaded && origSegIdx >= 0) {
+                      onTurnStepsLoaded(origSegIdx, extractTurnSteps(res));
+                    }
+                  } else {
+                    console.warn("Directions failed for segment, falling back to Polyline.", status);
+                    if (pathCoords.length > 1) {
+                      const poly = new window.google.maps.Polyline({
+                        map, path: pathCoords, strokeColor: color, strokeWeight: 5, strokeOpacity: 0.8
+                      });
+                      window._utrsPolylines.push(poly);
+                    }
+                  }
+                });
+              }
               window._utrsRenderers.push(dr);
             }
           }
@@ -1902,8 +2019,8 @@ function GoogleMap({ src, dst, segments, activeMode, guide = null, activeSegment
         </div>
       )}
 
-      {src && activeSegmentIndex === null && <div style={{ position: "absolute", bottom: 46, left: 12, background: C.green + "ee", borderRadius: 7, padding: "3px 9px", fontSize: 11, color: "white", fontWeight: 700, maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>🟢 {src}</div>}
-      {dst && activeSegmentIndex === null && <div style={{ position: "absolute", bottom: 12, left: 12, background: C.red + "ee", borderRadius: 7, padding: "3px 9px", fontSize: 11, color: "white", fontWeight: 700, maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>🔴 {dst}</div>}
+      {src && activeSegmentIndex === null && <div style={{ position: "absolute", bottom: 46, left: 12, background: C.green + "ee", borderRadius: 7, padding: "3px 9px", fontSize: 11, color: "white", fontWeight: 700, maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>🟢 {formatPlaceName(src, "Current Origin")}</div>}
+      {dst && activeSegmentIndex === null && <div style={{ position: "absolute", bottom: 12, left: 12, background: C.red + "ee", borderRadius: 7, padding: "3px 9px", fontSize: 11, color: "white", fontWeight: 700, maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>🔴 {formatPlaceName(dst, "Destination")}</div>}
       {activeMode && activeSegmentIndex === null && <div style={{ position: "absolute", top: 12, right: 12, background: MC[activeMode]?.color + "dd", borderRadius: 8, padding: "4px 10px", fontSize: 11, color: "white", fontWeight: 700 }}>{MC[activeMode]?.short} Route</div>}
 
       {/* Floating Recenter Map Button */}
@@ -2807,7 +2924,7 @@ function FareCalculatorModal({ results, src, dst, stops, onClose, triggerSearch,
                   )}
                 </div>
                 <div style={{ color: C.muted, paddingLeft: 12, borderLeft: `2.5px solid ${meta.color}25`, display: "flex", flexDirection: "column", gap: 3.5 }}>
-                  <div><span style={{ fontSize: 10, fontWeight: 800, color: C.muted }}>BOARD:</span> {seg.from}</div>
+                  <div><span style={{ fontSize: 10, fontWeight: 800, color: C.muted }}>BOARD:</span> {formatPlaceName(seg.from, "Origin")}</div>
                   {hasStops && (
                     <div style={{ margin: "4px 0" }}>
                       <span style={{ fontSize: 10, fontWeight: 800, color: meta.color }}>STATIONS / STOPS ({seg.stops.length}):</span>
@@ -2829,7 +2946,7 @@ function FareCalculatorModal({ results, src, dst, stops, onClose, triggerSearch,
                       </div>
                     </div>
                   )}
-                  <div><span style={{ fontSize: 10, fontWeight: 800, color: C.muted }}>ALIGHT:</span> {seg.to}</div>
+                  <div><span style={{ fontSize: 10, fontWeight: 800, color: C.muted }}>ALIGHT:</span> {formatPlaceName(seg.to, "Destination")}</div>
                 </div>
               </div>
             );
@@ -4625,7 +4742,7 @@ function AllBusesPanel({ src, dst, time, onClose, onSelectBus }) {
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 14 }}>
         <div>
           <div style={{ fontWeight: 800, fontSize: 15, color: C.text }}>All BMTC Buses</div>
-          <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>{src} → {dst}</div>
+          <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>{formatPlaceName(src, "Current Origin")} → {formatPlaceName(dst, "Destination")}</div>
         </div>
         <button onClick={onClose} style={{
           background: "none", border: `1px solid ${C.border2}`, borderRadius: 8,
@@ -4992,7 +5109,7 @@ function AllBusesPanel({ src, dst, time, onClose, onSelectBus }) {
                         }}>
                           {vajraLegs.map((seg, idx) => (
                             <div key={idx} style={{ fontSize: 11, color: C.accent, fontWeight: 600 }}>
-                              ✨ Vajra: {seg.from} → {seg.to} ({seg.route})
+                              ✨ Vajra: {formatPlaceName(seg.from)} → {formatPlaceName(seg.to)} ({seg.route})
                             </div>
                           ))}
                         </div>
@@ -5025,8 +5142,8 @@ function AllBusesPanel({ src, dst, time, onClose, onSelectBus }) {
                                 display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4,
                                 fontSize: 11, marginBottom: 8,
                               }}>
-                                <div><span style={{ color: C.muted }}>Board</span><br /><strong style={{ color: C.text }}>{seg.from}</strong></div>
-                                <div><span style={{ color: C.muted }}>Alight</span><br /><strong style={{ color: C.text }}>{seg.to}</strong></div>
+                                <div><span style={{ color: C.muted }}>Board</span><br /><strong style={{ color: C.text }}>{formatPlaceName(seg.from)}</strong></div>
+                                <div><span style={{ color: C.muted }}>Alight</span><br /><strong style={{ color: C.text }}>{formatPlaceName(seg.to)}</strong></div>
                                 <div><span style={{ color: C.muted }}>Duration</span><br /><strong style={{ color: C.text }}>{seg.duration} min</strong></div>
                                 <div><span style={{ color: C.muted }}>Time</span><br /><strong style={{ color: C.text }}>{seg.departure} – {seg.arrival}</strong></div>
                               </div>
@@ -6302,9 +6419,16 @@ function ResultCard({
               ? data.cost_max && data.cost_max > data.cost
                 ? `Est. ₹${data.cost} – ₹${data.cost_max}`
                 : `Est. ₹${data.cost}`
-              : `₹${data.cost}`}
+              : data.cost === 0 && modeKey === "walk"
+                ? "₹0 (Free)"
+                : `₹${data.cost}`}
           </div>
           <div style={{ fontSize: 11, color: C.muted }}>{realDuration} min</div>
+          {(data.passengers || 1) > 1 && data.cost > 0 && modeKey !== "walk" && (
+            <div style={{ fontSize: 10, fontWeight: 700, color: "#10b981", marginTop: 1 }}>
+              ~₹{data.per_person_cost || Math.max(1, Math.round(data.cost / data.passengers))}/person ({data.passengers} pax)
+            </div>
+          )}
         </div>
       </div>
 
@@ -6577,14 +6701,17 @@ function ResultCard({
           book_any: { label: "BOOK ANY", color: "#eab308", icon: "⚡🚗" },
         };
 
+        const paxCount = Number(data.passengers || 1);
         const categories = [
           { id: "all", label: "All Types", icon: "🌐" },
           { id: "auto", label: "Auto", icon: "🛺" },
           { id: "book_any", label: "Book Any", icon: "⚡🚗" },
           { id: "cab", label: "Cab", icon: "🚗" },
           { id: "ac_cab", label: "AC Cab", icon: "❄️" },
-          { id: "bike", label: "Bike", icon: "🏍️" },
-          { id: "scooty", label: "Scooty", icon: "🛵" },
+          ...(paxCount <= 1 ? [
+            { id: "bike", label: "Bike", icon: "🏍️" },
+            { id: "scooty", label: "Scooty", icon: "🛵" },
+          ] : []),
           { id: "priority", label: "Priority", icon: "⚡" },
           { id: "black", label: "Black", icon: "💎" },
           { id: "pet", label: "Pet", icon: "🐾" },
@@ -9953,13 +10080,13 @@ function JourneyContextBanner({ journey, traffic, weather }) {
   const checkpoints = weather?.checkpoints || [];
 
   return (
-    <div style={{
-      background: "linear-gradient(135deg, #ffffff 0%, #f9fafb 100%)",
-      border: "1.5px solid #ede9fe",
-      borderRadius: 16,
-      padding: "10px 16px",
+    <div className="journey-glow-card" style={{
+      background: `linear-gradient(135deg, ${C.card} 0%, ${C.surface} 100%)`,
+      border: `1.5px solid rgba(124, 58, 237, 0.35)`,
+      borderRadius: 18,
+      padding: "12px 16px",
       marginBottom: 16,
-      boxShadow: "rgba(124, 58, 237, 0.04) 0 6px 18px",
+      boxShadow: "0 0 24px rgba(124, 58, 237, 0.10), 0 6px 20px rgba(0, 0, 0, 0.04)",
       display: "flex",
       flexDirection: "column",
       gap: 10,
@@ -10128,7 +10255,8 @@ function AIRecommendationsPanel({
     metro: { color: "#3b82f6", bg: "rgba(59, 130, 246, 0.08)", icon: "metro", label: "Namma Metro" },
     cab: { color: "#f59e0b", bg: "rgba(245, 158, 11, 0.08)", icon: "cab", label: "Cab / Auto" },
     car: { color: "#10b981", bg: "rgba(16, 185, 129, 0.08)", icon: "car", label: "Own Vehicle" },
-    multimodal: { color: "#ec4899", bg: "rgba(236, 72, 153, 0.08)", icon: "transfer", label: "Multimodal Transit" }
+    multimodal: { color: "#ec4899", bg: "rgba(236, 72, 153, 0.08)", icon: "transfer", label: "Multimodal Transit" },
+    walk: { color: "#06b6d4", bg: "rgba(6, 182, 212, 0.08)", icon: "walk", label: "Walking" }
   };
 
   // Find recommendation corresponding to the currently selected mode, or default to top #1
@@ -10138,14 +10266,14 @@ function AIRecommendationsPanel({
   const activeRank = recommendations.findIndex(r => r.mode === activeRec?.mode) + 1;
 
   return (
-    <div style={{
-      background: "#ffffff",
-      border: `1.5px solid #ede9fe`,
-      borderRadius: 18,
+    <div className="journey-glow-card journey-aurora-banner" style={{
+      background: `linear-gradient(135deg, ${C.card} 0%, rgba(124, 58, 237, 0.08) 55%, rgba(16, 185, 129, 0.06) 100%)`,
+      border: `1.5px solid ${activeConfig.color || C.accent}55`,
+      borderRadius: 20,
       padding: "16px 18px",
       marginTop: 0,
-      marginBottom: 14,
-      boxShadow: "rgba(124, 58, 237, 0.04) 0 8px 24px",
+      marginBottom: 16,
+      boxShadow: `0 0 28px ${activeConfig.color || C.accent}1a, 0 10px 28px rgba(0,0,0,0.06)`,
       animation: "fadeIn 0.4s ease-out both"
     }}>
       {/* Title & Badge */}
@@ -10954,6 +11082,7 @@ function AppContent() {
   const [src, setSrc] = useState("");
   const [dst, setDst] = useState("");
   const [time, setTime] = useState("");
+  const [passengers, setPassengers] = useState(1);
   const [isRealTime, setIsRealTime] = useState(true);
   const [mapStyle, setMapStyle] = useState(() => localStorage.getItem("map_style") || "dark");
   const [showFareCalc, setShowFareCalc] = useState(false);
@@ -10982,29 +11111,73 @@ function AppContent() {
   const [currentGpsCoords, setCurrentGpsCoords] = useState(null);
   const [gpsSpeed, setGpsSpeed] = useState(0);
   const [gpsHeading, setGpsHeading] = useState(0);
+  const [gpsAccuracy, setGpsAccuracy] = useState(null);
+  const [turnStepsBySeg, setTurnStepsBySeg] = useState({});
+  const [activeTurnIdx, setActiveTurnIdx] = useState(0);
+  const [distToNextTurnM, setDistToNextTurnM] = useState(null);
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const watchIdRef = useRef(null);
   const simTimerRef = useRef(null);
+  const prevGpsRef = useRef(null);
+  const handleTurnStepsLoaded = useCallback((segIdx, steps) => {
+    if (!steps || steps.length === 0) return;
+    setTurnStepsBySeg((prev) => {
+      if (prev[segIdx]?.length === steps.length) return prev;
+      return { ...prev, [segIdx]: steps };
+    });
+  }, []);
 
   const handleStartNavigation = () => {
     setIsNavigating(true);
+    setHubTab("live_nav");
     setActiveStepIndex(0);
+    setActiveTurnIdx(0);
+    setDistToNextTurnM(null);
     if (navigator.geolocation) {
       if (watchIdRef.current !== null) {
         navigator.geolocation.clearWatch(watchIdRef.current);
       }
       watchIdRef.current = navigator.geolocation.watchPosition(
         (pos) => {
-          setCurrentGpsCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-          if (pos.coords.speed !== null && pos.coords.speed !== undefined) {
+          const acc = pos.coords.accuracy;
+          if (typeof acc === "number") setGpsAccuracy(acc);
+          // Skip extreme low-accuracy outlier jumps once a prior lock exists
+          if (acc && acc > 150 && prevGpsRef.current) return;
+
+          const nowMs = pos.timestamp || Date.now();
+          let lat = pos.coords.latitude;
+          let lng = pos.coords.longitude;
+          const prev = prevGpsRef.current;
+
+          if (prev) {
+            const dtSec = Math.max(0.5, (nowMs - prev.ts) / 1000);
+            const rEarth = 6371000;
+            const dLat = ((lat - prev.lat) * Math.PI) / 180;
+            const dLng = ((lng - prev.lng) * Math.PI) / 180;
+            const a = Math.sin(dLat / 2) ** 2 + Math.cos((prev.lat * Math.PI) / 180) * Math.cos((lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+            const distM = 2 * rEarth * Math.asin(Math.sqrt(a));
+            if (pos.coords.speed != null) {
+              setGpsSpeed(Math.round(pos.coords.speed * 3.6));
+            } else if (dtSec >= 1 && distM >= 2 && distM < 500) {
+              setGpsSpeed(Math.min(90, Math.round((distM / dtSec) * 3.6)));
+            }
+            // Gentle EMA smoothing against GPS jitter when moving
+            if (distM < 80) {
+              lat = prev.lat * 0.25 + lat * 0.75;
+              lng = prev.lng * 0.25 + lng * 0.75;
+            }
+          } else if (pos.coords.speed != null) {
             setGpsSpeed(Math.round(pos.coords.speed * 3.6));
           }
+
+          prevGpsRef.current = { lat, lng, ts: nowMs };
+          setCurrentGpsCoords({ lat, lng });
           if (pos.coords.heading !== null && pos.coords.heading !== undefined) {
             setGpsHeading(pos.coords.heading);
           }
         },
         (err) => console.warn("GPS tracking warning:", err),
-        { enableHighAccuracy: true, maximumAge: 1500, timeout: 10000 }
+        { enableHighAccuracy: true, maximumAge: 1000, timeout: 8000 }
       );
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -11012,6 +11185,7 @@ function AppContent() {
 
   const handleStopNavigation = () => {
     setIsNavigating(false);
+    setHubTab("guide");
     if (watchIdRef.current !== null && navigator.geolocation) {
       navigator.geolocation.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
@@ -11042,7 +11216,25 @@ function AppContent() {
   const [showRouteSearch, setShowRouteSearch] = useState(false);
   const [showTimetable, setShowTimetable] = useState(false);
   const [mapView, setMapView] = useState("gmap"); // "gmap" | "linear"
+  const [hubTab, setHubTab] = useState("guide"); // "guide" | "live_nav" | "bus_tracking" | "walking"
+  const [partnerInsights, setPartnerInsights] = useState([]);
+  const [dismissedInsightIds, setDismissedInsightIds] = useState([]);
+  const [showSmartSuggestionsModal, setShowSmartSuggestionsModal] = useState(false);
+  const [calendarData, setCalendarData] = useState(null);
+  const [calendarLoading, setCalendarLoading] = useState(false);
+  const [dismissedReminderIds, setDismissedReminderIds] = useState([]);
+  const [bootBuffering, setBootBuffering] = useState(true);
   const [activeSegmentIndex, setActiveSegmentIndex] = useState(null);
+
+  const activePopupInsights = useMemo(
+    () => (partnerInsights || []).filter((item) => !dismissedInsightIds.includes(item.id)),
+    [partnerInsights, dismissedInsightIds]
+  );
+
+  useEffect(() => {
+    const t = setTimeout(() => setBootBuffering(false), 1800);
+    return () => clearTimeout(t);
+  }, []);
 
   // Saved vehicles logic
   const [userVehicles, setUserVehicles] = useState([]);
@@ -11166,7 +11358,7 @@ function AppContent() {
     return `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`;
   };
 
-  const triggerSearch = async (source, destination, customTime = null, prefOverride = null) => {
+  const triggerSearch = async (source, destination, customTime = null, prefOverride = null, passengersOverride = null) => {
     if (!source.trim() || !destination.trim()) return;
     setSrc(source);
     setDst(destination);
@@ -11176,35 +11368,78 @@ function AppContent() {
     } else if (time === "") {
       setIsRealTime(true);
     }
-    setLoading(true); setError(null); setShowAllBuses(false); setModeDetailPage(null);
+    const activePax = Math.max(1, Number(passengersOverride != null ? passengersOverride : passengers) || 1);
+    setLoading(true); setError(null); setShowAllBuses(false); setModeDetailPage(null); setTurnStepsBySeg({}); setActiveTurnIdx(0); setDistToNextTurnM(null);
     try {
-      const res = await apiCompare(source, destination, customTime || time || nowTime(), prefOverride || pref, selectedVehicle);
-      setResults(res.results);
-      setLiveBusData(res.results?.bmtc?.live_tracking || null);
+      const res = await apiCompare(source, destination, customTime || time || nowTime(), prefOverride || pref, selectedVehicle, activePax);
+      const nextResults = { ...(res.results || {}) };
+
+      const walkDist = nextResults?.walk?.available ? Number(nextResults.walk.distance || 0) : null;
+      const roadDist = walkDist != null ? walkDist : (nextResults?.car?.distance || nextResults?.cab?.distance || nextResults?.bmtc?.distance || 0);
+
+      // Always ensure direct walk card appears in results alongside the walk popup when distance is walkable (<= 1.5 km)
+      if (roadDist > 0 && roadDist <= 1.5 && !nextResults.walk?.available) {
+        const wTime = Math.max(2, Math.round(roadDist * 12.5));
+        nextResults.walk = {
+          available: true,
+          mode: "walk",
+          time: wTime,
+          cost: 0,
+          transfers: 0,
+          distance: Number(roadDist.toFixed(2)),
+          departure: customTime || time || nowTime(),
+          arrival: customTime || time || nowTime(),
+          waiting_time: 0,
+          walkable_direct: true,
+          passengers: activePax,
+          recommended: (prefOverride || pref) === "cost",
+          tag: "Walkable & Free",
+          segments: [{
+            route: "Walk Direct",
+            type: "walk",
+            from: source,
+            to: destination,
+            duration: wTime,
+            fare: 0,
+            distance: Number(roadDist.toFixed(2)),
+            stops: [source, destination],
+          }],
+          guide: [{
+            step: 1,
+            icon: "walk",
+            text: `Walk directly from ${formatPlaceName(source, "Origin")} to ${formatPlaceName(destination, "Destination")} (${roadDist.toFixed(2)} km)`,
+            duration: `${wTime} min`,
+            detail: "₹0 · Door-to-door direct walk",
+          }],
+        };
+      }
+
+      setResults(nextResults);
+      setLiveBusData(nextResults?.bmtc?.live_tracking || null);
       setRecommendations(res.recommendations || []);
+      setPartnerInsights(res.partner_insights || []);
+      setDismissedInsightIds([]);
       setJourneyMeta(res.journey || null);
       setTrafficMeta(res.traffic || null);
       setWeatherMeta(res.weather || null);
 
       const topMode = (res.recommendations && res.recommendations.length > 0)
         ? res.recommendations[0].mode
-        : (res.results ? Object.keys(res.results)[0] : "bmtc");
+        : (nextResults.walk?.available ? "walk" : Object.keys(nextResults)[0] || "bmtc");
       setSelected(topMode);
 
-      setSelectedCabVehicle(res.results?.cab?.all_estimates?.[0] || null);
-      setSelectedMultimodalOption(res.results?.multimodal?.all_options?.[0] || null);
+      setSelectedCabVehicle(nextResults?.cab?.all_estimates?.[0] || null);
+      setSelectedMultimodalOption(nextResults?.multimodal?.all_options?.[0] || null);
       setView("cards");
       setPage("results");
 
-      const roadDist = res.results?.car?.distance || res.results?.cab?.distance || res.results?.bmtc?.distance || 0;
-      const hasDirectOption = Object.values(res.results || {}).some(opt => opt && opt.available && opt.transfers === 0);
-      
-      const busWait = res.results?.bmtc?.waiting_time || 0;
-      const metroWait = res.results?.metro?.available ? 5 : 0;
-      const isWaitLong = busWait >= 8 || metroWait >= 8 || !res.results?.bmtc?.available;
+      const hasDirectOption = Object.values(nextResults || {}).some(opt => opt && opt.available && opt.transfers === 0);
+      const busWait = nextResults?.bmtc?.waiting_time || 0;
+      const metroWait = nextResults?.metro?.available ? 5 : 0;
+      const isWaitLong = busWait >= 8 || metroWait >= 8 || !nextResults?.bmtc?.available;
 
       if (roadDist > 0 && roadDist <= 1.5) {
-        setWalkOfferRoute({ source, destination, distance: roadDist });
+        setWalkOfferRoute({ source, destination, distance: Number(roadDist.toFixed(2)) });
         setShowWalkOffer(true);
       } else if (roadDist > 1.5 && roadDist <= 3.0 && isWaitLong) {
         setTransitDelayOfferRoute({ source, destination, distance: roadDist, waitTime: Math.max(busWait, metroWait) });
@@ -11226,10 +11461,10 @@ function AppContent() {
           cost: 0,
           duration: 0,
           distance: 0.0,
-          date: new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+          date: getLocalIsoDate(),
           is_saved: false,
           custom_name: null
-        }).catch(console.error);
+        }).then(() => refreshCalendar?.()).catch(console.error);
       }
     } catch (e) {
       setError(`Backend unreachable: ${e.message}. Run: uvicorn backend.main:app --reload --port 8000`);
@@ -11237,6 +11472,27 @@ function AppContent() {
   };
 
   const search = () => triggerSearch(src, dst);
+
+  const handleApplyPartnerInsight = (insight) => {
+    if (!insight) return;
+    const mode = insight.action_mode || insight.mode;
+    if (mode === "multimodal" && insight.metrics?.combo_type) {
+      const match = (results?.multimodal?.all_options || []).find(
+        (o) => o.combination_type === insight.metrics.combo_type
+      );
+      if (match) setSelectedMultimodalOption(match);
+    } else if (mode === "cab" && insight.metrics?.provider) {
+      const match = (results?.cab?.all_estimates || []).find(
+        (c) => String(c.provider || "").toLowerCase() === String(insight.metrics.provider).toLowerCase()
+      );
+      if (match) setSelectedCabVehicle(match);
+    }
+    if (mode) {
+      setSelected(mode);
+      if (mode === "bmtc") setHubTab("bus_tracking");
+      else setHubTab("guide");
+    }
+  };
 
   const handleSelectBus = (busNo, busData) => {
     setResults(prev => {
@@ -11253,6 +11509,7 @@ function AppContent() {
       return { ...prev, bmtc: updatedBmtc };
     });
     setSelected("bmtc");
+    setHubTab("bus_tracking");
     setShowAllBuses(false);
 
     // Fetch live telemetry immediately for newly selected bus route
@@ -11312,7 +11569,7 @@ function AppContent() {
       });
     };
 
-    const timerId = setInterval(pollLive, 15000);
+    const timerId = setInterval(pollLive, 8000);
     return () => {
       cancelled = true;
       clearInterval(timerId);
@@ -11335,10 +11592,11 @@ function AppContent() {
         cost: selectedData.cost,
         duration: selectedData.time,
         distance: selectedData.distance,
-        date: new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+        date: getLocalIsoDate(),
         is_saved: true,
         custom_name: customName || null
       });
+      refreshCalendar();
       setSaveSuccessMsg("Journey saved!");
       setTimeout(() => setSaveSuccessMsg(""), 3000);
     } catch (err) {
@@ -11359,12 +11617,31 @@ function AppContent() {
     }
   }, [token]);
 
+  const refreshCalendar = useCallback(async () => {
+    if (!token) return;
+    setCalendarLoading(true);
+    try {
+      const data = await apiGetCalendar(token);
+      setCalendarData(data);
+    } catch (e) {
+      console.warn("Calendar fetch failed:", e);
+    } finally {
+      setCalendarLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (token) {
+      refreshCalendar();
+    }
+  }, [token, refreshCalendar]);
+
   const refreshSearchResults = useCallback(async () => {
     if (page !== "results" || !src || !dst || !isRealTime) return;
     try {
       const currentTime = nowTime();
       setTime(currentTime);
-      const res = await apiCompare(src, dst, currentTime, pref, selectedVehicle);
+      const res = await apiCompare(src, dst, currentTime, pref, selectedVehicle, passengers);
       if (res && res.results) {
         setResults(res.results);
         setRecommendations(res.recommendations || []);
@@ -11403,6 +11680,46 @@ function AppContent() {
 
     return () => clearInterval(interval);
   }, [page, isRealTime, refreshSearchResults]);
+
+  const handleAcceptWalkOffer = () => {
+    setShowWalkOffer(false);
+    if (!walkOfferRoute) return;
+    const { source, destination, distance } = walkOfferRoute;
+    const distNum = Number(distance || 0.5);
+    const walkTime = Math.max(2, Math.round(distNum * 12.5));
+
+    if (!results?.walk?.available) {
+      const syntheticWalk = {
+        available: true,
+        mode: "walk",
+        cost: 0,
+        time: walkTime,
+        distance: distNum,
+        transfers: 0,
+        walkable_direct: true,
+        segments: [{
+          route: "Walk Direct",
+          type: "walk",
+          from: source,
+          to: destination,
+          stops: [source, destination],
+          duration: walkTime,
+          fare: 0,
+          distance: distNum,
+        }],
+        guide: [{
+          step: 1,
+          icon: "walk",
+          text: `Walk directly from ${formatPlaceName(source, "Origin")} to ${formatPlaceName(destination, "Destination")}`,
+          duration: `${walkTime} min`,
+        }],
+      };
+      setResults((prev) => ({ ...(prev || {}), walk: syntheticWalk }));
+    }
+    setSelected("walk");
+    setModeDetailPage("walk");
+    setHubTab("walking");
+  };
 
   const handleAcceptTransitDelayOffer = (choice) => {
     setShowTransitDelayOffer(false);
@@ -11512,6 +11829,25 @@ function AppContent() {
     return results[selected];
   })();
 
+  // Real-time distance-to-next-turn calculation & automatic turn step advance
+  useEffect(() => {
+    if (!isNavigating || !currentGpsCoords) return;
+    const segIdx = activeSegmentIndex != null && typeof activeSegmentIndex === "number" ? activeSegmentIndex : Math.min(activeStepIndex || 0, Math.max(0, (selectedData?.segments?.length || 1) - 1));
+    const steps = turnStepsBySeg?.[segIdx];
+    if (!steps || steps.length === 0) return;
+    const cur = steps[Math.min(activeTurnIdx, steps.length - 1)];
+    if (!cur || cur.endLat == null || cur.endLng == null) return;
+    const r = 6371000;
+    const dLat = ((cur.endLat - currentGpsCoords.lat) * Math.PI) / 180;
+    const dLng = ((cur.endLng - currentGpsCoords.lng) * Math.PI) / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos((currentGpsCoords.lat * Math.PI) / 180) * Math.cos((cur.endLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+    const distM = Math.round(2 * r * Math.asin(Math.sqrt(a)));
+    setDistToNextTurnM(distM);
+    if (distM <= 28 && activeTurnIdx < steps.length - 1) {
+      setActiveTurnIdx((idx) => Math.min(steps.length - 1, idx + 1));
+    }
+  }, [isNavigating, currentGpsCoords, activeSegmentIndex, activeStepIndex, turnStepsBySeg, activeTurnIdx, selectedData]);
+
   const prefs = [
     { k: "cost", e: "💰", l: "Cheapest" },
     { k: "time", e: "⚡", l: "Fastest" },
@@ -11521,25 +11857,44 @@ function AppContent() {
   if (!token) {
     if (showAuth) {
       return (
-        <AuthScreen 
-          onLoginSuccess={onLoginSuccess} 
-          onBackToHome={() => setShowAuth(false)} 
-          initialMode={authMode} 
-          isMobile={isMobile}
-        />
+        <>
+          <JourneyLoadingOverlay
+            visible={bootBuffering}
+            title="Launching BengaluruGo Transit"
+            subtitle="Loading live BMTC & Namma Metro network…"
+          />
+          <AuthScreen
+            onLoginSuccess={onLoginSuccess}
+            onBackToHome={() => setShowAuth(false)}
+            initialMode={authMode}
+            isMobile={isMobile}
+          />
+        </>
       );
     }
     return (
-      <LandingPage 
-        onLoginClick={() => { setAuthMode("login"); setShowAuth(true); }} 
-        onSignUpClick={() => { setAuthMode("signup"); setShowAuth(true); }} 
-        isMobile={isMobile}
-      />
+      <>
+        <JourneyLoadingOverlay
+          visible={bootBuffering}
+          title="Launching BengaluruGo Transit"
+          subtitle="Loading live BMTC & Namma Metro network…"
+        />
+        <LandingPage
+          onLoginClick={() => { setAuthMode("login"); setShowAuth(true); }}
+          onSignUpClick={() => { setAuthMode("signup"); setShowAuth(true); }}
+          isMobile={isMobile}
+        />
+      </>
     );
   }
 
   return (
     <div style={{ minHeight: "100vh", background: C.bg, fontFamily: "'Plus Jakarta Sans', 'Outfit', sans-serif", color: C.text, display: "flex" }}>
+      <JourneyLoadingOverlay
+        visible={bootBuffering || loading}
+        title={loading ? "Planning Your Smart Journey" : "Refreshing BengaluruGo Hub"}
+        subtitle={loading && src && dst ? `${formatPlaceName(src, "Current Origin")} → ${formatPlaceName(dst, "Destination")}` : ""}
+      />
       {/* Mobile Drawer Backdrop */}
       {isMobile && mobileSidebarOpen && (
         <div 
@@ -11627,13 +11982,15 @@ function AppContent() {
               {[
                 { id: "dashboard", icon: "home", label: "Home" },
                 { id: "plan", icon: "mappin", label: "Plan Journey" },
+                { id: "calendar", icon: "calendar", label: "Ride Calendar" },
                 { id: "search_routes", icon: "route", label: "Search Routes" },
                 { id: "timetable", icon: "clock", label: "Timetable" }
               ].map(n => {
                 const isActive = (n.id === "dashboard" && page === "dashboard") || (n.id === "plan" && page === "plan");
+                const isCalendarActive = n.id === "calendar" && page === "calendar";
                 const isRouteSearchActive = n.id === "search_routes" && page === "route_lookup";
                 const isTimetableActive = n.id === "timetable" && page === "timetable";
-                const isItemActive = isActive || isRouteSearchActive || isTimetableActive;
+                const isItemActive = isActive || isCalendarActive || isRouteSearchActive || isTimetableActive;
 
                 return (
                   <button
@@ -11642,6 +11999,7 @@ function AppContent() {
                       if (isMobile) setMobileSidebarOpen(false);
                       if (n.id === "dashboard") { setPage("dashboard"); setDashView("home"); }
                       else if (n.id === "plan") { handleGoToPlan(); }
+                      else if (n.id === "calendar") { refreshCalendar(); setPage("calendar"); window.scrollTo({ top: 0, behavior: "smooth" }); }
                       else if (n.id === "search_routes") { setPage("route_lookup"); window.scrollTo({ top: 0, behavior: "smooth" }); }
                       else if (n.id === "timetable") { setPage("timetable"); window.scrollTo({ top: 0, behavior: "smooth" }); }
                     }}
@@ -12013,45 +12371,129 @@ function AppContent() {
               <span>Ride Mode</span>
             </button>
 
-            {/* Weather Card (desktop only to prevent header clutter on mobile) */}
-            {!isMobile && (
-              <div style={{ 
-                display: "flex", 
-                alignItems: "center", 
-                gap: 12, 
-                background: C.dim, 
-                border: `1px solid ${C.border}`, 
-                padding: "8px 16px", 
-                borderRadius: 14 
-              }}>
-                <span style={{ fontSize: 18 }}>☀️</span>
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: C.text, lineHeight: 1.1 }}>27°C</div>
-                  <div style={{ fontSize: 10, color: C.muted, fontWeight: 600, marginTop: 2 }}>Partly Cloudy</div>
-                </div>
-              </div>
-            )}
+            {/* Smart Suggestions Header Button (Stores ignored & active partner insights) */}
+            <button
+              onClick={() => setShowSmartSuggestionsModal(true)}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: isMobile ? 5 : 7,
+                background: partnerInsights.length > 0
+                  ? "linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(124, 58, 237, 0.24))"
+                  : C.surface,
+                border: partnerInsights.length > 0
+                  ? "1.5px solid rgba(245, 158, 11, 0.55)"
+                  : `1px solid ${C.border2}`,
+                padding: isMobile ? "6px 10px" : "8px 14px",
+                borderRadius: isMobile ? 12 : 16,
+                color: partnerInsights.length > 0 ? C.text : C.muted,
+                fontWeight: 800,
+                fontSize: isMobile ? 11 : 12.5,
+                cursor: "pointer",
+                boxShadow: partnerInsights.length > 0 ? "0 0 16px rgba(245, 158, 11, 0.25)" : "none",
+                transition: "transform 0.15s ease",
+                fontFamily: "inherit",
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.transform = "scale(1.03)")}
+              onMouseLeave={(e) => (e.currentTarget.style.transform = "none")}
+              title="View Smart Mobility Partner Suggestions for this journey"
+            >
+              <span style={{ fontSize: isMobile ? 13 : 15 }}>✨</span>
+              <span>{isMobile ? "Smart" : "Smart Suggestions"}</span>
+              {partnerInsights.length > 0 && (
+                <span
+                  style={{
+                    minWidth: 18,
+                    height: 18,
+                    padding: "0 5px",
+                    borderRadius: 999,
+                    background: "linear-gradient(135deg, #f59e0b, #ec4899)",
+                    color: "#ffffff",
+                    fontSize: 10,
+                    fontWeight: 900,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {partnerInsights.length}
+                </span>
+              )}
+            </button>
 
-            {/* Date/Time Card (desktop only) */}
+            {/* Live Telemetry & Weather Pill (desktop only to prevent header clutter on mobile) */}
             {!isMobile && (
-              <div style={{ 
-                display: "flex", 
-                alignItems: "center", 
-                gap: 12, 
-                background: C.dim, 
-                border: `1px solid ${C.border}`, 
-                padding: "8px 16px", 
-                borderRadius: 16 
+              <div style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                background: weatherMeta?.origin ? "linear-gradient(135deg, rgba(124,58,237,0.08), rgba(16,185,129,0.08))" : C.dim,
+                border: `1px solid ${weatherMeta?.origin ? "rgba(124,58,237,0.3)" : C.border}`,
+                padding: "7px 14px",
+                borderRadius: 14,
               }}>
-                <span style={{ fontSize: 18 }}>🕒</span>
+                <span style={{ fontSize: 16 }}>{weatherMeta?.origin ? "🌦️" : "🛰️"}</span>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: C.text, lineHeight: 1.1 }}>{nowTime()}</div>
-                  <div style={{ fontSize: 10, color: C.muted, fontWeight: 600, marginTop: 2 }}>
-                    {new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                  <div style={{ fontSize: 12.5, fontWeight: 800, color: C.text, lineHeight: 1.1 }}>
+                    {weatherMeta?.origin?.temperature != null ? `${weatherMeta.origin.temperature}°C · ${weatherMeta.origin.condition || "Live"}` : "Bengaluru Live Grid"}
+                  </div>
+                  <div style={{ fontSize: 10, color: weatherMeta?.origin ? C.muted : "#10b981", fontWeight: 700, marginTop: 2 }}>
+                    {weatherMeta?.origin ? `${weatherMeta.origin.rain_probability ?? 0}% Rain Chance` : "GTFS-RT Telemetry Ready"}
                   </div>
                 </div>
               </div>
             )}
+
+            {/* Date/Time & Calendar Button (clickable to inspect journeys or schedule rides) */}
+            <button
+              onClick={() => { refreshCalendar(); setPage("calendar"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+              title="Open Ride Calendar — view journeys taken & add future ride notes"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: isMobile ? 6 : 10,
+                background: page === "calendar"
+                  ? "linear-gradient(135deg, rgba(124, 58, 237, 0.22), rgba(245, 158, 11, 0.14))"
+                  : C.dim,
+                border: page === "calendar"
+                  ? "1.5px solid rgba(168, 85, 247, 0.55)"
+                  : `1px solid ${C.border}`,
+                padding: isMobile ? "6px 10px" : "7px 14px",
+                borderRadius: isMobile ? 12 : 16,
+                cursor: "pointer",
+                fontFamily: "inherit",
+                position: "relative",
+              }}
+            >
+              <span style={{ fontSize: isMobile ? 15 : 17 }}>📅</span>
+              {!isMobile && (
+                <div style={{ textAlign: "left" }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 800, color: C.text, lineHeight: 1.1 }}>{nowTime()}</div>
+                  <div style={{ fontSize: 10, color: C.muted, fontWeight: 700, marginTop: 2 }}>
+                    {new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · Calendar
+                  </div>
+                </div>
+              )}
+              {(calendarData?.due_reminders?.length || 0) > 0 && (
+                <span
+                  style={{
+                    minWidth: 18,
+                    height: 18,
+                    padding: "0 5px",
+                    borderRadius: 999,
+                    background: "#f59e0b",
+                    color: "#ffffff",
+                    fontSize: 10,
+                    fontWeight: 900,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {calendarData.due_reminders.length}
+                </span>
+              )}
+            </button>
             
             {/* Logout Button */}
             <button
@@ -12187,11 +12629,54 @@ function AppContent() {
                   <div style={{ fontSize: 11, color: C.muted, fontWeight: 700, marginBottom: 8, letterSpacing: "0.05em" }}>PREFERENCE</div>
                   <div style={{ display: "flex", gap: 6 }}>
                     {prefs.map(p => (
-                      <button key={p.k} onClick={() => { setPref(p.k); if (results && src && dst) triggerSearch(src, dst, time || null, p.k); }} style={{ flex: 1, padding: "9px 4px", background: pref === p.k ? C.accent + "20" : C.surface, border: `1.5px solid ${pref === p.k ? C.accent : C.border2}`, borderRadius: 10, color: pref === p.k ? C.accent : C.muted, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                      <button key={p.k} onClick={() => { setPref(p.k); if (results && src && dst) triggerSearch(src, dst, time || null, p.k, passengers); }} style={{ flex: 1, padding: "9px 4px", background: pref === p.k ? C.accent + "20" : C.surface, border: `1.5px solid ${pref === p.k ? C.accent : C.border2}`, borderRadius: 10, color: pref === p.k ? C.accent : C.muted, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
                         {p.e} {p.l}
                       </button>
                     ))}
                   </div>
+                </div>
+
+                {/* No. of People */}
+                <div style={{ marginTop: 14 }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                    <span style={{ fontSize: 11, color: C.muted, fontWeight: 700, letterSpacing: "0.05em" }}>NO. OF PEOPLE</span>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: passengers > 1 ? "#f59e0b" : C.accent }}>
+                      👥 {passengers} {passengers === 1 ? "Person" : "People"}
+                    </span>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    {[1, 2, 3, 4, 5].map(n => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setPassengers(n)}
+                        style={{
+                          flex: 1,
+                          padding: "8px 0",
+                          borderRadius: 10,
+                          background: passengers === n ? `${C.accent}22` : C.surface,
+                          border: `1.5px solid ${passengers === n ? C.accent : C.border2}`,
+                          color: passengers === n ? C.accent : C.text,
+                          fontSize: 12.5,
+                          fontWeight: 800,
+                          cursor: "pointer",
+                          fontFamily: "inherit",
+                        }}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                    <div style={{ display: "flex", alignItems: "center", gap: 4, background: C.surface, border: `1.5px solid ${passengers >= 6 ? C.accent : C.border2}`, borderRadius: 10, padding: "4px 6px" }}>
+                      <button type="button" onClick={() => setPassengers(p => Math.max(1, p - 1))} style={{ background: "none", border: "none", color: C.muted, fontWeight: 900, cursor: "pointer", fontSize: 14, padding: "2px 6px" }}>−</button>
+                      <span style={{ fontSize: 12, fontWeight: 800, color: passengers >= 6 ? C.accent : C.muted, minWidth: 20, textAlign: "center" }}>{passengers >= 6 ? passengers : "6+"}</span>
+                      <button type="button" onClick={() => setPassengers(p => Math.min(12, p + 1))} style={{ background: "none", border: "none", color: C.accent, fontWeight: 900, cursor: "pointer", fontSize: 14, padding: "2px 6px" }}>+</button>
+                    </div>
+                  </div>
+                  {passengers > 1 && (
+                    <div style={{ fontSize: 10.5, color: "#f59e0b", fontWeight: 700, marginTop: 6 }}>
+                      🚫 1-seater Bike/Moto excluded · Fares & vehicle sizes tailored for {passengers} travellers
+                    </div>
+                  )}
                 </div>
 
                 {/* Vehicle Selection dropdown */}
@@ -12236,6 +12721,47 @@ function AppContent() {
               <GoogleMap key="dashboard-map" src={src} dst={dst} segments={null} activeMode={null} activeSegmentIndex={null} setActiveSegmentIndex={() => { }} useOsm={useOsm} setUseOsm={setUseOsm} mapStyle={mapStyle} />
             </div>
           </div>
+        )}
+
+        {/* RIDE CALENDAR & REMINDERS PAGE */}
+        {page === "calendar" && (
+          <RideCalendarView
+            calendarData={calendarData}
+            loading={calendarLoading}
+            currentSrc={src}
+            currentDst={dst}
+            currentMode={selected}
+            onCreateReminder={async (payload) => {
+              if (!token) return;
+              await apiCreateCalendarReminder(token, payload);
+              await refreshCalendar();
+            }}
+            onToggleReminderDone={async (id, completed) => {
+              if (!token) return;
+              await apiUpdateCalendarReminder(token, id, { completed });
+              await refreshCalendar();
+            }}
+            onDeleteReminder={async (id) => {
+              if (!token) return;
+              await apiDeleteCalendarReminder(token, id);
+              await refreshCalendar();
+            }}
+            onPlanRoute={(fromStop, toStop, modeChoice) => {
+              setSrc(fromStop);
+              setDst(toStop);
+              if (modeChoice && modeChoice !== "note" && modeChoice !== "search") {
+                setSelected(modeChoice);
+              }
+              triggerSearch(fromStop, toStop);
+            }}
+            onBack={() => {
+              if (results) setPage("results");
+              else setPage("dashboard");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            themeColors={C}
+            isMobile={isMobile}
+          />
         )}
 
         {/* TIMETABLE PAGE */}
@@ -12322,63 +12848,67 @@ function AppContent() {
         {/* RESULTS */}
         {page === "results" && results && (
           isNavigating ? (
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "360px 1fr", gap: 20, alignItems: "start" }}>
-              {/* Left Side: Live Copilot HUD */}
-              <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 16, padding: 20, boxShadow: "0 10px 30px rgba(0,0,0,0.25)", position: isMobile ? "static" : "sticky", top: 72 }}>
-                {/* HUD Header */}
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "410px 1fr", gap: 20, alignItems: "start" }}>
+              {/* Left Side: Full-Height Separated Glowing Hub Cockpit */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 12, position: isMobile ? "static" : "sticky", top: 72, height: isMobile ? "auto" : "calc(100vh - 120px)" }}>
+                <div style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "10px 14px",
+                  borderRadius: 14,
+                  background: "linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(124, 58, 237, 0.14))",
+                  border: "1.5px solid rgba(16, 185, 129, 0.45)",
+                  boxShadow: "0 0 20px rgba(16, 185, 129, 0.18)",
+                }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ width: 10, height: 10, background: C.accent, borderRadius: "50%", display: "inline-block", boxShadow: `0 0 10px ${C.accent}` }}></span>
-                    <span style={{ fontSize: 13, fontWeight: 800, color: C.accent, letterSpacing: "0.05em" }}>LIVE NAVIGATION ACTIVE</span>
+                    <span style={{ width: 9, height: 9, background: "#10b981", borderRadius: "50%", boxShadow: "0 0 10px #10b981", animation: "livePulse 1.4s infinite" }} />
+                    <span style={{ fontSize: 11.5, fontWeight: 900, color: "#10b981", letterSpacing: "0.06em" }}>LIVE NAVIGATION ACTIVE</span>
                   </div>
-                  <button onClick={handleStopNavigation} style={{ background: C.red + "15", border: `1px solid ${C.red}44`, color: C.red, borderRadius: 8, padding: "5px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                  <button onClick={handleStopNavigation} style={{ background: C.red + "18", border: `1px solid ${C.red}55`, color: C.red, borderRadius: 8, padding: "4px 10px", fontSize: 11, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}>
                     Exit HUD
                   </button>
                 </div>
 
-                {/* Dashboard Stats */}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 20 }}>
-                  <div style={{ background: C.card, border: `1px solid ${C.border2}`, borderRadius: 12, padding: 12, textAlign: "center" }}>
-                    <div style={{ fontSize: 24, fontWeight: 900, color: C.text }}>{gpsSpeed} <span style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>km/h</span></div>
-                    <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, marginTop: 4 }}>CURRENT SPEED</div>
-                  </div>
-                  <div style={{ background: C.card, border: `1px solid ${C.border2}`, borderRadius: 12, padding: 12, textAlign: "center" }}>
-                    <div style={{ fontSize: 24, fontWeight: 900, color: C.text }}>
-                      {selectedData?.guide ? Math.round(((activeStepIndex) / selectedData.guide.length) * 100) : 0}%
-                    </div>
-                    <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, marginTop: 4 }}>COMPLETED</div>
-                  </div>
-                </div>
-
-                {/* Next Step Preview */}
-                {selectedData?.guide && selectedData.guide[activeStepIndex + 1] && (
-                  <div style={{ background: C.card, border: `1px solid ${C.border2}`, borderRadius: 12, padding: 12, marginBottom: 20 }}>
-                    <div style={{ fontSize: 9, fontWeight: 800, color: C.muted, letterSpacing: "0.05em", marginBottom: 4 }}>NEXT STEP</div>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: C.text }}>
-                      {selectedData.guide[activeStepIndex + 1].text}
-                    </div>
-                  </div>
-                )}
-
-                {/* Step List Progress HUD */}
-                <div style={{ maxHeight: 200, overflowY: "auto", paddingRight: 4 }}>
-                  <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, marginBottom: 10, letterSpacing: "0.05em" }}>JOURNEY TIMELINE</div>
-                  {selectedData?.guide && selectedData.guide.map((step, idx) => (
-                    <div key={idx} style={{ display: "flex", gap: 10, marginBottom: 10, opacity: idx < activeStepIndex ? 0.4 : idx === activeStepIndex ? 1 : 0.7 }}>
-                      <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                        <div style={{ width: 16, height: 16, borderRadius: "50%", background: idx < activeStepIndex ? C.green : idx === activeStepIndex ? (MC[selected]?.color || C.accent) : C.border2, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 9, fontWeight: 900 }}>
-                          {idx < activeStepIndex ? "✓" : idx + 1}
-                        </div>
-                        {idx < (selectedData?.guide?.length || 0) - 1 && (
-                          <div style={{ width: 2, flex: 1, background: idx < activeStepIndex ? C.green : C.border2, minHeight: 12 }}></div>
-                        )}
-                      </div>
-                      <div style={{ fontSize: 11, fontWeight: idx === activeStepIndex ? 700 : 500, color: idx === activeStepIndex ? C.text : C.muted }}>
-                        {step.text}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <PremiumJourneyHub
+                  activeTab={hubTab}
+                  setActiveTab={setHubTab}
+                  selectedMode={selected}
+                  selectedData={selectedData}
+                  src={src}
+                  dst={dst}
+                  liveBusData={liveBusData}
+                  isNavigating={isNavigating}
+                  activeSegmentIndex={activeSegmentIndex}
+                  setActiveSegmentIndex={setActiveSegmentIndex}
+                  activeStepIndex={activeStepIndex}
+                  setActiveStepIndex={setActiveStepIndex}
+                  turnStepsBySeg={turnStepsBySeg}
+                  activeTurnIdx={activeTurnIdx}
+                  setActiveTurnIdx={setActiveTurnIdx}
+                  distToNextTurnM={distToNextTurnM}
+                  gpsAccuracy={gpsAccuracy}
+                  onStartNavigation={handleStartNavigation}
+                  onStopNavigation={handleStopNavigation}
+                  onOpenRideMode={handleOpenRideMode}
+                  onQuickSwitchBus={handleSelectBus}
+                  setMapView={setMapView}
+                  gpsSpeed={gpsSpeed}
+                  gpsHeading={gpsHeading}
+                  themeColors={C}
+                  modeColors={MC}
+                  isMobile={isMobile}
+                  renderTravelGuide={() => (
+                    <TravelGuide
+                      guide={selectedData?.guide || []}
+                      color={MC[selected]?.color || C.accent}
+                      activeSegmentIndex={activeSegmentIndex}
+                      setActiveSegmentIndex={setActiveSegmentIndex}
+                      segments={selectedData?.segments}
+                      setMapView={setMapView}
+                    />
+                  )}
+                />
               </div>
 
               {/* Right Side: Map */}
@@ -12402,6 +12932,7 @@ function AppContent() {
                   nearestBus={selected === "bmtc" ? (liveBusData?.nearest_approaching_bus || selectedData?.live_tracking?.nearest_approaching_bus || null) : null}
                   showLiveBuses={showLiveBusesOnMap}
                   onToggleLiveBuses={() => setShowLiveBusesOnMap(v => !v)}
+                  onTurnStepsLoaded={handleTurnStepsLoaded}
                 />
               </div>
             </div>
@@ -12412,8 +12943,16 @@ function AppContent() {
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
                 <div>
                   <div style={{ fontSize: 13, color: C.muted }}>Best routes for</div>
-                  <div style={{ fontSize: isMobile ? 17 : 20, fontWeight: 900, letterSpacing: "-0.02em" }}>{src} → {dst}</div>
-                  <div style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>Departs {time || nowTime()} · Preference: {pref}</div>
+                  <div style={{ fontSize: isMobile ? 17 : 20, fontWeight: 900, letterSpacing: "-0.02em" }}>{formatPlaceName(src, "Current Origin")} → {formatPlaceName(dst, "Destination")}</div>
+                  <div style={{ fontSize: 12, color: C.muted, marginTop: 2, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span>Departs {time || nowTime()} · Preference: {pref}</span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: C.surface, border: `1px solid ${C.border2}`, borderRadius: 999, padding: "2px 8px", fontSize: 11, fontWeight: 800, color: passengers > 1 ? "#f59e0b" : C.text }}>
+                      👥
+                      <button type="button" onClick={() => { const np = Math.max(1, passengers - 1); setPassengers(np); triggerSearch(src, dst, time || null, pref, np); }} style={{ background: "none", border: "none", color: C.muted, fontWeight: 900, cursor: "pointer", padding: "0 3px" }}>−</button>
+                      <span>{passengers} {passengers === 1 ? "person" : "people"}</span>
+                      <button type="button" onClick={() => { const np = Math.min(12, passengers + 1); setPassengers(np); triggerSearch(src, dst, time || null, pref, np); }} style={{ background: "none", border: "none", color: C.accent, fontWeight: 900, cursor: "pointer", padding: "0 3px" }}>+</button>
+                    </span>
+                  </div>
                 </div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", width: isMobile ? "100%" : "auto", justifyContent: isMobile ? "space-between" : "flex-end", alignItems: "center" }}>
                   <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -12644,7 +13183,9 @@ function AppContent() {
                     gap: 12,
                     marginBottom: 16
                   }}>
-                    {results && Object.keys(results).map(m => {
+                    {results && Object.keys(results)
+                      .sort((a, b) => (a === "walk" ? -1 : b === "walk" ? 1 : 0))
+                      .map(m => {
                       const recInfo = recommendations?.find(r => r.mode === m);
                       const baseData = (m === "cab" && selectedCabVehicle) ? {
                         ...results.cab,
@@ -12807,6 +13348,25 @@ function AppContent() {
                     <button onClick={handleSaveJourney} disabled={saving} style={{ background: "none", border: `1px solid ${C.border2}`, borderRadius: 10, padding: "10px 16px", color: C.muted, fontSize: 12, cursor: saving ? "wait" : "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5 }}>
                       <Ic n="save" s={13} c={C.muted} /> {saving ? "Saving..." : "Save"}
                     </button>
+                    <button
+                      onClick={() => { refreshCalendar(); setPage("calendar"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                      style={{
+                        background: "rgba(245, 158, 11, 0.14)",
+                        border: "1px solid rgba(245, 158, 11, 0.45)",
+                        borderRadius: 10,
+                        padding: "10px 14px",
+                        color: "#f59e0b",
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: "pointer",
+                        fontFamily: "inherit",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 5,
+                      }}
+                    >
+                      📅 Schedule Note
+                    </button>
                   </div>
                 </div>
               )}
@@ -12852,15 +13412,15 @@ function AppContent() {
                 </div>
               )}
 
-              {/* Map View Box (Top half of the screen: 50% split on desktop, 280px on mobile) */}
-              <div style={{
-                flex: isMobile ? "none" : (selectedData?.available && selectedData?.guide && selectedData.guide.length > 0 ? "1 1 50%" : "1"),
-                height: isMobile ? 280 : (selectedData?.available && selectedData?.guide && selectedData.guide.length > 0 ? "calc(50% - 24px)" : "calc(100vh - 150px)"),
+              {/* Map View Box (Top 46% on desktop, 280px on mobile) */}
+              <div className="journey-glow-card" style={{
+                flex: isMobile ? "none" : (selectedData?.available ? "1 1 46%" : "1"),
+                height: isMobile ? 280 : (selectedData?.available ? "calc(46% - 14px)" : "calc(100vh - 150px)"),
                 minHeight: isMobile ? 240 : 0,
-                borderRadius: 16,
+                borderRadius: 18,
                 overflow: "hidden",
-                border: `1px solid ${C.border}`,
-                boxShadow: "0 4px 20px rgba(0,0,0,0.06)",
+                border: `1.5px solid ${(MC[selected]?.color || C.accent)}44`,
+                boxShadow: `0 8px 28px ${(MC[selected]?.color || C.accent)}14, 0 4px 20px rgba(0,0,0,0.06)`,
                 position: "relative"
               }}>
                 {mapView === "linear" && selectedData ? (
@@ -12887,66 +13447,42 @@ function AppContent() {
                     nearestBus={selected === "bmtc" ? (liveBusData?.nearest_approaching_bus || selectedData?.live_tracking?.nearest_approaching_bus || null) : null}
                     showLiveBuses={showLiveBusesOnMap}
                     onToggleLiveBuses={() => setShowLiveBusesOnMap(v => !v)}
+                    onTurnStepsLoaded={handleTurnStepsLoaded}
                   />
                 )}
               </div>
 
-              {/* Step-by-Step Guide Box (Bottom half of the screen: 50% split on desktop, scrollable auto on mobile) */}
-              {selectedData?.available && selectedData?.guide && selectedData.guide.length > 0 && (
-                <div style={{
-                  flex: isMobile ? "none" : "1 1 50%",
-                  height: isMobile ? "auto" : "calc(50% - 24px)",
-                  maxHeight: isMobile ? 420 : "none",
-                  minHeight: 0,
-                  background: C.card,
-                  border: `1px solid ${C.border}`,
-                  borderRadius: 16,
-                  padding: "14px 18px",
-                  display: "flex",
-                  flexDirection: "column",
-                  boxShadow: "0 4px 20px rgba(0,0,0,0.04)",
-                  overflow: "hidden"
-                }}>
-                  <div style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    marginBottom: 10,
-                    paddingBottom: 8,
-                    borderBottom: `1px solid ${C.border2}`,
-                    flexShrink: 0
-                  }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <span style={{ fontSize: 14 }}>🧭</span>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: C.text, letterSpacing: "0.05em", textTransform: "uppercase" }}>
-                        Step-by-Step Guide
-                      </span>
-                    </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                      <span style={{
-                        fontSize: 10.5,
-                        fontWeight: 800,
-                        background: `${MC[selected]?.color || C.accent}18`,
-                        color: MC[selected]?.color || C.accent,
-                        padding: "3px 9px",
-                        borderRadius: 8,
-                        border: `1px solid ${MC[selected]?.color || C.accent}30`
-                      }}>
-                        {selectedData.guide.length} Steps
-                      </span>
-                      <span style={{
-                        fontSize: 10.5,
-                        fontWeight: 700,
-                        background: C.dim,
-                        color: C.muted,
-                        padding: "3px 8px",
-                        borderRadius: 8
-                      }}>
-                        ⏱️ {selectedData.time} min
-                      </span>
-                    </div>
-                  </div>
-                  <div style={{ flex: 1, overflowY: "auto", paddingRight: 4 }}>
+              {/* Systematic Separated UI Hub: Travel Guide | Live Navigation | Bus Tracking | Walking Directions */}
+              {selectedData?.available && (
+                <PremiumJourneyHub
+                  activeTab={hubTab}
+                  setActiveTab={setHubTab}
+                  selectedMode={selected}
+                  selectedData={selectedData}
+                  src={src}
+                  dst={dst}
+                  liveBusData={liveBusData}
+                  isNavigating={isNavigating}
+                  activeSegmentIndex={activeSegmentIndex}
+                  setActiveSegmentIndex={setActiveSegmentIndex}
+                  activeStepIndex={activeStepIndex}
+                  setActiveStepIndex={setActiveStepIndex}
+                  turnStepsBySeg={turnStepsBySeg}
+                  activeTurnIdx={activeTurnIdx}
+                  setActiveTurnIdx={setActiveTurnIdx}
+                  distToNextTurnM={distToNextTurnM}
+                  gpsAccuracy={gpsAccuracy}
+                  onStartNavigation={handleStartNavigation}
+                  onStopNavigation={handleStopNavigation}
+                  onOpenRideMode={handleOpenRideMode}
+                  onQuickSwitchBus={handleSelectBus}
+                  setMapView={setMapView}
+                  gpsSpeed={gpsSpeed}
+                  gpsHeading={gpsHeading}
+                  themeColors={C}
+                  modeColors={MC}
+                  isMobile={isMobile}
+                  renderTravelGuide={() => (
                     <TravelGuide
                       guide={selectedData.guide}
                       color={MC[selected]?.color || C.accent}
@@ -12955,8 +13491,8 @@ function AppContent() {
                       segments={selectedData?.segments}
                       setMapView={setMapView}
                     />
-                  </div>
-                </div>
+                  )}
+                />
               )}
             </div>
           </div>
@@ -13058,9 +13594,9 @@ function AppContent() {
             <div style={{ fontSize: 44, marginBottom: 16 }}>🚶</div>
             <h3 style={{ fontSize: 18, fontWeight: 900, color: "#1e1b24", margin: "0 0 8px 0" }}>Short Distance Commute</h3>
             <p style={{ fontSize: 13, color: C.muted, margin: "0 0 20px 0", lineHeight: "1.5" }}>
-              The journey from <strong>{walkOfferRoute.source}</strong> to <strong>{walkOfferRoute.destination}</strong> is only <strong>{walkOfferRoute.distance} km</strong>.
+              The journey from <strong>{formatPlaceName(walkOfferRoute.source, "Origin")}</strong> to <strong>{formatPlaceName(walkOfferRoute.destination, "Destination")}</strong> is only <strong>{walkOfferRoute.distance} km</strong>.
               <br/><br/>
-              The distance is short. You want to choose walk over travel options?
+              The distance is short. Walking is shown in your results — would you like step-by-step walking directions?
             </p>
             <div style={{ display: "flex", gap: 12 }}>
               <button
@@ -13255,6 +13791,112 @@ function AppContent() {
         onClose={() => setShowRideModeModal(false)}
         initialData={rideModeInitialData}
       />
+
+      <SmartSuggestionToast
+        notifications={activePopupInsights}
+        onApply={handleApplyPartnerInsight}
+        onDismiss={(id) => setDismissedInsightIds((prev) => (prev.includes(id) ? prev : [...prev, id]))}
+        onDismissAll={() => setDismissedInsightIds((partnerInsights || []).map((i) => i.id))}
+        onOpenDrawer={() => setShowSmartSuggestionsModal(true)}
+        themeColors={C}
+        isMobile={isMobile}
+      />
+
+      <SmartSuggestionsModal
+        isOpen={showSmartSuggestionsModal}
+        onClose={() => setShowSmartSuggestionsModal(false)}
+        insights={partnerInsights}
+        selected={selected}
+        onApply={handleApplyPartnerInsight}
+        src={src}
+        dst={dst}
+        themeColors={C}
+        isMobile={isMobile}
+      />
+
+      {/* Due Scheduled Ride Reminder Toast (Today / Tomorrow uncompleted notes) */}
+      {(() => {
+        const dueList = (calendarData?.due_reminders || []).filter((r) => !dismissedReminderIds.includes(r.id));
+        if (!dueList.length || page === "calendar") return null;
+        const firstDue = dueList[0];
+        const todayIso = getLocalIsoDate();
+        const isDueToday = firstDue.ride_date === todayIso;
+        return (
+          <div
+            style={{
+              position: "fixed",
+              bottom: isMobile ? 76 : 20,
+              left: isMobile ? 12 : 24,
+              zIndex: 9400,
+              width: isMobile ? "calc(100vw - 24px)" : 360,
+              borderRadius: 16,
+              padding: "12px 14px",
+              background: C.card === "#ffffff" ? "rgba(255,255,255,0.97)" : "rgba(15, 19, 34, 0.96)",
+              border: "1.5px solid rgba(245, 158, 11, 0.55)",
+              boxShadow: "0 0 24px rgba(245, 158, 11, 0.25), 0 12px 30px rgba(0,0,0,0.28)",
+              backdropFilter: "blur(12px)",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 10.5, fontWeight: 900, color: "#f59e0b", letterSpacing: "0.05em" }}>
+                🔔 {isDueToday ? "RIDE REMINDER TODAY" : "UPCOMING RIDE TOMORROW"}{firstDue.ride_time ? ` · ${firstDue.ride_time}` : ""}
+              </span>
+              <button
+                onClick={() => setDismissedReminderIds((prev) => [...prev, firstDue.id])}
+                style={{ background: "none", border: "none", color: C.muted, cursor: "pointer", fontSize: 13 }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ fontSize: 13, fontWeight: 800, color: C.text, marginTop: 4 }}>{firstDue.note}</div>
+            {(firstDue.from_stop || firstDue.to_stop) && (
+              <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
+                {formatPlaceName(firstDue.from_stop, "Origin")} → {formatPlaceName(firstDue.to_stop, "Destination")}
+              </div>
+            )}
+            <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+              <button
+                onClick={() => { refreshCalendar(); setPage("calendar"); }}
+                style={{
+                  background: "rgba(245, 158, 11, 0.16)",
+                  color: "#f59e0b",
+                  border: "1px solid rgba(245, 158, 11, 0.45)",
+                  borderRadius: 8,
+                  padding: "4px 10px",
+                  fontSize: 11,
+                  fontWeight: 800,
+                  cursor: "pointer",
+                  fontFamily: "inherit",
+                }}
+              >
+                📅 Open Calendar
+              </button>
+              {firstDue.from_stop && firstDue.to_stop && (
+                <button
+                  onClick={() => {
+                    setSrc(firstDue.from_stop);
+                    setDst(firstDue.to_stop);
+                    triggerSearch(firstDue.from_stop, firstDue.to_stop);
+                  }}
+                  style={{
+                    background: "linear-gradient(135deg, #7c3aed, #6d28d9)",
+                    color: "#ffffff",
+                    border: "none",
+                    borderRadius: 8,
+                    padding: "4px 10px",
+                    fontSize: 11,
+                    fontWeight: 800,
+                    cursor: "pointer",
+                    fontFamily: "inherit",
+                  }}
+                >
+                  Plan Ride →
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* SETTINGS MODAL */}
       {showSettings && (

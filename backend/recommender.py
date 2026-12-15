@@ -235,7 +235,8 @@ def get_recommendations(
     source: str,
     destination: str,
     preference: str = "cost",
-    weather: Union[str, Dict[str, Any]] = "clear"
+    weather: Union[str, Dict[str, Any]] = "clear",
+    passengers: int = 1,
 ) -> List[Dict[str, Any]]:
     """
     Ranks available transit options and returns Top-K recommendations with dynamic XAI explanations.
@@ -403,9 +404,19 @@ def get_recommendations(
             pass
             
     fallback = generate_fallback_explanations(available_options, weather, preference, source, destination)
+    pax = max(1, int(passengers or 1))
     for opt in available_options:
         mode = opt["mode"]
-        opt["explanation"] = explanations.get(mode) or fallback.get(mode, f"Recommended choice for {opt['distance']} km in {opt['time']} mins.")
+        base_exp = explanations.get(mode) or fallback.get(mode, f"Recommended choice for {opt['distance']} km in {opt['time']} mins.")
+        if pax > 1:
+            per_head = max(1, int(round(opt["cost"] / pax))) if opt["cost"] > 0 else 0
+            if mode == "cab":
+                base_exp += f" Scaled for {pax} passengers (bikes excluded; ~₹{per_head}/person)."
+            elif mode == "car":
+                base_exp += f" Split across {pax} riders (~₹{per_head}/person fuel)."
+            elif mode in ("bmtc", "metro", "multimodal"):
+                base_exp += f" Total fare includes {pax} tickets (~₹{per_head}/person)."
+        opt["explanation"] = base_exp
         
     output_recommendations = []
     for idx, opt in enumerate(available_options):

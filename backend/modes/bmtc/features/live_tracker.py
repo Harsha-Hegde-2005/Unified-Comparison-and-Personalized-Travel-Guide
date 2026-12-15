@@ -37,9 +37,10 @@ LOOKUP_CACHE_PATH = os.path.join(
     _REPO_ROOT, "database", "bmtc", "processed", "reclaim_rt_lookup.json.gz"
 )
 
-_RT_TTL_SEC = 15.0  # Cache feed for 15s to prevent upstream throttling while staying live
+_RT_TTL_SEC = 6.0   # 6s cache for near real-time bus tracking with zero upstream burst
 _MAX_STALE_SEC = 300.0
 _FAIL_COOLDOWN_SEC = 20.0
+_prev_positions: dict[str, tuple[float, float, int, Optional[float]]] = {}
 
 _lookup_lock = threading.Lock()
 _lookup_loaded = False
@@ -423,6 +424,23 @@ def refresh_live_feeds(force: bool = False) -> dict[str, Any]:
 
             by_route: dict[str, list[dict[str, Any]]] = {}
             for v in vehicles:
+                vid = v.get("vehicle_id") or v.get("vehicle_label")
+                ts = v.get("timestamp") or feed_ts
+                if vid:
+                    prev = _prev_positions.get(vid)
+                    if prev is not None:
+                        p_lat, p_lng, p_ts, p_spd = prev
+                        dt = ts - p_ts
+                        if 5 <= dt <= 180:
+                            moved_km = _haversine_km(p_lat, p_lng, v["lat"], v["lng"])
+                            if moved_km >= 0.015:
+                                est_kmh = round(min(55.0, max(6.0, (moved_km / dt) * 3600.0)), 1)
+                                if v.get("speed_kmh") is None:
+                                    v["speed_kmh"] = est_kmh
+                                    v["speed_estimated"] = True
+                        elif v.get("speed_kmh") is None and p_spd is not None and 0 < (ts - p_ts) < 5:
+                            v["speed_kmh"] = p_spd
+                    _prev_positions[vid] = (v["lat"], v["lng"], ts, v.get("speed_kmh"))
                 rid = v.get("route_id")
                 if rid:
                     by_route.setdefault(rid, []).append(v)
@@ -682,20 +700,34 @@ def get_live_buses_for_route(
             ):
                 direction_status = "passed_boarding"
 
-        # Fallback ETA from GPS road distance & speed
+        # Fallback ETA from GPS road distance & observed/corridor speed
         if eta_min is None and dist_to_board is not None:
             eff_speed = v["speed_kmh"] if (v.get("speed_kmh") and v["speed_kmh"] >= 6.0) else speed_kmh_default
-            road_km = dist_to_board * 1.25
+            road_km = dist_to_board * 1.28
             eta_min = max(1, int(round((road_km / eff_speed) * 60.0)))
+            if v.get("speed_kmh") is not None:
+                eta_source = "gps_telemetry"
 
         age_sec = max(0, int(round(now_epoch - (v["timestamp"] or now_epoch))))
+        eta_arrival_time = (
+            datetime.fromtimestamp(now_epoch + eta_min * 60).strftime("%I:%M %p").lstrip("0")
+            if eta_min is not None
+            else None
+        )
+        eta_confidence = (
+            "GTFS-RT Schedule"
+            if eta_source == "gtfs_rt_trip_update"
+            else ("Live GPS Speed" if eta_source == "gps_telemetry" else "Corridor Est.")
+        )
         item = {
             **v,
             "exact_route_match": exact_variant,
             "distance_to_board_km": dist_to_board,
             "stops_away": stops_away,
             "eta_minutes": eta_min,
+            "eta_arrival_time": eta_arrival_time,
             "eta_source": eta_source,
+            "eta_confidence": eta_confidence,
             "direction_status": direction_status,
             "recommended": False,
             "last_seen_sec_ago": age_sec,

@@ -23,8 +23,10 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
 
-  @media (max-width: 1024px) {
+@media (max-width: 1024px) {
+  :root {
     font-size: 15px;
   }
 }
@@ -52,46 +54,127 @@ body {
   box-sizing: border-box;
 }
 
-h1,
-h2 {
+h1, h2 {
   font-family: var(--heading);
   font-weight: 500;
   color: var(--text-h);
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
 p {
   margin: 0;
 }
 
-code,
-.counter {
+code {
   font-family: var(--mono);
   display: inline-flex;
   border-radius: 4px;
   color: var(--text-h);
-}
-
-code {
   font-size: 15px;
   line-height: 135%;
   padding: 4px 8px;
   background: var(--code-bg);
+}
+
+/* ── Glowing Travel & Journey Theme Animations ─────────────────────────── */
+@keyframes journeyAurora {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes radarRipple {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+@keyframes routeDashFlow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+@keyframes busGlide {
+  0%, 100% {
+    transform: translateX(-2px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes stepBob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes glowPulseViolet {
+  0%, 100% {
+    box-shadow: 0 0 14px rgba(124, 58, 237, 0.25), 0 8px 24px rgba(15, 23, 42, 0.12);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(168, 85, 247, 0.48), 0 10px 30px rgba(124, 58, 237, 0.2);
+  }
+}
+
+@keyframes glowPulseEmerald {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.24);
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(16, 185, 129, 0.5);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.journey-glow-card {
+  position: relative;
+  border-radius: 18px;
+  transition: transform 0.2s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.journey-glow-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 32px rgba(124, 58, 237, 0.14), 0 0 0 1px rgba(124, 58, 237, 0.22);
+}
+
+.journey-aurora-banner {
+  background-size: 200% 200%;
+  animation: journeyAurora 10s ease infinite;
+}
+
+.journey-radar-ring {
+  animation: radarRipple 2s cubic-bezier(0, 0.2, 0.8, 1) infinite;
+}
+
+.journey-radar-ring-delayed {
+  animation: radarRipple 2s cubic-bezier(0, 0.2, 0.8, 1) infinite 0.9s;
+}
+
+.journey-bus-glide {
+  animation: busGlide 2.2s ease-in-out infinite;
+}
+
+.journey-step-bob {
+  animation: stepBob 1.8s ease-in-out infinite;
 }
