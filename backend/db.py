@@ -1,5 +1,5 @@
 import os
-from sqlalchemy import create_engine, Column, Integer, String, Float, ForeignKey, Boolean, event
+from sqlalchemy import create_engine, Column, Integer, String, Float, ForeignKey, Boolean, LargeBinary, event, text
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./unified_transit.db")
@@ -62,6 +62,13 @@ class Journey(Base):
     date = Column(String, nullable=False)
     is_saved = Column(Boolean, default=False, nullable=False)
     custom_name = Column(String, nullable=True)
+    is_completed = Column(Boolean, default=False, nullable=False)
+    gps_verified = Column(Boolean, default=False, nullable=False)
+    gps_start_lat = Column(Float, nullable=True)
+    gps_start_lng = Column(Float, nullable=True)
+    gps_end_lat = Column(Float, nullable=True)
+    gps_end_lng = Column(Float, nullable=True)
+    completed_at = Column(String, nullable=True)
 
     user = relationship("User", back_populates="journeys")
 
@@ -75,6 +82,9 @@ class Vehicle(Base):
 
     user = relationship("User", back_populates="vehicles")
 
+USER_DOC_RESERVED_QUOTA_BYTES = int(os.environ.get("DOC_USER_QUOTA_BYTES", 10 * 1024 * 1024))  # 10 MB per user
+
+
 class Document(Base):
     __tablename__ = "documents"
     id = Column(Integer, primary_key=True, index=True)
@@ -83,6 +93,12 @@ class Document(Base):
     doc_number = Column(String, nullable=False)
     expiry_date = Column(String, nullable=False)  # YYYY-MM-DD
     file_path = Column(String, nullable=False)
+    file_size_bytes = Column(Integer, default=0, nullable=False)
+    mime_type = Column(String, nullable=True)
+    file_data = Column(LargeBinary, nullable=True)  # Persistent cloud DB binary storage across restarts
+    cloud_url = Column(String, nullable=True)       # Optional external cloud object URL (S3 / R2)
+    storage_provider = Column(String, default="cloud_db", nullable=False)
+    uploaded_at = Column(String, nullable=True)
 
     user = relationship("User", back_populates="documents")
 
@@ -100,8 +116,41 @@ class ScheduledRide(Base):
 
     user = relationship("User", back_populates="scheduled_rides")
 
+def _ensure_column_migrations():
+    """Safely add newly introduced columns on existing SQLite/Postgres tables."""
+    journey_cols = [
+        ("is_completed", "BOOLEAN NOT NULL DEFAULT 0", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("gps_verified", "BOOLEAN NOT NULL DEFAULT 0", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("gps_start_lat", "FLOAT", "DOUBLE PRECISION"),
+        ("gps_start_lng", "FLOAT", "DOUBLE PRECISION"),
+        ("gps_end_lat", "FLOAT", "DOUBLE PRECISION"),
+        ("gps_end_lng", "FLOAT", "DOUBLE PRECISION"),
+        ("completed_at", "VARCHAR", "VARCHAR"),
+    ]
+    doc_cols = [
+        ("file_size_bytes", "INTEGER NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
+        ("mime_type", "VARCHAR", "VARCHAR"),
+        ("file_data", "BLOB", "BYTEA"),
+        ("cloud_url", "VARCHAR", "VARCHAR"),
+        ("storage_provider", "VARCHAR NOT NULL DEFAULT 'cloud_db'", "VARCHAR NOT NULL DEFAULT 'cloud_db'"),
+        ("uploaded_at", "VARCHAR", "VARCHAR"),
+    ]
+    is_sqlite = DATABASE_URL.startswith("sqlite")
+    with engine.begin() as conn:
+        for table_name, cols in (("journeys", journey_cols), ("documents", doc_cols)):
+            if is_sqlite:
+                existing = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table_name})")).fetchall()}
+                for col_name, sqlite_def, _ in cols:
+                    if col_name not in existing:
+                        conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {sqlite_def}"))
+            else:
+                for col_name, _, pg_def in cols:
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS {col_name} {pg_def}"))
+
+
 def init_db():
     Base.metadata.create_all(bind=engine)
+    _ensure_column_migrations()
 
 def get_db():
     db = SessionLocal()

@@ -256,7 +256,7 @@ METRO_ALIASES = {
     "delta electronics bommasandra": "Delta Electronics Bommasandra",
     "bommasandra": "Delta Electronics Bommasandra",
 
-    # Pink Line
+    # Pink Line (6 operational elevated stations: Kalena Agrahara - Tavarekere)
     "kalena agrahara": "Kalena Agrahara",
     "gottigere": "Kalena Agrahara",
     "hulimavu": "Hulimavu",
@@ -270,25 +270,6 @@ METRO_ALIASES = {
     "suddagunte palya": "Tavarekere",
     "sg palya": "Tavarekere",
     "swastik sg palya": "Tavarekere",
-    "dairy circle": "Dairy Circle",
-    "lakkasandra": "Lakkasandra",
-    "langford town": "Langford Town",
-    "national military school": "National Military School",
-    "vellara": "National Military School",
-    "vellara junction": "National Military School",
-    "shivajinagar": "Shivajinagar",
-    "shivaji nagar": "Shivajinagar",
-    "cantonment": "Cantonment",
-    "cantonment railway station": "Cantonment",
-    "bangalore cantonment": "Cantonment",
-    "cantt": "Cantonment",
-    "pottery town": "Pottery Town",
-    "tannery road": "Tannery Road",
-    "venkateshpura": "Venkateshpura",
-    "kadugondanahalli": "Kadugondanahalli",
-    "kg halli": "Kadugondanahalli",
-    "nagawara": "Nagawara",
-    "nagvara": "Nagawara",
 }
 
 # Mapping of synonyms/variations to canonical keys

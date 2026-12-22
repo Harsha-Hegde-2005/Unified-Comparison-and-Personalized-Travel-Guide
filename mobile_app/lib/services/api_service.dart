@@ -909,6 +909,46 @@ class ApiService {
     return res != null;
   }
 
+  static Future<bool> completeJourneyGps({
+    required String fromStop,
+    required String toStop,
+    required String mode,
+    required int cost,
+    required int duration,
+    required double distance,
+    required double srcLat,
+    required double srcLng,
+    required double dstLat,
+    required double dstLng,
+    required double gpsStartLat,
+    required double gpsStartLng,
+    required double gpsEndLat,
+    required double gpsEndLng,
+    double gpsTraveledKm = 0.0,
+  }) async {
+    final now = DateTime.now();
+    final today = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final res = await _postAuth('/api/user/journey/complete-gps', {
+      'from_stop': fromStop,
+      'to_stop': toStop,
+      'mode': mode,
+      'cost': cost,
+      'duration': duration,
+      'distance': distance,
+      'date': today,
+      'src_lat': srcLat,
+      'src_lng': srcLng,
+      'dst_lat': dstLat,
+      'dst_lng': dstLng,
+      'gps_start_lat': gpsStartLat,
+      'gps_start_lng': gpsStartLng,
+      'gps_end_lat': gpsEndLat,
+      'gps_end_lng': gpsEndLng,
+      'gps_traveled_km': gpsTraveledKm,
+    });
+    return res != null;
+  }
+
   static Future<bool> deleteJourney(int journeyId) async =>
       _deleteAuth('/api/user/journey/$journeyId');
 
@@ -937,7 +977,7 @@ class ApiService {
   static Future<bool> deleteVehicle(int id) async =>
       _deleteAuth('/api/user/vehicles/$id');
 
-  // documents
+  // documents (Cloud DB Vault synced across Web & Mobile App)
   static Future<List<dynamic>?> fetchDocuments() async {
     try {
       final res = await http
@@ -949,6 +989,9 @@ class ApiService {
     } catch (_) {}
     return null;
   }
+
+  static Future<Map<String, dynamic>?> fetchDocumentQuota() async =>
+      _getAuth('/api/user/documents/quota');
 
   static Future<bool> addDocument(String docType, String docNumber, String expiryDate, {List<int>? bytes, String? filename}) async {
     try {

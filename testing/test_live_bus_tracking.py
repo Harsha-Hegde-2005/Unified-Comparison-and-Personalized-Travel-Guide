@@ -230,3 +230,56 @@ def test_reverse_direction_bus_on_alight_side_is_rejected(monkeypatch):
     assert res["approaching_count"] == 0
     assert res["buses"][0]["direction_status"] == "opposite_direction"
 
+
+def test_corridor_distance_and_stale_ping_filtering(monkeypatch):
+    now_epoch = int(time.time())
+    live_tracker._ensure_lookup_loaded()
+
+    stops_coords = [
+        ("Stop A", 12.9000, 77.5500),
+        ("Stop B (Bend)", 12.9150, 77.5750),
+        ("Stop C (Board)", 12.9200, 77.5550),
+    ]
+    corridor_km = live_tracker._corridor_distance_km(12.9005, 77.5502, 0, 2, stops_coords, 2.2)
+    direct_km = live_tracker._haversine_km(12.9005, 77.5502, 12.9200, 77.5550)
+    # Curved corridor route must be noticeably longer than straight line
+    assert corridor_km > direct_km * 1.5
+
+    # Stale ghost bus (> 15 min old) is filtered out when fresh approaching bus exists
+    v_stale = {
+        "vehicle_id": "GHOST", "vehicle_label": "KA01GHOST", "trip_id": "TS",
+        "route_id": "R500C", "route_short_name": "500-C", "route_long_name": "",
+        "headsign": "", "direction_id": "0", "lat": 12.9195, "lng": 77.5550,
+        "bearing": 0.0, "speed_kmh": 0.0, "current_stop_seq": 2,
+        "current_stop_id": "SC", "current_stop_name": "Stop C (Board)",
+        "timestamp": now_epoch - 1200,
+    }
+    v_fresh = {
+        "vehicle_id": "FRESH", "vehicle_label": "KA57FRESH", "trip_id": "TF",
+        "route_id": "R500C", "route_short_name": "500-C", "route_long_name": "",
+        "headsign": "", "direction_id": "0", "lat": 12.9050, "lng": 77.5520,
+        "bearing": 20.0, "speed_kmh": 24.0, "current_stop_seq": 1,
+        "current_stop_id": "SA", "current_stop_name": "Stop A",
+        "timestamp": now_epoch - 15,
+    }
+    monkeypatch.setitem(live_tracker._base_to_route_ids, "500C", ["R500C"])
+    monkeypatch.setitem(live_tracker._rt_state, "fetched_at", float(now_epoch))
+    monkeypatch.setitem(live_tracker._rt_state, "failed_at", 0.0)
+    monkeypatch.setitem(live_tracker._rt_state, "feed_timestamp", now_epoch)
+    monkeypatch.setitem(live_tracker._rt_state, "vehicles", [v_stale, v_fresh])
+    monkeypatch.setitem(live_tracker._rt_state, "vehicles_by_route", {"R500C": [v_stale, v_fresh]})
+    monkeypatch.setitem(live_tracker._rt_state, "trip_updates", {})
+    monkeypatch.setitem(live_tracker._rt_state, "last_error", None)
+
+    res = live_tracker.get_live_buses_for_route(
+        "V-500C",
+        board_lat=12.9200,
+        board_lng=77.5550,
+        alight_lat=12.9400,
+        alight_lng=77.5600,
+        route_stops_coords=stops_coords,
+    )
+    assert res["recommended_bus"]["vehicle_id"] == "FRESH"
+    assert all(b["vehicle_id"] != "GHOST" for b in res["buses"])
+
+

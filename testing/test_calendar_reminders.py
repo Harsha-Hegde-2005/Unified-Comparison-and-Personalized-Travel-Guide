@@ -32,7 +32,7 @@ def test_calendar_journeys_and_future_ride_reminders():
         future_iso = (today + timedelta(days=5)).strftime("%Y-%m-%d")
         legacy_today = today.strftime("%d %b").lstrip("0")
 
-        # Save one journey with ISO date and one with legacy date format
+        # Save one search/saved route -> neither should appear on Calendar (only GPS-completed journeys belong there)
         r1 = client.post("/api/user/journey", headers=headers, json={
             "from_stop": "Hosakerehalli Petrol Bunk",
             "to_stop": "Banashankari TTMC",
@@ -49,14 +49,35 @@ def test_calendar_journeys_and_future_ride_reminders():
         r2 = client.post("/api/user/journey", headers=headers, json={
             "from_stop": "Jayanagar 4th Block",
             "to_stop": "MG Road",
-            "mode": "metro",
-            "cost": 30,
-            "duration": 18,
-            "distance": 6.0,
+            "mode": "search",
+            "cost": 0,
+            "duration": 0,
+            "distance": 0.0,
             "date": legacy_today,
             "is_saved": False,
         })
         assert r2.status_code == 200
+
+        # Record one real GPS-completed journey -> SHOULD appear on Calendar
+        comp = client.post("/api/user/journey/complete-gps", headers=headers, json={
+            "from_stop": "Jayanagar",
+            "to_stop": "MG Road",
+            "mode": "metro",
+            "cost": 30,
+            "duration": 18,
+            "distance": 6.0,
+            "date": today_iso,
+            "src_lat": 12.9308,
+            "src_lng": 77.5838,
+            "dst_lat": 12.9756,
+            "dst_lng": 77.6066,
+            "gps_start_lat": 12.9309,
+            "gps_start_lng": 77.5839,
+            "gps_end_lat": 12.9757,
+            "gps_end_lng": 77.6065,
+            "gps_traveled_km": 6.0,
+        })
+        assert comp.status_code == 200
 
         # Create future ride reminder note (+5 days) and due today reminder
         rem_today = client.post("/api/user/calendar/reminders", headers=headers, json={
@@ -86,8 +107,9 @@ def test_calendar_journeys_and_future_ride_reminders():
         assert cal.status_code == 200
         data = cal.json()
 
-        assert len(data["journeys"]) == 2
-        assert all(j["iso_date"] == today_iso for j in data["journeys"])
+        assert len(data["journeys"]) == 1
+        assert data["journeys"][0]["iso_date"] == today_iso
+        assert data["journeys"][0]["gps_verified"] is True
         assert len(data["reminders"]) == 2
         assert len(data["due_reminders"]) == 1
         assert data["due_reminders"][0]["id"] == today_rem_id

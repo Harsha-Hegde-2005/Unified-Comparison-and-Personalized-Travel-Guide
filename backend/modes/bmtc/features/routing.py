@@ -323,6 +323,39 @@ def _get_or_estimate_direct_segment(
     return result
 
 
+FREQUENT_ROUTE_MIN_TRIPS = 20
+COST_FREQUENCY_PREFERENCE_TOLERANCE = 20
+
+
+def frequency_penalty_rupees(trips: int) -> int:
+    """
+    Convert daily bus frequency into an effective fare surcharge (in ₹) so that
+    infrequent/rare buses (e.g. 1-14 trips/day like 600-KB with 4 trips) never
+    beat high-frequency spine routes or frequent transfers costing ₹10-₹20 more,
+    even when the rider selected `cost` (cheapest) preference.
+    """
+    t = int(trips or 0)
+    if t >= 25:
+        return 0
+    if t >= FREQUENT_ROUTE_MIN_TRIPS:
+        return 8
+    if t >= 10:
+        return 22
+    return 35
+
+
+def route_option_min_trips(opt: dict) -> int:
+    """Return bottleneck daily trip count across all legs of a direct or transfer option."""
+    trips_val = opt.get("trips")
+    if isinstance(trips_val, (list, tuple)):
+        clean = [int(t or 0) for t in trips_val]
+        return min(clean) if clean else 0
+    if trips_val is not None:
+        return int(trips_val or 0)
+    route_no = str(opt.get("route") or "").replace("_REV", "").strip()
+    return int(_route_trips.get(route_no, 0))
+
+
 def _route_priority(route_no: str, src_norm: str = "", dst_norm: str = "", preference: str = "cost") -> tuple:
     from features.fare import is_vajra_route, is_kia_route
 
@@ -509,6 +542,7 @@ def get_all_direct_buses(
         results.append({
             "route":             base,
             "trips":             trips,
+            "frequency_tier":    "frequent" if trips >= FREQUENT_ROUTE_MIN_TRIPS else ("moderate" if trips >= 10 else "infrequent"),
             "stop_count":        di - si,
             "duration":          schedule["duration"],
             "total_time":        bus_total_time,
@@ -533,25 +567,32 @@ def get_all_direct_buses(
     if preference.lower() == "cost":
         results.sort(key=lambda x: (
             x.get("walk_tier", 0),
+            x.get("fare", 9999) + frequency_penalty_rupees(x.get("trips", 0)),
+            0 if x.get("trips", 0) >= FREQUENT_ROUTE_MIN_TRIPS else 1,
             x.get("fare", 9999),
             x.get("door_to_door_time", 9999),
+            -x.get("trips", 0),
             round(x.get("total_walk_km", 0.0), 2),
             x.get("waiting_time", 9999),
         ))
     elif preference.lower() == "time":
         results.sort(key=lambda x: (
             x.get("walk_tier", 0),
+            0 if x.get("trips", 0) >= FREQUENT_ROUTE_MIN_TRIPS else 1,
             x.get("door_to_door_time", 9999),
             x.get("waiting_time", 9999),
             x.get("fare", 9999),
+            -x.get("trips", 0),
             round(x.get("total_walk_km", 0.0), 2),
         ))
     else:  # comfort / convenience
         results.sort(key=lambda x: (
             x.get("walk_tier", 0),
+            0 if x.get("trips", 0) >= FREQUENT_ROUTE_MIN_TRIPS else 1,
             x.get("waiting_time", 9999),
             x.get("door_to_door_time", 9999),
             x.get("fare", 9999),
+            -x.get("trips", 0),
             round(x.get("total_walk_km", 0.0), 2),
         ))
     return results
@@ -685,11 +726,11 @@ def _fast_transfer_options(
             _route_trips.get(crno.replace("-", ""), 0),
         )
 
-    src_route_pairs.sort(key=lambda pair: (0 if pair[2] <= 0.15 else (1 if pair[2] <= 0.35 else 2), round(pair[2], 2), -_get_trips(pair[0])))
-    dst_route_pairs.sort(key=lambda pair: (0 if pair[2] <= 0.15 else (1 if pair[2] <= 0.35 else 2), round(pair[2], 2), -_get_trips(pair[0])))
+    src_route_pairs.sort(key=lambda pair: (0 if pair[2] <= 0.35 else 1, 0 if _get_trips(pair[0]) >= FREQUENT_ROUTE_MIN_TRIPS else 1, round(pair[2], 1), -_get_trips(pair[0])))
+    dst_route_pairs.sort(key=lambda pair: (0 if pair[2] <= 0.35 else 1, 0 if _get_trips(pair[0]) >= FREQUENT_ROUTE_MIN_TRIPS else 1, round(pair[2], 1), -_get_trips(pair[0])))
 
-    src_route_pairs = src_route_pairs[:25]
-    dst_route_pairs = dst_route_pairs[:25]
+    src_route_pairs = src_route_pairs[:35]
+    dst_route_pairs = dst_route_pairs[:35]
 
     now = datetime.now()
     h = request_minute // 60
@@ -769,10 +810,14 @@ def _fast_transfer_options(
             walk_mins = int(round(total_walk_km * 12.5))
             door_to_door_time = int(total_time) + walk_mins
             walk_tier = 0 if (s_walk <= 0.30 and d_walk <= 0.30) else (1 if (s_walk <= 0.55 and d_walk <= 0.55) else 2)
+            trips_legs = [_route_trips.get(b, 0) for b in buses]
+            min_leg_trips = min(trips_legs) if trips_legs else 0
+            freq_pen = frequency_penalty_rupees(min_leg_trips)
             p_lower = preference.lower()
             if p_lower in ("convenience", "comfort", "vajra"):
                 score_val = (
                     walk_tier,
+                    0 if min_leg_trips >= FREQUENT_ROUTE_MIN_TRIPS else 1,
                     _route_priority(base_first, actual_src, actual_dst, preference)[0] +
                     _route_priority(base_second, actual_src, actual_dst, preference)[0],
                     door_to_door_time,
@@ -781,7 +826,9 @@ def _fast_transfer_options(
             elif p_lower == "cost":
                 score_val = (
                     walk_tier,
-                    total_fare,
+                    total_fare + freq_pen,
+                    0 if min_leg_trips >= FREQUENT_ROUTE_MIN_TRIPS else 1,
+                    -min_leg_trips,
                     door_to_door_time,
                     _route_priority(base_first, actual_src, actual_dst, preference)[0] +
                     _route_priority(base_second, actual_src, actual_dst, preference)[0],
@@ -789,8 +836,10 @@ def _fast_transfer_options(
             else:  # time / fastest (default)
                 score_val = (
                     walk_tier,
+                    0 if min_leg_trips >= FREQUENT_ROUTE_MIN_TRIPS else 1,
                     door_to_door_time,
                     total_fare,
+                    -min_leg_trips,
                     _route_priority(base_first, actual_src, actual_dst, preference)[0] +
                     _route_priority(base_second, actual_src, actual_dst, preference)[0],
                 )
@@ -804,7 +853,9 @@ def _fast_transfer_options(
                 "total_fare": total_fare,
                 "waiting_time": t1_waiting,
                 "buses": buses,
-                "trips": [_route_trips.get(b, 0) for b in buses],
+                "trips": trips_legs,
+                "min_trips": min_leg_trips,
+                "frequency_tier": "frequent" if min_leg_trips >= FREQUENT_ROUTE_MIN_TRIPS else ("moderate" if min_leg_trips >= 10 else "infrequent"),
                 "segments": segs,
                 "segment_times": times,
                 "_score": score_val,
@@ -924,21 +975,29 @@ def get_all_buses_comprehensive(
 
     if preference.lower() in ("convenience", "comfort"):
         unique_transfers.sort(key=lambda opt: (
+            opt.get("walk_tier", 0),
+            0 if route_option_min_trips(opt) >= FREQUENT_ROUTE_MIN_TRIPS else 1,
             sum(_route_priority(b, src_norm, dst_norm, preference)[0] for b in opt["buses"]),
             opt["total_time"],
             opt["transfers"],
         ))
     elif preference.lower() == "cost":
         unique_transfers.sort(key=lambda opt: (
-            opt["total_fare"],
+            opt.get("walk_tier", 0),
+            opt["total_fare"] + frequency_penalty_rupees(route_option_min_trips(opt)),
+            0 if route_option_min_trips(opt) >= FREQUENT_ROUTE_MIN_TRIPS else 1,
+            -route_option_min_trips(opt),
             sum(_route_priority(b, src_norm, dst_norm, preference)[0] for b in opt["buses"]),
             opt["total_time"],
             opt["transfers"],
         ))
     else:  # time / fastest
         unique_transfers.sort(key=lambda opt: (
+            opt.get("walk_tier", 0),
+            0 if route_option_min_trips(opt) >= FREQUENT_ROUTE_MIN_TRIPS else 1,
             sum(_route_priority(b, src_norm, dst_norm, preference)[0] for b in opt["buses"]),
             opt["total_time"],
+            -route_option_min_trips(opt),
             opt["transfers"],
         ))
     return direct, unique_transfers[:max_transfer_options]

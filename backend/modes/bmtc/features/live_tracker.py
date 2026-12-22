@@ -37,8 +37,9 @@ LOOKUP_CACHE_PATH = os.path.join(
     _REPO_ROOT, "database", "bmtc", "processed", "reclaim_rt_lookup.json.gz"
 )
 
-_RT_TTL_SEC = 6.0   # 6s cache for near real-time bus tracking with zero upstream burst
+_RT_TTL_SEC = 4.0   # 4s cache for responsive live bus telemetry without hammering upstream
 _MAX_STALE_SEC = 300.0
+_MAX_VEHICLE_AGE_SEC = 420  # Deprioritize / ignore stale pings older than 7 minutes
 _FAIL_COOLDOWN_SEC = 20.0
 _prev_positions: dict[str, tuple[float, float, int, Optional[float]]] = {}
 
@@ -431,14 +432,16 @@ def refresh_live_feeds(force: bool = False) -> dict[str, Any]:
                     if prev is not None:
                         p_lat, p_lng, p_ts, p_spd = prev
                         dt = ts - p_ts
-                        if 5 <= dt <= 180:
+                        if 4 <= dt <= 180:
                             moved_km = _haversine_km(p_lat, p_lng, v["lat"], v["lng"])
                             if moved_km >= 0.015:
                                 est_kmh = round(min(55.0, max(6.0, (moved_km / dt) * 3600.0)), 1)
                                 if v.get("speed_kmh") is None:
                                     v["speed_kmh"] = est_kmh
                                     v["speed_estimated"] = True
-                        elif v.get("speed_kmh") is None and p_spd is not None and 0 < (ts - p_ts) < 5:
+                                if v.get("bearing") is None or v.get("bearing") == 0.0:
+                                    v["bearing"] = round(_bearing_deg(p_lat, p_lng, v["lat"], v["lng"]), 1)
+                        elif v.get("speed_kmh") is None and p_spd is not None and 0 < (ts - p_ts) < 4:
                             v["speed_kmh"] = p_spd
                     _prev_positions[vid] = (v["lat"], v["lng"], ts, v.get("speed_kmh"))
                 rid = v.get("route_id")
@@ -470,7 +473,7 @@ def _matching_route_ids(route_no: str) -> list[str]:
     matched: list[str] = []
     seen: set[str] = set()
 
-    # Exact short_name match first, then base prefix variants
+    # Exact short_name match first, then base prefix variants (and Vajra V- stripped fallback)
     for rid in _short_to_route_ids.get(nk, []):
         if rid not in seen:
             seen.add(rid)
@@ -479,7 +482,40 @@ def _matching_route_ids(route_no: str) -> list[str]:
         if rid not in seen:
             seen.add(rid)
             matched.append(rid)
+    if not matched and bk.startswith(("V", "AC")) and len(bk) > 2:
+        stripped_bk = bk[2:] if bk.startswith("AC") else bk[1:]
+        for rid in _base_to_route_ids.get(stripped_bk, []):
+            if rid not in seen:
+                seen.add(rid)
+                matched.append(rid)
     return matched
+
+
+def _corridor_distance_km(
+    v_lat: float,
+    v_lng: float,
+    bus_idx: Optional[int],
+    board_idx: Optional[int],
+    route_stops_coords: Optional[list[tuple[str, float, float]]],
+    fallback_haversine_km: Optional[float],
+) -> Optional[float]:
+    """Sum actual consecutive stop-to-stop road hops along the route corridor when available."""
+    if (
+        route_stops_coords
+        and bus_idx is not None
+        and board_idx is not None
+        and 0 <= bus_idx <= board_idx < len(route_stops_coords)
+    ):
+        total = _haversine_km(v_lat, v_lng, route_stops_coords[bus_idx][1], route_stops_coords[bus_idx][2])
+        for i in range(bus_idx, board_idx):
+            s1 = route_stops_coords[i]
+            s2 = route_stops_coords[i + 1]
+            total += _haversine_km(s1[1], s1[2], s2[1], s2[2])
+        # Stop-to-stop polyline slightly underestimates intersection curves (~1.08x)
+        return round(total * 1.08, 2)
+    if fallback_haversine_km is not None:
+        return round(fallback_haversine_km * 1.28, 2)
+    return None
 
 
 # ── Public API: Live Route Tracking & Nearest Approaching Bus Recommendation ──
@@ -633,12 +669,15 @@ def get_live_buses_for_route(
             else:
                 direction_status = "opposite_direction" if past_board_along_corridor else "approaching"
 
-        # 2. Geometric route-stop sequence fallback when trip_update lacks stop match
-        if direction_status == "en_route" and route_stops_coords and board_idx is not None:
+        bus_idx: Optional[int] = None
+        if route_stops_coords and board_idx is not None:
             bus_idx = min(
                 range(len(route_stops_coords)),
                 key=lambda i: _haversine_km(v_lat, v_lng, route_stops_coords[i][1], route_stops_coords[i][2]),
             )
+
+        # 2. Geometric route-stop sequence fallback when trip_update lacks stop match
+        if direction_status == "en_route" and route_stops_coords and board_idx is not None and bus_idx is not None:
             near_route_km = _haversine_km(v_lat, v_lng, route_stops_coords[bus_idx][1], route_stops_coords[bus_idx][2])
             if near_route_km <= 2.0:
                 if alight_idx is None or board_idx <= alight_idx:
@@ -700,15 +739,23 @@ def get_live_buses_for_route(
             ):
                 direction_status = "passed_boarding"
 
-        # Fallback ETA from GPS road distance & observed/corridor speed
+        # Accurate ETA from corridor stop-chain distance + stop dwell + observed GPS speed
         if eta_min is None and dist_to_board is not None:
             eff_speed = v["speed_kmh"] if (v.get("speed_kmh") and v["speed_kmh"] >= 6.0) else speed_kmh_default
-            road_km = dist_to_board * 1.28
-            eta_min = max(1, int(round((road_km / eff_speed) * 60.0)))
+            corridor_km = _corridor_distance_km(
+                v_lat, v_lng, bus_idx, board_idx, route_stops_coords, dist_to_board
+            ) or (dist_to_board * 1.28)
+            dwell_min = (stops_away * 0.4) if (stops_away is not None and stops_away > 0) else 0.0
+            eta_min = max(1, int(round(((corridor_km / eff_speed) * 60.0) + dwell_min)))
             if v.get("speed_kmh") is not None:
                 eta_source = "gps_telemetry"
 
         age_sec = max(0, int(round(now_epoch - (v["timestamp"] or now_epoch))))
+        is_stationary_far = (
+            v.get("speed_kmh") is not None
+            and v["speed_kmh"] < 2.0
+            and (dist_to_board or 0.0) > 0.45
+        )
         eta_arrival_time = (
             datetime.fromtimestamp(now_epoch + eta_min * 60).strftime("%I:%M %p").lstrip("0")
             if eta_min is not None
@@ -731,15 +778,22 @@ def get_live_buses_for_route(
             "direction_status": direction_status,
             "recommended": False,
             "last_seen_sec_ago": age_sec,
+            "is_stationary_far": is_stationary_far,
         }
         enriched.append(item)
 
-    # Sort: approaching first, fresh telemetry (< 300s) before stale, exact route match, closest ETA
+    # Filter out stale ghost pings (> 7 min old) whenever any fresh active ping exists
+    fresh_pool = [b for b in enriched if b["last_seen_sec_ago"] <= _MAX_VEHICLE_AGE_SEC]
+    if fresh_pool:
+        enriched = fresh_pool
+
+    # Sort: approaching first, fresh telemetry (<= 180s) before older, moving before parked, exact route match, closest ETA
     status_rank = {"approaching": 0, "en_route": 1, "passed_boarding": 2, "opposite_direction": 3}
     enriched.sort(
         key=lambda x: (
             status_rank.get(x["direction_status"], 2),
-            0 if x["last_seen_sec_ago"] <= 300 else 1,
+            0 if x["last_seen_sec_ago"] <= 180 else 1,
+            1 if x.get("is_stationary_far") else 0,
             0 if x["exact_route_match"] else 1,
             x["eta_minutes"] if x["eta_minutes"] is not None else 9999,
             x["distance_to_board_km"] if x["distance_to_board_km"] is not None else 9999.0,

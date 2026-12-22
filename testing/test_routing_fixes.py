@@ -106,3 +106,20 @@ def test_nearby_coords_hoskerehalli_petrol_bunk_priority():
     data = resp.json()
     top_stop = data["nearest_bmtc"]["stop_name"].lower()
     assert "hosakerehalli petrol bunk" in top_stop or "hoskerehalli petrol bunk" in top_stop
+
+
+def test_frequency_prioritized_over_rare_direct_even_on_cost_preference():
+    """Under cheapest ('cost') preference, a frequent transfer via Banashankari within ~₹20 beats an infrequent direct bus like 600-KB."""
+    resp = client.post("/api/bmtc/plan", json={
+        "source": "Hosakerehalli Petrol Bunk",
+        "destination": "Konappana Agrahara",
+        "time": "17:31",
+        "preference": "cost",
+    })
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["available"] is True
+    assert data["transfers"] == 1
+    assert "600-KB" not in data["route"]
+    assert "banashankari" in data["frequency"].lower()
+    assert data.get("all_transfers_count", 0) >= 1

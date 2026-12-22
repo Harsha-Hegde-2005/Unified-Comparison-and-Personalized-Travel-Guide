@@ -10,7 +10,7 @@ const MODE_EMOJIS = {
 
 /**
  * Glowing Business Partner Strategy Grid showcasing verified time, cost, and carbon savings
- * across Cab Partners (SwiftCab/NammaMove/GoRide/SwiftGo + Metro Feeder), Namma Metro,
+ * across Cab Partners (Uber / Namma Yatri / Ola / Rapido + Metro Feeder), Namma Metro,
  * BMTC Fleet, and Personal Vehicle / EV without fabricated figures.
  */
 export default function PartnerStrategyPanel({

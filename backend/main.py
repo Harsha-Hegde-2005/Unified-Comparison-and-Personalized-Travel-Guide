@@ -29,7 +29,7 @@ from typing import Optional, List, Dict
 from dotenv import load_dotenv
 load_dotenv()
 
-from fastapi import FastAPI, HTTPException, Body
+from fastapi import FastAPI, HTTPException, Body, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -60,7 +60,10 @@ try:
     import features.schedule
 
     from core.loader import ALL_STOPS, stops_df
-    from features.routing import get_all_buses_comprehensive, _route_trips, estimate_route_schedule
+    from features.routing import (
+        get_all_buses_comprehensive, _route_trips, estimate_route_schedule,
+        FREQUENT_ROUTE_MIN_TRIPS, COST_FREQUENCY_PREFERENCE_TOLERANCE, route_option_min_trips,
+    )
     from core.graph import dijkstra, extract_segments
     from features.schedule import calculate_segment_times, normalize_search_start_time
     from core.stops import get_route_stop_names
@@ -148,8 +151,9 @@ async def _startup_preload_gtfs():
 _metro_planner   = MetroPlanner()
 _metro_stations  = sorted(_metro_planner.routing_engine.stations.keys())
 
-# Load compiled metro station coordinates database
+# Load compiled metro station coordinates database (strictly operational stations)
 _METRO_COORDS_CACHE = {}
+_OPERATIONAL_METRO_SET = set(_metro_stations)
 try:
     import json
     _m_db_path = os.path.abspath(
@@ -159,7 +163,7 @@ try:
         with open(_m_db_path, "r", encoding="utf-8") as _f:
             _m_db = json.load(_f)
             for _st, _c in _m_db.items():
-                if "lat" in _c and "lng" in _c:
+                if _st in _OPERATIONAL_METRO_SET and "lat" in _c and "lng" in _c:
                     _METRO_COORDS_CACHE[_st] = (float(_c["lat"]), float(_c["lng"]))
 except Exception as _e:
     print(f"Error loading metro_coords.json cache: {_e}")
@@ -488,7 +492,7 @@ def find_nearest_metro_station(lat: float, lng: float) -> tuple[str, float]:
                 with open(db_path, "r", encoding="utf-8") as f:
                     m_db = json.load(f)
                     for st, c in m_db.items():
-                        if "lat" in c and "lng" in c:
+                        if st in _OPERATIONAL_METRO_SET and "lat" in c and "lng" in c:
                             _METRO_COORDS_CACHE[st] = (float(c["lat"]), float(c["lng"]))
             except Exception as e:
                 print(f"Error loading metro_coords.json cache: {e}")
@@ -820,7 +824,7 @@ def _cab_estimate(src: str, dst: str, dep_time: datetime) -> dict:
             "stops": [src, dst],
         }],
         "guide": [
-            {"step": 1, "icon": "cab",  "text": "Request GoRide / SwiftCab", "duration": "~5 min"},
+            {"step": 1, "icon": "cab",  "text": "Request Ola / Uber", "duration": "~5 min"},
             {"step": 2, "icon": "car",  "text": f"Direct ride to {dst}",
              "duration": f"{est_min} min", "detail": f"₹{est_fare} est. · Door-to-door"},
         ],
@@ -1308,7 +1312,9 @@ def _attach_bmtc_live_tracking(res: dict) -> dict:
                 if c:
                     pts.append((st_name, c[0], c[1]))
             if pts:
-                route_stops_map[primary] = pts
+                for cand in candidates[:8]:
+                    if cand:
+                        route_stops_map[cand] = pts
 
         live_summary = get_live_summary_for_routes(
             candidates,
@@ -1573,26 +1579,40 @@ def bmtc_plan(req: JourneyRequest, max_options: int = 8):
         _bmtc_cache[cache_key] = res
         return res
 
-    # Choose whether to recommend a direct bus or transfer option based on preference:
+    # Choose whether to recommend a direct bus or transfer option based on frequency + preference:
     use_direct = True
     if not direct:
         use_direct = False
     elif not transfers:
         use_direct = True
     else:
-        # Both are available, decide based on preference
-        pref = req.preference or "cost"
+        # Both are available; never strand a user on an infrequent direct bus (<20 trips/day)
+        # when a frequent transfer route (>=20 trips/day per leg) exists within ₹20 of the direct fare!
+        pref = (req.preference or "cost").lower()
+        d_best = direct[0]
+        x_best = transfers[0]
+        d_trips = route_option_min_trips(d_best)
+        x_trips = route_option_min_trips(x_best)
+        direct_infrequent = d_trips < FREQUENT_ROUTE_MIN_TRIPS
+        xfer_frequent = x_trips >= FREQUENT_ROUTE_MIN_TRIPS
+
+        direct_time = d_best.get("door_to_door_time", d_best.get("total_time", 9999))
+        transfer_time = x_best.get("door_to_door_time", x_best.get("total_time", 9999))
+        direct_cost = d_best.get("fare", 9999)
+        transfer_cost = x_best.get("total_fare", 9999)
+
         if pref == "time":
-            # For time (fastest), compare door-to-door time (including walking to/from stops)
-            direct_time = direct[0].get("door_to_door_time", direct[0].get("total_time", 9999))
-            transfer_time = transfers[0].get("door_to_door_time", transfers[0].get("total_time", 9999))
             if transfer_time < direct_time:
                 use_direct = False
+            elif direct_infrequent and xfer_frequent and transfer_time <= direct_time + 15:
+                use_direct = False
         elif pref == "cost":
-            # For cost (cheapest), choose the one with the minimum cost
-            direct_cost = direct[0].get("fare", 9999)
-            transfer_cost = transfers[0].get("total_fare", 9999)
             if transfer_cost < direct_cost:
+                use_direct = False
+            elif direct_infrequent and xfer_frequent and (transfer_cost - direct_cost) <= COST_FREQUENCY_PREFERENCE_TOLERANCE:
+                use_direct = False
+        else:
+            if direct_infrequent and xfer_frequent and (transfer_cost - direct_cost) <= COST_FREQUENCY_PREFERENCE_TOLERANCE:
                 use_direct = False
 
     if use_direct:
@@ -1797,6 +1817,7 @@ def bmtc_plan(req: JourneyRequest, max_options: int = 8):
             "route":        primary_bus,
             "frequency":    f"Every {wait_mins}-{wait_mins + 5} mins",
             "all_direct":   all_bus_numbers,
+            "all_transfers_count": len(transfers),
             "segments":     segments,
             "guide":        guide,
             "short_distance_info": short_info
@@ -2007,8 +2028,10 @@ def bmtc_plan(req: JourneyRequest, max_options: int = 8):
         "waiting_time": wait_mins,
         "bus_number":   transfer_bus_str,
         "route":        transfer_bus_str,
-        "frequency":    f"Transfer via {transfer_buses[0] if transfer_buses else 'Bus'}",
-        "all_direct":   transfer_buses,
+        "frequency":    f"Transfer via {opt['segment_details'][0]['to']}" if opt.get("segment_details") else f"Transfer via {transfer_buses[0] if transfer_buses else 'Bus'}",
+        "all_direct":   [b["route"] for b in direct[:6]] if direct else transfer_buses,
+        "all_direct_count": len(direct),
+        "all_transfers_count": len(transfers),
         "segments":     ui_segs,
         "guide":        guide,
         "short_distance_info": short_info
@@ -2370,11 +2393,12 @@ def bmtc_route_search(route: str):
 
 
 @app.get("/api/timetable/metro")
-def metro_timetable(source: Optional[str] = None, time: Optional[str] = None):
+def metro_timetable(source: Optional[str] = None, time: Optional[str] = None, line: Optional[str] = None, direction: Optional[str] = None):
     general_metro = [
         {
             "line": "Purple Line",
             "color": "#800080",
+            "terminals": "Challaghatta ↔ Whitefield (Kadugodi)",
             "first_train": "05:00",
             "last_train": "23:00",
             "peak_frequency": "8 min",
@@ -2384,6 +2408,7 @@ def metro_timetable(source: Optional[str] = None, time: Optional[str] = None):
         {
             "line": "Green Line",
             "color": "#008000",
+            "terminals": "Madavara ↔ Silk Institute",
             "first_train": "05:00",
             "last_train": "23:00",
             "peak_frequency": "8 min",
@@ -2393,6 +2418,7 @@ def metro_timetable(source: Optional[str] = None, time: Optional[str] = None):
         {
             "line": "Yellow Line",
             "color": "#E6B800",
+            "terminals": "R.V. Road ↔ Bommasandra",
             "first_train": "05:00",
             "last_train": "23:00",
             "peak_frequency": "15 min",
@@ -2402,6 +2428,7 @@ def metro_timetable(source: Optional[str] = None, time: Optional[str] = None):
         {
             "line": "Pink Line",
             "color": "#EC4899",
+            "terminals": "Kalena Agrahara ↔ Tavarekere (6 elevated stations open)",
             "first_train": "05:00",
             "last_train": "23:00",
             "peak_frequency": "15 min",
@@ -2410,25 +2437,37 @@ def metro_timetable(source: Optional[str] = None, time: Optional[str] = None):
         }
     ]
     
-    if not source or not source.strip():
+    lines_map = getattr(_metro_planner.routing_engine, "lines", {}) or {}
+    requested_line = None
+    src_or_line = (line or source or "").strip()
+    for lname in lines_map.keys():
+        if src_or_line and (src_or_line.lower() in (lname.lower(), f"{lname.lower()} line")):
+            requested_line = lname
+            break
+
+    if not src_or_line:
         return {"metro": general_metro}
 
     from shared.utils import resolve_stop_name
-    src_coord = parse_coords(source)
     station_base = None
-    if src_coord:
-        start_lat, start_lng = src_coord
-        station_base, _ = find_nearest_metro_station(start_lat, start_lng)
+    if requested_line:
+        line_stations_all = lines_map.get(requested_line, [])
+        station_base = line_stations_all[0] if line_stations_all else requested_line
     else:
-        station_base = resolve_stop_name(source, "metro", metro_stations=_metro_stations)
-        if not station_base:
-            coords = get_stop_coords(source)
-            if coords:
-                start_lat, start_lng = coords
-                station_base, _ = find_nearest_metro_station(start_lat, start_lng)
+        src_coord = parse_coords(source)
+        if src_coord:
+            start_lat, start_lng = src_coord
+            station_base, _ = find_nearest_metro_station(start_lat, start_lng)
+        else:
+            station_base = resolve_stop_name(source, "metro", metro_stations=_metro_stations)
+            if not station_base:
+                coords = get_stop_coords(source)
+                if coords:
+                    start_lat, start_lng = coords
+                    station_base, _ = find_nearest_metro_station(start_lat, start_lng)
 
     if not station_base:
-        station_base = source.replace(" Metro Station", "").strip().title()
+        station_base = (source or "").replace(" Metro Station", "").strip().title()
 
     station_full = station_base + " Metro Station" if not station_base.endswith(" Metro Station") else station_base
     
@@ -2439,54 +2478,92 @@ def metro_timetable(source: Optional[str] = None, time: Optional[str] = None):
         for k, v in stations_lookup.items():
             if k.lower() == lookup_name.lower():
                 station_info = v
+                lookup_name = k
                 break
 
-    line_name = "Purple"
-    line_color = "#800080"
-    if station_info:
+    line_name = requested_line or "Purple"
+    if not requested_line and station_info:
         line_name = station_info["line"]
-        if line_name == "Green":
-            line_color = "#008000"
-        elif line_name == "Yellow":
-            line_color = "#E6B800"
-        elif line_name == "Pink":
-            line_color = "#EC4899"
+
+    line_color_map = {
+        "Purple": "#800080",
+        "Green": "#008000",
+        "Yellow": "#E6B800",
+        "Pink": "#EC4899",
+    }
+    line_color = line_color_map.get(line_name, "#800080")
+
+    line_stations = list(lines_map.get(line_name, []))
+    term_a = line_stations[0] if line_stations else "Terminal A"
+    term_b = line_stations[-1] if line_stations else "Terminal B"
 
     dep_time = _parse_time(time)
     from modes.metro.engines.time_engine import TimeEngine
     te = TimeEngine()
     is_peak = te.is_peak(dep_time)
     freq = te.get_frequency(line_name, is_peak)
-    
-    departures = []
+
     import hashlib
-    seed_val = int(hashlib.md5(lookup_name.encode()).hexdigest()[:4], 16)
-    offset_mins = seed_val % freq
-    
+    seed_val = int(hashlib.md5(f"{line_name}:{lookup_name}".encode()).hexdigest()[:4], 16)
     start_dt = dep_time.replace(second=0, microsecond=0)
     start_day_mins = start_dt.hour * 60 + start_dt.minute
-    aligned_min = ((start_day_mins - offset_mins + freq - 1) // freq) * freq + offset_mins
-    
-    for i in range(12):
-        dep_day_min = aligned_min + i * freq
-        if 300 <= dep_day_min <= 1380:
-            h = dep_day_min // 60
-            m = dep_day_min % 60
-            departures.append(f"{h:02d}:{m:02d}")
-            
+    first_train_min = 420 if start_dt.weekday() == 6 else 300  # 07:00 Sun, 05:00 Mon-Sat
+
+    def _build_dir_departures(dir_seed_offset: int) -> list[str]:
+        offset_mins = (seed_val + dir_seed_offset) % freq
+        base_start = max(start_day_mins, first_train_min)
+        aligned_min = ((base_start - offset_mins + freq - 1) // freq) * freq + offset_mins
+        out = []
+        for i in range(12):
+            dep_day_min = aligned_min + i * freq
+            if first_train_min <= dep_day_min <= 1380:
+                out.append(f"{dep_day_min // 60:02d}:{dep_day_min % 60:02d}")
+        return out
+
+    outbound_deps = _build_dir_departures(0)
+    inbound_deps = _build_dir_departures(max(1, freq // 2))
+
+    directions = [
+        {
+            "direction": "outbound",
+            "label": f"Outbound (→ {term_b})",
+            "destination": term_b,
+            "terminals": f"{term_a} → {term_b}",
+            "frequency": f"{freq} min",
+            "departures": outbound_deps,
+            "stops": line_stations,
+        },
+        {
+            "direction": "inbound",
+            "label": f"Inbound (→ {term_a})",
+            "destination": term_a,
+            "terminals": f"{term_b} → {term_a}",
+            "frequency": f"{freq} min",
+            "departures": inbound_deps,
+            "stops": list(reversed(line_stations)),
+        },
+    ]
+
+    selected_dir = "inbound" if (direction or "").strip().lower() in ("inbound", "return", "reverse") else "outbound"
+    active_departures = inbound_deps if selected_dir == "inbound" else outbound_deps
+
     return {
         "metro": general_metro,
         "resolved_station": station_full,
         "line": line_name + " Line",
         "color": line_color,
         "frequency": f"{freq} min",
-        "departures": departures,
+        "terminals": f"{term_a} ↔ {term_b}",
+        "direction": selected_dir,
+        "directions": directions,
+        "departures": active_departures,
+        "stations": line_stations,
         "is_peak": is_peak
     }
 
 
 @app.get("/api/bmtc/route-timetable")
-def bmtc_route_timetable(route: str, stop: Optional[str] = None):
+def bmtc_route_timetable(route: str, stop: Optional[str] = None, direction: Optional[str] = None):
     from shared.utils import resolve_stop_name
     from modes.bmtc.core.loader import canonical_stop_name, ALL_STOPS, stops_df
     from modes.bmtc.core.stops import get_route_stop_list, get_route_stop_names, _route_stop_map
@@ -2498,113 +2575,153 @@ def bmtc_route_timetable(route: str, stop: Optional[str] = None):
 
     # 1. Match route name in stops_df / _route_trips / _route_stop_map
     actual_route = None
-    stop_norms = get_route_stop_list(route_clean)
-    if stop_norms:
+    outbound_norms = get_route_stop_list(route_clean)
+    if outbound_norms:
         actual_route = route_clean
     else:
-        stop_norms = get_route_stop_list(route_clean + "_REV")
-        if stop_norms:
-            actual_route = route_clean + "_REV"
+        rev_try = get_route_stop_list(route_clean + "_REV")
+        if rev_try:
+            actual_route = route_clean
+            outbound_norms = list(reversed(rev_try))
 
     if not actual_route:
-        for r_key, stops in _route_stop_map.items():
+        for r_key, stops_list in _route_stop_map.items():
             r_norm = r_key.upper().replace("_REV", "").replace("-", "").replace(" ", "")
             if r_norm == route_norm:
                 actual_route = r_key.replace("_REV", "")
-                stop_norms = stops
+                base_stops = _route_stop_map.get(actual_route)
+                outbound_norms = list(base_stops) if base_stops else list(reversed(stops_list))
                 break
 
     if not actual_route:
-        for r_key, stops in _route_stop_map.items():
+        for r_key, stops_list in _route_stop_map.items():
             r_norm = r_key.upper().replace("_REV", "").replace("-", "").replace(" ", "")
             if route_norm in r_norm:
                 actual_route = r_key.replace("_REV", "")
-                stop_norms = stops
+                base_stops = _route_stop_map.get(actual_route)
+                outbound_norms = list(base_stops) if base_stops else list(reversed(stops_list))
                 break
 
-    if not actual_route or not stop_norms:
+    if not actual_route or not outbound_norms:
         raise HTTPException(status_code=404, detail=f"Route '{route}' not found in BMTC dataset.")
 
-    # 2. Check if requested stop is served by this route
-    route_stop_names = [canonical_stop_name(s) for s in stop_norms]
-    board_stop = route_stop_names[0] if route_stop_names else "Starting Stop"
-    matched_stop_idx = 0
+    base_route = actual_route.replace("_REV", "")
+    rev_key = f"{base_route}_REV"
+    inbound_norms = get_route_stop_list(rev_key)
+    if not inbound_norms:
+        inbound_norms = list(reversed(outbound_norms))
 
+    resolved_s_norm = None
     if stop and stop.strip():
         resolved_s = resolve_stop_name(stop, "bmtc", bmtc_stops=ALL_STOPS) or stop.strip()
         resolved_s_norm = resolved_s.strip().lower()
-        
-        matched_stop_idx = -1
-        for idx, s in enumerate(stop_norms):
-            if resolved_s_norm in s.lower() or s.lower() in resolved_s_norm:
-                matched_stop_idx = idx
-                board_stop = route_stop_names[idx]
-                break
 
-        if matched_stop_idx == -1:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Bus {actual_route} does not stop at '{stop}'. It operates between '{route_stop_names[0]}' and '{route_stop_names[-1]}'."
-            )
-
-    # 3. Compute offset travel time from starting terminal to board_stop
-    stop_offset_mins = 0
-    if matched_stop_idx > 0:
-        from modes.bmtc.core.graph import haversine
-        total_dist_km = 0.0
-        for i in range(matched_stop_idx):
-            c1 = get_stop_coords(stop_norms[i])
-            c2 = get_stop_coords(stop_norms[i+1])
-            if c1 and c2:
-                total_dist_km += haversine(c1[0], c1[1], c2[0], c2[1])
-        if total_dist_km > 0:
-            stop_offset_mins = max(1, int(total_dist_km / 22.0 * 60))
-        else:
-            stop_offset_mins = max(1, int(matched_stop_idx * 2.5))
-
-    # 4. Compute real GTFS departures matching actual trip_count for this route
-    base_route = actual_route.replace("_REV", "")
-    trip_count = _route_trips.get(base_route, _route_trips.get(actual_route, 0))
-    
-    gtfs_departures = []
     import hashlib
-    seed = int(hashlib.md5(base_route.encode()).hexdigest()[:4], 16)
-    start_min = 320 + (seed % 25) + stop_offset_mins # e.g. 05:20 AM for 600-FD
-    
-    if trip_count > 0:
-        if trip_count <= 6:
-            # Low frequency routes (e.g. 600-FD has 4 trips: 05:20, 07:35, 10:10, 17:20)
-            offsets = [0, 135, 290, 720, 840, 960]
-            gen_deps = []
-            for i in range(trip_count):
-                c = start_min + offsets[i]
-                if c <= 1380:
-                    gen_deps.append(f"{c // 60:02d}:{c % 60:02d}")
-            gtfs_departures = gen_deps
+    from modes.bmtc.core.graph import haversine
+
+    def _compute_direction_timetable(dir_key: str, r_code: str, norms_seq: list[str], seed_shift: int):
+        names_seq = [canonical_stop_name(s) for s in norms_seq]
+        b_stop = names_seq[0] if names_seq else "Starting Stop"
+        matched_idx = 0
+        stop_found = False
+
+        if resolved_s_norm:
+            for idx, s in enumerate(norms_seq):
+                if resolved_s_norm in s.lower() or s.lower() in resolved_s_norm:
+                    matched_idx = idx
+                    b_stop = names_seq[idx]
+                    stop_found = True
+                    break
+            # Fallback match on canonicalized display names
+            if not stop_found:
+                for idx, s in enumerate(names_seq):
+                    if resolved_s_norm in s.lower() or s.lower() in resolved_s_norm:
+                        matched_idx = idx
+                        b_stop = s
+                        stop_found = True
+                        break
         else:
-            # Medium to high frequency routes (e.g. 201 has 73 trips)
-            end_min = 1320
-            span = end_min - start_min
-            interval = max(6, span // trip_count)
-            gen_deps = []
-            c = start_min
-            for _ in range(trip_count):
-                if c > 1380: break
-                gen_deps.append(f"{c // 60:02d}:{c % 60:02d}")
-                c += interval
-            gtfs_departures = gen_deps
-    else:
-        # Fallback for rare routes with unlisted trip count
-        gtfs_departures = ["06:30", "09:15", "14:45", "18:00"]
+            stop_found = True
+
+        offset_mins = 0
+        if matched_idx > 0:
+            total_dist_km = 0.0
+            for i in range(matched_idx):
+                c1 = get_stop_coords(norms_seq[i])
+                c2 = get_stop_coords(norms_seq[i + 1])
+                if c1 and c2:
+                    total_dist_km += haversine(c1[0], c1[1], c2[0], c2[1])
+            if total_dist_km > 0:
+                offset_mins = max(1, int(total_dist_km / 22.0 * 60))
+            else:
+                offset_mins = max(1, int(matched_idx * 2.5))
+
+        trip_count = _route_trips.get(r_code, _route_trips.get(base_route, 0))
+        seed = int(hashlib.md5(f"{base_route}:{dir_key}".encode()).hexdigest()[:4], 16)
+        start_min = 320 + ((seed + seed_shift) % 25) + offset_mins
+
+        deps = []
+        if trip_count > 0:
+            if trip_count <= 6:
+                offsets = [0, 135, 290, 720, 840, 960]
+                for i in range(trip_count):
+                    c = start_min + offsets[i]
+                    if c <= 1380:
+                        deps.append(f"{c // 60:02d}:{c % 60:02d}")
+            else:
+                end_min = 1320
+                span = end_min - start_min
+                interval = max(6, span // trip_count)
+                c = start_min
+                for _ in range(trip_count):
+                    if c > 1380:
+                        break
+                    deps.append(f"{c // 60:02d}:{c % 60:02d}")
+                    c += interval
+        else:
+            h_shift = 15 if seed_shift > 0 else 0
+            for base_m in [390, 555, 885, 1080]:
+                c = base_m + offset_mins + h_shift
+                if c <= 1380:
+                    deps.append(f"{c // 60:02d}:{c % 60:02d}")
+
+        t_start = names_seq[0] if names_seq else "Origin"
+        t_end = names_seq[-1] if names_seq else "Destination"
+        return {
+            "direction": dir_key,
+            "route_code": r_code,
+            "label": f"{'Outbound' if dir_key == 'outbound' else 'Inbound'} ({t_start} → {t_end})",
+            "board_stop": b_stop,
+            "stop_found": stop_found,
+            "departures": deps,
+            "total_trips": len(deps),
+            "terminals": f"{t_start} -> {t_end}",
+            "total_stops": len(names_seq),
+            "stops": names_seq[:40],
+        }
+
+    out_dir = _compute_direction_timetable("outbound", base_route, outbound_norms, 0)
+    in_dir = _compute_direction_timetable("inbound", rev_key, inbound_norms, 12)
+
+    if resolved_s_norm and not out_dir["stop_found"] and not in_dir["stop_found"]:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Bus {base_route} does not stop at '{stop}'. It operates between '{out_dir['terminals']}'.",
+        )
+
+    selected_dir_key = "inbound" if (direction or "").strip().lower() in ("inbound", "return", "reverse") else "outbound"
+    active = in_dir if (selected_dir_key == "inbound" and in_dir["stop_found"]) else (out_dir if out_dir["stop_found"] else in_dir)
 
     return {
         "route": base_route,
-        "board_stop": board_stop,
-        "departures": gtfs_departures,
-        "total_trips": len(gtfs_departures),
-        "terminals": f"{route_stop_names[0]} -> {route_stop_names[-1]}",
-        "total_stops": len(route_stop_names),
-        "stops": route_stop_names[:40]
+        "direction": active["direction"],
+        "board_stop": active["board_stop"],
+        "departures": active["departures"],
+        "total_trips": active["total_trips"],
+        "terminals": active["terminals"],
+        "total_stops": active["total_stops"],
+        "stops": active["stops"],
+        "directions": [out_dir, in_dir],
     }
 
 
@@ -2870,28 +2987,28 @@ def _generic_cab_estimates(provider_key: str, provider_name: str, src_lat, src_l
 
 
 def _namma_yatri_estimates(src_lat, src_lng, dst_lat, dst_lng, dep_time, weather: str = "clear") -> list[dict]:
-    return _generic_cab_estimates("namma_yatri", "NammaMove", src_lat, src_lng, dst_lat, dst_lng, dep_time, weather)
+    return _generic_cab_estimates("namma_yatri", "Namma Yatri", src_lat, src_lng, dst_lat, dst_lng, dep_time, weather)
 
 
 def _ola_estimates(src_lat, src_lng, dst_lat, dst_lng, dep_time, weather: str = "clear") -> list[dict]:
-    return _generic_cab_estimates("ola", "GoRide", src_lat, src_lng, dst_lat, dst_lng, dep_time, weather)
+    return _generic_cab_estimates("ola", "Ola", src_lat, src_lng, dst_lat, dst_lng, dep_time, weather)
 
 
 def _rapido_estimates(src_lat, src_lng, dst_lat, dst_lng, dep_time, weather: str = "clear") -> list[dict]:
-    return _generic_cab_estimates("rapido", "SwiftGo", src_lat, src_lng, dst_lat, dst_lng, dep_time, weather)
+    return _generic_cab_estimates("rapido", "Rapido", src_lat, src_lng, dst_lat, dst_lng, dep_time, weather)
 
 
 def _uber_estimates(src_lat, src_lng, dst_lat, dst_lng, dep_time, weather: str = "clear") -> list[dict]:
-    return _generic_cab_estimates("uber", "SwiftCab", src_lat, src_lng, dst_lat, dst_lng, dep_time, weather)
+    return _generic_cab_estimates("uber", "Uber", src_lat, src_lng, dst_lat, dst_lng, dep_time, weather)
 
 
 # ── Provider registry ─────────────────────────────────────────────────────────
 
 RIDE_PROVIDERS = {
-    "namma_yatri": {"fn": _namma_yatri_estimates, "label": "NammaMove", "live": True},
-    "ola":         {"fn": _ola_estimates,          "label": "GoRide",    "live": False},
-    "uber":        {"fn": _uber_estimates,         "label": "SwiftCab",  "live": False},
-    "rapido":      {"fn": _rapido_estimates,       "label": "SwiftGo",   "live": False},
+    "namma_yatri": {"fn": _namma_yatri_estimates, "label": "Namma Yatri", "live": True},
+    "ola":         {"fn": _ola_estimates,          "label": "Ola",         "live": False},
+    "uber":        {"fn": _uber_estimates,         "label": "Uber",        "live": False},
+    "rapido":      {"fn": _rapido_estimates,       "label": "Rapido",      "live": False},
 }
 
 
@@ -2941,6 +3058,75 @@ def cab_estimate(req: CabRequest):
             }
 
     return {"results": results, "provider_count": len(results)}
+
+
+@app.get("/api/cab/pricing-catalog")
+def cab_pricing_catalog():
+    """Return verified BBMP / Karnataka Transport Dept tariff catalog for all 4 ride companies."""
+    from modes.cab.engines.fare_engine import get_official_pricing_catalog
+    return get_official_pricing_catalog()
+
+
+class PartnerSimulationRequest(BaseModel):
+    promoted_partner: str = "uber"
+    source: Optional[str] = "Kempegowda Bus Station"
+    destination: Optional[str] = "Electronic City"
+    time: Optional[str] = None
+    passengers: int = 1
+    simulate_walk_gap_m: int = 0
+
+
+@app.post("/api/partner/simulation")
+def partner_simulation(req: PartnerSimulationRequest):
+    """
+    Generate live Partner Pitch Simulation payload:
+      - Simulated nearby fleet radar centered at `source` showing promoted partner density vs competitors
+      - Official Bengaluru fare structures & trip quotes across all 4 companies
+      - Walk-to-bus-stop & transit-gap conversion popup triggers
+    """
+    from partner_simulation import build_partner_simulation
+
+    source_str = (req.source or "").strip() or "Kempegowda Bus Station"
+    dest_str = (req.destination or "").strip() or "Electronic City"
+    dep_time = _parse_time(req.time)
+
+    src_c = _resolve_any_location_coords(source_str) or (12.9779, 77.5724)
+    dst_c = _resolve_any_location_coords(dest_str) or (12.8452, 77.6602)
+
+    osrm = _osrm_distance(src_c[0], src_c[1], dst_c[0], dst_c[1])
+    if osrm:
+        distance_km = float(osrm.get("distance_km", 10.0))
+        duration_min = float(osrm.get("duration_min", 25.0))
+    else:
+        distance_km = round(_haversine_km(src_c[0], src_c[1], dst_c[0], dst_c[1]) * 1.3, 2)
+        duration_min = round(max(6.0, distance_km * 2.5), 1)
+
+    nearest = _nearest_bmtc_and_metro(src_c)
+    nearest_bmtc_name = nearest["bmtc"][0][0] if nearest.get("bmtc") else None
+    walk_to_bus_km = float(nearest["bmtc"][0][1]) if nearest.get("bmtc") else 0.5
+    nearest_metro_name = nearest["metro"][0][0] if nearest.get("metro") else None
+    walk_to_metro_km = float(nearest["metro"][0][1]) if nearest.get("metro") else 1.2
+
+    providers_fares = _get_all_ride_fares(distance_km, duration_min, dep_time, "clear")
+
+    return build_partner_simulation(
+        promoted_partner=req.promoted_partner,
+        source=source_str,
+        destination=dest_str,
+        src_lat=src_c[0],
+        src_lng=src_c[1],
+        dst_lat=dst_c[0],
+        dst_lng=dst_c[1],
+        distance_km=distance_km,
+        duration_min=duration_min,
+        passengers=max(1, int(req.passengers or 1)),
+        nearest_bmtc_name=nearest_bmtc_name,
+        walk_to_bus_km=walk_to_bus_km,
+        nearest_metro_name=nearest_metro_name,
+        walk_to_metro_km=walk_to_metro_km,
+        providers_fares=providers_fares,
+        simulate_walk_gap_m=max(0, int(req.simulate_walk_gap_m or 0)),
+    )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -3276,11 +3462,11 @@ def multimodal_plan(source: str, destination: str, dep_time: datetime, preferenc
             return None
         dist_km = _haversine_road_km(fc[0], fc[1], tc[0], tc[1])
         
-        # Real-time Bengaluru auto fare: ₹36 base (first 2 km) + ₹15/km
+        # Real-time Bengaluru auto fare: ₹36 base (first 2 km) + ₹18/km
         travel_min = max(3, int(dist_km / 22 * 60))
-        cheapest_fare = max(36, int(36 + max(0.0, dist_km - 2.0) * 15))
+        cheapest_fare = max(36, int(36 + max(0.0, dist_km - 2.0) * 18))
         best_vehicle = "Auto"
-        best_provider = "NammaMove"
+        best_provider = "Namma Yatri"
         best_icon = "🛺"
 
         arrival_time = start_time + timedelta(minutes=travel_min)
@@ -4426,6 +4612,8 @@ def stops_nearby(lat: float, lng: float, radius_m: float = 1000, limit: int = 15
             with open(db_path, "r", encoding="utf-8") as f:
                 metro_db = json.load(f)
             for station, coords in metro_db.items():
+                if station not in _OPERATIONAL_METRO_SET:
+                    continue
                 try:
                     slat = float(coords["lat"])
                     slng = float(coords["lng"])
@@ -5021,14 +5209,14 @@ MODE_LABELS_MAIN = {
     "bmtc": "BMTC Bus",
     "metro": "Namma Metro",
     "multimodal": "Bus + Metro",
-    "ola": "GoRide Cab",
-    "goride": "GoRide Cab",
-    "uber": "SwiftCab Cab",
-    "swiftcab": "SwiftCab Cab",
-    "rapido": "SwiftGo Ride",
-    "swiftgo": "SwiftGo Ride",
-    "namma_yatri": "NammaMove",
-    "nammamove": "NammaMove",
+    "ola": "Ola Cab",
+    "goride": "Ola Cab",
+    "uber": "Uber Cab",
+    "swiftcab": "Uber Cab",
+    "rapido": "Rapido Ride",
+    "swiftgo": "Rapido Ride",
+    "namma_yatri": "Namma Yatri",
+    "nammamove": "Namma Yatri",
     "car": "Personal Car",
     "bike": "Personal Bike"
 }
@@ -5139,9 +5327,13 @@ def _personal_vehicle_estimate(vtype: str, src: str, dst: str, dep_time: datetim
     }
 
 
-def _google_nearby_places(lat: float, lng: float, category: str, radius_meters: int = 2000) -> list[dict]:
+_GOOGLE_PLACES_FAIL_UNTIL = 0.0
+
+def _google_nearby_places(lat: float, lng: float, category: str, radius_meters: int = 2500) -> list[dict]:
+    global _GOOGLE_PLACES_FAIL_UNTIL
+    import time as _t
     key = os.environ.get("GOOGLE_MAPS_API_KEY", "")
-    if not key:
+    if not key or _t.time() < _GOOGLE_PLACES_FAIL_UNTIL:
         return []
     
     type_map = {
@@ -5154,9 +5346,11 @@ def _google_nearby_places(lat: float, lng: float, category: str, radius_meters: 
         "hotel": "lodging",
         "hospital": "hospital",
         "mall": "shopping_mall",
-        "attraction": "tourist_attraction"
+        "attraction": "tourist_attraction",
+        "gym": "gym",
+        "entertainment": "bowling_alley",
     }
-    place_type = type_map.get(category, category)
+    place_type = type_map.get(category)
     
     try:
         import requests as _req
@@ -5164,10 +5358,13 @@ def _google_nearby_places(lat: float, lng: float, category: str, radius_meters: 
         params = {
             "location": f"{lat},{lng}",
             "radius": radius_meters,
-            "type": place_type,
             "key": key
         }
-        resp = _req.get(url, params=params, timeout=5)
+        if place_type:
+            params["type"] = place_type
+        else:
+            params["keyword"] = category.replace("_", " ")
+        resp = _req.get(url, params=params, timeout=2.5)
         resp.raise_for_status()
         data = resp.json()
         
@@ -5195,6 +5392,7 @@ def _google_nearby_places(lat: float, lng: float, category: str, radius_meters: 
                 })
         return results
     except Exception as e:
+        _GOOGLE_PLACES_FAIL_UNTIL = _t.time() + 120.0
         print(f"Google Places API error: {e}")
         return []
 
@@ -5303,164 +5501,53 @@ def _get_fallback_nearby_places(lat: float, lng: float, category: str) -> list[d
 
 @app.post("/api/chat")
 @app.post("/api/chatbot/query")
-def chatbot_query(req: ChatbotRequest):
+def chatbot_query(req: ChatbotRequest, authorization: Optional[str] = Header(None)):
     st_time = time.time()
-    
-    # 1. Access or create session
-    session_mgr = SessionManager()
-    session = session_mgr.get_or_create_session(req.session_id)
+    auth_hdr = authorization if isinstance(authorization, str) else None
 
-    # 2. Topic filtering with context continuity check
-    has_active_session = bool(session.origin or session.destination or session.last_recommendations)
-    if is_offtopic(req.message, has_active_session=has_active_session):
-        return {
-            "session_id": session.session_id,
-            "text": OFFTOPIC_REPLY,
-            "answer": OFFTOPIC_REPLY,
-            "intent": "offtopic",
-            "needs_clarification": False,
-            "resolved_context": session.to_dict(),
-            "journeys": [],
-            "warnings": [],
-            "suggested_followups": ["Show routes to Majestic", "Nearest bus stop", "Weather forecast"],
-            "performance_metrics": PerformanceMetricsTracker().get_metrics_summary(),
-            "parameters": {},
-            "embedded_data": None,
-        }
+    from riar_engine import RIARChatbotPipeline
 
-    engine = ChatbotEngine(
-        bmtc_stops=ALL_STOPS, metro_stations=_metro_stations,
-        all_vehicles=_all_vehicles, poi_names=_POI_NAMES,
-    )
+    riar_deps = {
+        "SessionManager": SessionManager,
+        "ChatbotEngine": ChatbotEngine,
+        "PerformanceMetricsTracker": PerformanceMetricsTracker,
+        "is_offtopic": is_offtopic,
+        "OFFTOPIC_REPLY": OFFTOPIC_REPLY,
+        "recall_slots_from_history": _recall_slots_from_history,
+        "ALL_STOPS": ALL_STOPS,
+        "metro_stations": _metro_stations,
+        "all_vehicles": _all_vehicles,
+        "poi_names": _POI_NAMES,
+        "resolve_any_location_coords": _resolve_any_location_coords,
+        "get_stop_coords": get_stop_coords,
+        "osrm_distance": _osrm_distance,
+        "haversine_km": _haversine_km,
+        "parse_time": _parse_time,
+        "bmtc_plan": bmtc_plan,
+        "JourneyRequest": JourneyRequest,
+        "compare": compare,
+        "CompareRequest": CompareRequest,
+        "get_live_tracker": _get_live_tracker,
+        "compute_user_doc_quota": _compute_user_doc_quota,
+    }
 
-    # 3. Resolve pronouns and references against session state & history
-    processed_message = engine.resolve_pronouns(req.message, req.history)
-    _, session_overrides = session_mgr.resolve_references(session, processed_message)
+    riar_res = RIARChatbotPipeline(riar_deps).handle_chat(req, authorization=auth_hdr)
+    if riar_res.get("handled"):
+        return riar_res["payload"]
 
-    matched_stops = engine.extract_stops(processed_message)
+    session = riar_res["session"]
+    session_mgr = riar_res["session_mgr"]
+    engine = riar_res["engine"]
+    processed_message = riar_res["processed_message"]
+    intent = riar_res["intent"]
+    params = riar_res["params"]
+    passengers = riar_res.get("passengers", 1)
+    user_id = riar_res.get("user_id", 1)
+    remembered = riar_res.get("remembered", {})
+    riar_retrieve_meta = riar_res.get("riar_retrieve_meta", {})
 
-    # 4. Intent classification
-    intent, params = engine.classify_intent(processed_message, matched_stops)
-
-    # Apply session overrides & memory slots (only if not explicitly extracted from user query)
-    remembered = _recall_slots_from_history(req.history, engine)
-    for k, v in session_overrides.items():
-        if k in ("source", "destination", "optimization", "ac_preference") and v:
-            if not params.get(k):
-                params[k] = v
-
-    if intent in ("journey_time", "journey_cost", "budget_constrained", "possible_ways",
-                  "ac_bus_available", "nearest_stops", "multimodal_journey", "multi_stop_itinerary",
-                  "ride_cost", "bus_schedule_query", "fuel_cost", "vehicle_vs_transit"):
-        if not params.get("source"):
-            params["source"] = session_overrides.get("source") or session_overrides.get("recalled_source") or (session.origin["name"] if session.origin else None) or remembered.get("source")
-        if not params.get("destination"):
-            params["destination"] = session_overrides.get("destination") or session_overrides.get("recalled_destination") or (session.destination["name"] if session.destination else None) or remembered.get("destination")
-
-    if intent == "possible_ways":
-        if "optimization" not in params and session.optimization:
-            params["optimization"] = session.optimization
-
-    if intent in ("budget_constrained", "budget_explore") and params.get("budget") is None and remembered.get("budget") is not None:
-        params["budget"] = remembered["budget"]
-    if intent == "vehicle_vs_transit":
-        if not params.get("vtype") and remembered.get("vehicle"):
-            params["vtype"] = remembered["vehicle"]
-        if not params.get("destination"):
-            params["destination"] = (session.destination["name"] if session.destination else None) or remembered.get("destination")
-
-    if intent == "general":
-        follow_up = any(k in processed_message.lower() for k in [
-            "instead", "what about", "how about", "and by", "and what about", "same route",
-        ])
-        if follow_up and (session.destination or remembered.get("destination")):
-            src = (session.origin["name"] if session.origin else None) or remembered.get("source") or "Majestic"
-            dst = (session.destination["name"] if session.destination else None) or remembered.get("destination")
-            vtype = engine.extract_vehicle_type(processed_message) or remembered.get("vehicle")
-            if vtype:
-                intent = "vehicle_vs_transit"
-                params["vtype"] = vtype
-                params["destination"] = dst
-            else:
-                intent = "journey_time" if "cost" not in processed_message.lower() and "fare" not in processed_message.lower() else "journey_cost"
-                params["source"] = src
-                params["destination"] = dst
-
-    # Fast intent check
-    is_confident = False
-    if intent in ("greeting", "current_location", "poi_detail", "nearby_pois", "bus_schedule_query"):
-        is_confident = True
-    elif intent in ("journey_time", "journey_cost", "possible_ways", "ride_cost", "fuel_cost", "ac_bus_available", "multimodal_journey"):
-        if params.get("source") and params.get("destination"):
-            is_confident = True
-    elif intent == "nearest_stops":
-        if params.get("location"):
-            is_confident = True
-    elif intent == "weather_query":
-        is_confident = True
-    elif intent == "multi_stop_itinerary":
-        if len(params.get("waypoints", [])) >= 2:
-            is_confident = True
-    elif intent == "budget_explore" and params.get("budget") is not None:
-        is_confident = True
-    elif intent == "budget_constrained" and params.get("budget") is not None and params.get("source") and params.get("destination"):
-        is_confident = True
-    elif intent == "vehicle_vs_transit" and params.get("vtype") and params.get("destination"):
-        is_confident = True
-
-    # Fallback to LLM if not confident locally
-    if not is_confident:
-        llm_res = None
-        try:
-            llm_res = engine.query_llm(processed_message, req.history)
-        except Exception:
-            pass
-
-        if llm_res and isinstance(llm_res, dict):
-            intent = llm_res.get("intent") or intent
-            llm_params = llm_res.get("parameters") or {}
-            for k, v in llm_params.items():
-                if v is not None:
-                    params[k] = v
-
-            if "time" in params and isinstance(params["time"], str) and params["time"]:
-                try:
-                    params["time"] = engine.extract_time(params["time"])
-                except Exception:
-                    pass
-            if "budget" in params and params["budget"] is not None:
-                try:
-                    params["budget"] = int(params["budget"])
-                except Exception:
-                    pass
-            if "vehicle_type" in params:
-                params["vtype"] = params.get("vehicle_type")
-
-            llm_answer = llm_res.get("answer")
-            if llm_answer and intent in ("general", "clarification"):
-                serialized_params = {}
-                for k, v in params.items():
-                    if isinstance(v, datetime):
-                        serialized_params[k] = v.isoformat()
-                    else:
-                        serialized_params[k] = v
-
-                dur_ms = (time.time() - st_time) * 1000.0
-                PerformanceMetricsTracker().record_query(dur_ms)
-                return {
-                    "session_id": session.session_id,
-                    "text": llm_answer,
-                    "answer": llm_answer,
-                    "intent": intent,
-                    "needs_clarification": (intent == "clarification"),
-                    "resolved_context": session.to_dict(),
-                    "journeys": [],
-                    "warnings": [],
-                    "suggested_followups": ["Show routes to Majestic", "Nearest bus stop", "Weather forecast"],
-                    "performance_metrics": PerformanceMetricsTracker().get_metrics_summary(),
-                    "parameters": serialized_params,
-                    "embedded_data": None
-                }
+    # Ambiguous or non-confident slots never bypass to unconstrained LLM generation;
+    # RIAR has already clarified missing origin/destination/location/schedule slots above.
 
     dep_time = None
     if req.time:
@@ -5578,11 +5665,11 @@ def chatbot_query(req: ChatbotRequest):
             }
         else:
             data["congestion_level"] = default_level
-            data["drive_time_min"] = 25
+            data["drive_time_min"] = None
             embedded_data = {
                 "type": "traffic_query",
                 "congestion_level": default_level,
-                "drive_time_min": 25,
+                "drive_time_min": None,
             }
 
     # ── nearest_stops ─────────────────────────────────────────────────────────
@@ -5725,6 +5812,32 @@ def chatbot_query(req: ChatbotRequest):
                 "bus_routes": routes
             }
 
+    # ── explore_places ────────────────────────────────────────────────────────
+    elif intent == "explore_places":
+        from poi_data import get_attractions
+        loc = params.get("location") or "Bengaluru"
+        places = []
+        for p in get_attractions()[:6]:
+            places.append({
+                "name": p["name"],
+                "category": "attraction",
+                "lat": p["lat"],
+                "lng": p["lng"],
+                "address": p.get("address", "Bengaluru"),
+                "open_hours": p.get("open_hours", "Open daily"),
+                "closed_on": p.get("closed_on", "None"),
+                "entry_fee_inr": p.get("entry_fee_inr", 0),
+                "rating": 4.6,
+            })
+        data["places"] = places
+        params["location"] = loc
+        embedded_data = {
+            "type": "nearby_places",
+            "category": "attraction",
+            "location": loc,
+            "places": places,
+        }
+
     # ── nearby_pois ───────────────────────────────────────────────────────────
     elif intent == "nearby_pois":
         cat = params.get("explore_category") or params.get("poi_type") or "restaurant"
@@ -5759,35 +5872,55 @@ def chatbot_query(req: ChatbotRequest):
         places = []
         if coords:
             places = _google_nearby_places(coords[0], coords[1], cat)
-            if not places:
+            if not places and cat in ("restaurant", "cafe", "hotel", "hospital", "mall", "attraction", "bus_stop", "metro_station"):
                 places = _get_fallback_nearby_places(coords[0], coords[1], cat)
             
-            # Enrich with curated POIs from local database
-            curated_cats = [cat]
-            if cat == "cafe": curated_cats = ["restaurant"]
-            all_cat_pois = poi_data.get_pois_by_category(curated_cats[0]) if curated_cats[0] != "restaurant" else poi_data.get_restaurants()
-            scored = []
-            for p in all_cat_pois:
-                if any(existing["name"].lower() == p["name"].lower() for existing in places):
-                    continue
-                d = poi_data._haversine_km(coords[0], coords[1], p["lat"], p["lng"])
-                scored.append((d, p))
-            scored.sort(key=lambda x: x[0])
-            for d, p in scored[:(5 - len(places))]:
-                places.append({
-                    "name": p["name"],
-                    "category": cat,
-                    "lat": p["lat"],
-                    "lng": p["lng"],
-                    "distance_km": round(d, 2),
-                    "address": p.get("address", "Bengaluru"),
-                    "rating": p.get("rating", 4.5),
-                    "specialty": p.get("specialty") or p.get("cuisine"),
-                    "price_range": p.get("price_range"),
-                    "open_now": True,
-                    "is_live": False
-                })
-        
+            # Enrich ONLY from the requested curated category AND only within 25 km (never show 350km-away POIs as "near me"!)
+            curated_map = {
+                "restaurant": poi_data.get_restaurants(),
+                "cafe": poi_data.get_restaurants(),
+                "attraction": poi_data.get_attractions(),
+                "hotel": poi_data.get_pois_by_category("hotel"),
+                "hospital": poi_data.get_pois_by_category("hospital"),
+                "mall": poi_data.get_pois_by_category("mall"),
+            }
+            all_cat_pois = curated_map.get(cat, [])
+            if all_cat_pois and len(places) < 5:
+                scored = []
+                for p in all_cat_pois:
+                    if any(existing["name"].lower() == p["name"].lower() for existing in places):
+                        continue
+                    d = poi_data._haversine_km(coords[0], coords[1], p["lat"], p["lng"])
+                    if d <= 25.0:
+                        scored.append((d, p))
+                scored.sort(key=lambda x: x[0])
+                for d, p in scored[:(5 - len(places))]:
+                    places.append({
+                        "name": p["name"],
+                        "category": cat,
+                        "lat": p["lat"],
+                        "lng": p["lng"],
+                        "distance_km": round(d, 2),
+                        "address": p.get("address", "Bengaluru"),
+                        "rating": p.get("rating", 4.5),
+                        "specialty": p.get("specialty") or p.get("cuisine"),
+                        "price_range": p.get("price_range"),
+                        "open_now": True,
+                        "is_live": False
+                    })
+
+        if not places:
+            if cat == "turf":
+                data["honest_note"] = (
+                    f"Live venue lookup for sports turfs / box cricket around **{loc}** is unavailable offline (no Google Places result returned). "
+                    f"In **{loc}**, turf & sports complexes are typically along Neeladri Road / Phase 1 or nearby Sarjapur / HSR Road; check live search when connected or ask me for transit routes to Electronic City Phase 1!"
+                )
+            elif cat in ("restaurant", "cafe") and is_near_me and req.latitude and req.longitude:
+                data["honest_note"] = (
+                    "No verified nearby restaurants were returned for your current GPS location while live Places lookup is unavailable, "
+                    "and curated Bengaluru eateries are >25 km away. Try naming a Bengaluru locality (e.g. 'restaurants near Indiranagar')!"
+                )
+
         data["places"] = places
         params["location"] = loc
         params["poi_type"] = cat
@@ -5809,9 +5942,12 @@ def chatbot_query(req: ChatbotRequest):
                 source=source,
                 destination=destination,
                 time=_fmt(dep_time),
-                preference=params.get("optimization") or session.optimization or "cost"
+                preference=params.get("optimization") or session.optimization or "cost",
+                passengers=passengers,
             ))
             compare_results = dict(comp_resp.get("results", {}))
+            if passengers > 1:
+                compare_results.pop("bike", None)
 
             # Extract ride-hailing breakdown from cab estimates
             all_ests = compare_results.get("cab", {}).get("all_estimates", [])
@@ -5847,6 +5983,8 @@ def chatbot_query(req: ChatbotRequest):
 
             modes_data = []
             for mode, mdata in compare_results.items():
+                if passengers > 1 and mode in ("bike", "scooter"):
+                    continue
                 if mdata.get("available"):
                     modes_data.append({
                         "mode": mode,
@@ -6041,10 +6179,11 @@ def chatbot_query(req: ChatbotRequest):
             try:
                 from modes.bmtc.core.gtfs import get_route_stops
                 stops = get_route_stops(route_number) or []
-                dep_str = _fmt(dep_time + timedelta(minutes=10)) if isinstance(dep_time, datetime) else "05:30 AM"
-                buses = [
-                    {"route": route_number, "departure": dep_str, "time": len(stops) * 3, "frequency": "Every 15-20 mins"}
-                ]
+                if stops:
+                    dep_str = _fmt(dep_time + timedelta(minutes=10)) if isinstance(dep_time, datetime) else "05:30 AM"
+                    buses = [
+                        {"route": route_number, "departure": dep_str, "time": max(15, len(stops) * 3), "frequency": "Scheduled GTFS route"}
+                    ]
             except Exception:
                 pass
         elif source and destination:
@@ -6062,38 +6201,28 @@ def chatbot_query(req: ChatbotRequest):
                             "arrival": b.get("arrival_time"),
                             "time": b.get("duration", 45),
                             "fare": b.get("fare", 25),
-                            "frequency": "Every 10-15 mins"
+                            "frequency": "Direct GTFS match"
                         })
             except Exception:
                 pass
 
-            # Fast corridor lookup if no direct timetable entries in GTFS
+            # Grounded BMTC planner fallback (direct or verified transfer route — never fabricated route lists!)
             if not buses:
-                src_l = source.lower()
-                dst_l = destination.lower()
-                corridor_routes = ["BMTC 356", "BMTC 360-B", "BMTC V-356 (Vajra AC)"]
-                if ("hosa" in src_l or "electronic" in src_l) and ("majestic" in dst_l or "kempegowda" in dst_l):
-                    corridor_routes = ["356", "360-B", "V-356 (Vajra AC)", "356-M"]
-                elif ("majestic" in src_l or "kempegowda" in src_l) and ("hosa" in dst_l or "electronic" in dst_l):
-                    corridor_routes = ["356", "360-B", "V-356 (Vajra AC)", "356-M"]
-                elif "indiranagar" in src_l or "indiranagar" in dst_l:
-                    corridor_routes = ["138", "139", "314", "335"]
-                elif "silk board" in src_l or "silk board" in dst_l:
-                    corridor_routes = ["356", "360", "G-4", "500-D"]
-                elif "banashankari" in src_l or "banashankari" in dst_l:
-                    corridor_routes = ["210", "215", "V-215 (Vajra AC)"]
-                elif "whitefield" in src_l or "whitefield" in dst_l:
-                    corridor_routes = ["335-E (Vajra AC)", "500-D", "317"]
-
-                for i, r in enumerate(corridor_routes[:4]):
-                    mins_ahead = 5 + (i * 12)
-                    buses.append({
-                        "route": r,
-                        "departure": _fmt(dep_time + timedelta(minutes=mins_ahead)),
-                        "time": 50,
-                        "fare": 30 if "vajra" in r.lower() or "ac" in r.lower() else 25,
-                        "frequency": "Every 10-15 mins"
-                    })
+                try:
+                    b_res = bmtc_plan(JourneyRequest(source=source, destination=destination, time=_fmt(dep_time)))
+                    if b_res.get("available"):
+                        for seg in (b_res.get("segments") or []):
+                            if seg.get("type") == "bmtc" and seg.get("route"):
+                                buses.append({
+                                    "route": seg.get("route"),
+                                    "departure": seg.get("departure") or b_res.get("departure") or _fmt(dep_time),
+                                    "arrival": seg.get("arrival") or b_res.get("arrival"),
+                                    "time": b_res.get("time", 0),
+                                    "fare": b_res.get("cost", 0),
+                                    "frequency": "Planned GTFS connection",
+                                })
+                except Exception:
+                    pass
 
         data["route_number"] = route_number
         data["source"] = source
@@ -6112,12 +6241,30 @@ def chatbot_query(req: ChatbotRequest):
     # ── multi_stop_itinerary ──────────────────────────────────────────────────
     elif intent == "multi_stop_itinerary":
         waypoints = params.get("waypoints") or []
-        source = params.get("source") or (waypoints[0] if waypoints else "Hosakerehalli")
+        source = params.get("source") or (session.origin["name"] if session.origin else None) or (waypoints[0] if waypoints else "Majestic")
+        start_t = params.get("start_time") or dep_time
+        end_t = params.get("end_time")
+        include_ret = params.get("return_home", True)
+        time_prefs = params.get("time_preferences") or {}
         tools = TravelTools(ALL_STOPS, _metro_stations, _POI_NAMES)
-        itinerary_res = tools.plan_multi_stop_trip(origin=source, waypoints=waypoints, start_time=dep_time)
+        itinerary_res = tools.plan_multi_stop_trip(
+            origin=source,
+            waypoints=waypoints,
+            start_time=start_t,
+            end_time=end_t,
+            include_return=include_ret,
+            time_preferences=time_prefs,
+        )
         data.update(itinerary_res)
         if itinerary_res.get("legs"):
-            embedded_data = {"itinerary": itinerary_res["legs"], "total_cost": itinerary_res.get("total_cost", 0), "waypoints": waypoints}
+            embedded_data = {
+                "itinerary": itinerary_res["legs"],
+                "total_cost": itinerary_res.get("total_cost", 0),
+                "waypoints": itinerary_res.get("waypoints", waypoints),
+                "feasible": itinerary_res.get("feasible", True),
+                "final_arrival_time": itinerary_res.get("final_arrival_time"),
+                "feasibility_warnings": itinerary_res.get("feasibility_warnings", []),
+            }
 
     # Update session context state with resolved parameters
     if params.get("source"):
@@ -6129,15 +6276,25 @@ def chatbot_query(req: ChatbotRequest):
         session.set_recommendations(formatted_recs)
 
     text_response = engine.format_response(intent, params, data)
+    if passengers > 1 and intent in ("journey_time", "journey_cost", "possible_ways") and data.get("options"):
+        text_response = f"{text_response.rstrip()}\nNote: Group of {passengers} passengers — 1-seater bike/moto options are automatically excluded."
 
-    # ── RAG Grounding Pipeline (Section 5 Grounded Architecture) ───────────
+    # ── RIAR Grounding & Knowledge Enrichment (Never Overwrite Verified Computed Outputs) ─
     from rag_engine import rag_assistant
 
-    user_id = req.user_id if hasattr(req, "user_id") and req.user_id else 1
-    is_glovebox_query = intent in ("glovebox_query", "garage_query") or any(k in processed_message.lower() for k in [
-        "license", "driving license", "dl expiry", "insurance", "rc book", "puc", "glovebox",
-        "my vehicle", "my car", "my bike", "in my garage", "saved document", "saved doc"
-    ])
+    t_low_chk = processed_message.lower()
+    has_drive_verb = any(k in t_low_chk for k in ["drive my", "take my", "ride my", "go by"]) and bool(params.get("destination"))
+    is_glovebox_query = (not has_drive_verb) and (
+        intent in ("glovebox_query", "garage_query")
+        or any(k in t_low_chk for k in [
+            "license", "driving license", "dl expiry", "insurance", "rc book", "puc", "glovebox",
+            "saved document", "saved doc", "in my garage",
+        ])
+    )
+
+    clarification_opts: List[str] = []
+    feature_action = None
+    needs_clarification = intent in ("clarification", "clarify_location")
 
     if is_glovebox_query:
         intent = "glovebox_query"
@@ -6146,7 +6303,7 @@ def chatbot_query(req: ChatbotRequest):
             intent=intent,
             params=params,
             user_id=user_id,
-            history=req.history
+            history=req.history,
         )
         text_response = rag_res["answer"]
         data["documents"] = rag_res["retrieved_data"].get("documents", [])
@@ -6154,24 +6311,59 @@ def chatbot_query(req: ChatbotRequest):
         embedded_data = {
             "type": "glovebox_docs",
             "documents": data["documents"],
-            "vehicles": data["vehicles"]
+            "vehicles": data["vehicles"],
         }
+        feature_action = {"type": "open_page", "page": "dashboard", "tab": "glovebox", "label": "Open Cloud Glovebox & Garage"}
     else:
-        # Pass computed itinerary / GTFS facts to RAG assistant
         rag_res = rag_assistant.execute_rag_pipeline(
             query=processed_message,
             intent=intent,
             params=params,
             itinerary_data=data,
             user_id=user_id,
-            history=req.history
+            history=req.history,
         )
-        if rag_res.get("used_llm"):
-            text_response = rag_res["answer"]
-        elif intent in ("general", "bus_schedule_query", "general_transit_qa") and rag_res.get("answer"):
-            text_response = rag_res["answer"]
+        # Keep deterministic verified route/cost/time/schedule/POI text exact.
+        # Only use RAG answer for bus_schedule_query (GTFS stops/timings) or grounded general QA.
+        if intent == "bus_schedule_query":
+            if not buses and not stops and not (rag_res.get("retrieved_data", {}).get("timetable", {}).get("available")):
+                needs_clarification = True
+                clarification_opts = ["Give me the schedule for route 356", "Track bus 500-D live", "Buses from Majestic to Silk Board"]
+                target_label = route_number or f"{params.get('source') or 'origin'} to {params.get('destination') or 'destination'}"
+                text_response = (
+                    f"I could not find a direct GTFS timetable match for {target_label}. "
+                    "Please double-check the route number or pick two BMTC hubs to check transfer connections."
+                )
+            elif rag_res.get("answer") and (stops or buses or rag_res.get("retrieved_data", {}).get("timetable", {}).get("available")):
+                text_response = rag_res["answer"]
+        elif intent in ("general", "general_transit_qa"):
+            k_facts = rag_res.get("knowledge_facts") or []
+            if k_facts and rag_res.get("answer"):
+                text_response = rag_res["answer"]
+            else:
+                needs_clarification = True
+                intent = "clarification"
+                clarification_opts = [
+                    "Compare routes from Majestic to Whitefield",
+                    "Track bus 500-D live",
+                    "Pink Line Metro operational stations",
+                    "Show my Ride Calendar",
+                ]
+                text_response = (
+                    "I want to make sure I give you verified BengaluruGo results rather than guessing. "
+                    "Could you clarify which journey, live BMTC bus, Metro line, Ride Calendar reminder, or Glovebox document you need?"
+                )
         elif not text_response and rag_res.get("answer"):
             text_response = rag_res["answer"]
+
+        if not feature_action and params.get("source") and params.get("destination") and intent in ("journey_time", "journey_cost", "possible_ways", "ride_cost", "multimodal_journey", "ac_bus_available"):
+            feature_action = {
+                "type": "plan_route",
+                "source": params.get("source"),
+                "destination": params.get("destination"),
+                "passengers": passengers,
+                "label": "Open Route in Planner",
+            }
 
     serialized_params = {}
     for k, v in params.items():
@@ -6183,13 +6375,13 @@ def chatbot_query(req: ChatbotRequest):
     dur_ms = (time.time() - st_time) * 1000.0
     PerformanceMetricsTracker().record_query(dur_ms)
 
-    suggested = [
+    suggested = clarification_opts or [
         "Cheapest route",
         "Fastest route",
-        "Next bus timing",
-        "Compare with cab",
-        "Less walking",
-        "Plan 3-stop day trip"
+        "Track bus 500-D live",
+        "Smart suggestions",
+        "Show my Ride Calendar",
+        "Plan 3-stop day trip",
     ]
 
     return {
@@ -6198,17 +6390,26 @@ def chatbot_query(req: ChatbotRequest):
         "answer": text_response,
         "response": text_response,
         "rag_grounded": True,
-        "grounded_sources": rag_res.get("knowledge_facts") or [],
+        "grounded_sources": rag_res.get("knowledge_facts") or [f"riar:verified:{intent}"],
         "retrieval_ms": rag_res.get("retrieval_latency_ms", 0.0),
         "intent": intent,
-        "needs_clarification": (intent in ("clarification", "clarify_location")),
+        "needs_clarification": needs_clarification,
+        "clarification_options": clarification_opts,
         "resolved_context": session.to_dict(),
         "journeys": data.get("options") or session.last_recommendations or [],
         "warnings": data.get("warnings") or [],
         "suggested_followups": suggested,
         "performance_metrics": PerformanceMetricsTracker().get_metrics_summary(),
         "parameters": serialized_params,
-        "embedded_data": embedded_data
+        "embedded_data": embedded_data,
+        "feature_action": feature_action,
+        "riar_trace": {
+            "architecture": "RIAR",
+            "retrieve": riar_retrieve_meta,
+            "interpret": {"intent": intent, "status": "clarification_required" if needs_clarification else "confident"},
+            "act": {"executed": not needs_clarification, "has_embedded_data": bool(embedded_data)},
+            "respond": {"grounded": True, "clarification": needs_clarification},
+        },
     }
 
 
@@ -6218,14 +6419,16 @@ def get_chatbot_metrics():
 
 
 @app.post("/api/chatbot/rag")
-def chatbot_rag_endpoint(req: ChatbotRequest):
+def chatbot_rag_endpoint(req: ChatbotRequest, authorization: Optional[str] = Header(None)):
     """
     Dedicated in-memory RAG endpoint executing indexed GTFS retrieval,
     Glovebox vault lookup, and Grounded LLaMA 3.3 generation.
     """
     from rag_engine import rag_assistant
+    from riar_engine import _resolve_user_from_auth
 
-    user_id = req.user_id if hasattr(req, "user_id") and req.user_id else 1
+    auth_hdr = authorization if isinstance(authorization, str) else None
+    user_id, _ = _resolve_user_from_auth(auth_hdr, getattr(req, "user_id", 1))
     engine = ChatbotEngine(
         bmtc_stops=ALL_STOPS, metro_stations=_metro_stations,
         all_vehicles=_all_vehicles, poi_names=_POI_NAMES,
@@ -6259,10 +6462,10 @@ def chatbot_rag_endpoint(req: ChatbotRequest):
 # ── User Auth, Garage, and Document Library Endpoints ──────────────────────
 import shutil
 from fastapi.staticfiles import StaticFiles
-from db import get_db, User, Journey, Vehicle, Document, ScheduledRide, init_db
+from db import get_db, User, Journey, Vehicle, Document, ScheduledRide, USER_DOC_RESERVED_QUOTA_BYTES, init_db
 from auth import hash_password, verify_password, create_access_token, get_current_user, decode_access_token
 from sqlalchemy.orm import Session
-from fastapi import Depends, UploadFile, File, Form, Header
+from fastapi import Depends, UploadFile, File, Form, Header, Response
 
 # Ensure newly added tables (e.g. scheduled_rides) exist even without FastAPI lifespan hooks
 init_db()
@@ -6292,6 +6495,24 @@ class JourneySaveRequest(BaseModel):
     date: str
     is_saved: Optional[bool] = False
     custom_name: Optional[str] = None
+
+class JourneyCompleteGpsRequest(BaseModel):
+    from_stop: str
+    to_stop: str
+    mode: str
+    cost: int
+    duration: int
+    distance: float
+    date: Optional[str] = None
+    src_lat: Optional[float] = None
+    src_lng: Optional[float] = None
+    dst_lat: Optional[float] = None
+    dst_lng: Optional[float] = None
+    gps_start_lat: float
+    gps_start_lng: float
+    gps_end_lat: float
+    gps_end_lng: float
+    gps_traveled_km: Optional[float] = 0.0
 
 class VehicleAddRequest(BaseModel):
     name: str
@@ -6371,11 +6592,120 @@ def save_user_journey(req: JourneySaveRequest, current_user: User = Depends(get_
         distance=req.distance,
         date=req.date,
         is_saved=req.is_saved if req.is_saved is not None else False,
-        custom_name=req.custom_name
+        custom_name=req.custom_name,
+        is_completed=False,
+        gps_verified=False,
     )
     db.add(journey)
     db.commit()
     return {"status": "success", "journey_id": journey.id}
+
+@app.post("/api/user/journey/complete-gps")
+def complete_journey_gps(
+    req: JourneyCompleteGpsRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Record a journey as COMPLETED only after verifying real GPS progression
+    from the journey's source coordinates to destination coordinates.
+    """
+    src_ref = (
+        (req.src_lat, req.src_lng)
+        if req.src_lat is not None and req.src_lng is not None
+        else (parse_coords(req.from_stop) or get_stop_coords(req.from_stop))
+    )
+    dst_ref = (
+        (req.dst_lat, req.dst_lng)
+        if req.dst_lat is not None and req.dst_lng is not None
+        else (parse_coords(req.to_stop) or get_stop_coords(req.to_stop))
+    )
+    if not src_ref or not dst_ref:
+        raise HTTPException(
+            status_code=400,
+            detail="Origin/destination coordinates could not be verified for GPS completion.",
+        )
+
+    start_to_src_km = _haversine_km(req.gps_start_lat, req.gps_start_lng, src_ref[0], src_ref[1])
+    end_to_dst_km = _haversine_km(req.gps_end_lat, req.gps_end_lng, dst_ref[0], dst_ref[1])
+    gps_disp_km = _haversine_km(req.gps_start_lat, req.gps_start_lng, req.gps_end_lat, req.gps_end_lng)
+    route_span_km = _haversine_km(src_ref[0], src_ref[1], dst_ref[0], dst_ref[1])
+
+    if start_to_src_km > 0.65:
+        raise HTTPException(
+            status_code=400,
+            detail=f"GPS start location is {round(start_to_src_km, 2)} km from origin (must start within 0.65 km).",
+        )
+    if end_to_dst_km > 0.35:
+        raise HTTPException(
+            status_code=400,
+            detail=f"GPS has not reached destination yet ({round(end_to_dst_km, 2)} km away; must be within 0.35 km).",
+        )
+    if route_span_km > 0.12 and max(gps_disp_km, float(req.gps_traveled_km or 0.0)) < 0.05:
+        raise HTTPException(
+            status_code=400,
+            detail="Insufficient GPS movement detected from source to destination.",
+        )
+
+    now_dt = datetime.now()
+    iso_today = _normalize_journey_iso_date(req.date or now_dt.strftime("%Y-%m-%d"))
+
+    # Deduplicate rapid retries within 2 minutes for the exact same corridor & mode
+    recent_completed = (
+        db.query(Journey)
+        .filter(
+            Journey.user_id == current_user.id,
+            Journey.is_completed == True,  # noqa: E712
+            Journey.from_stop == req.from_stop,
+            Journey.to_stop == req.to_stop,
+            Journey.mode == (req.mode or "bmtc"),
+            Journey.date == iso_today,
+        )
+        .order_by(Journey.id.desc())
+        .first()
+    )
+    if recent_completed and recent_completed.completed_at:
+        try:
+            prev_dt = datetime.fromisoformat(recent_completed.completed_at)
+            if (now_dt - prev_dt).total_seconds() < 120:
+                return {
+                    "status": "already_completed",
+                    "journey_id": recent_completed.id,
+                    "gps_verified": True,
+                }
+        except ValueError:
+            pass
+
+    journey = Journey(
+        user_id=current_user.id,
+        from_stop=req.from_stop,
+        to_stop=req.to_stop,
+        mode=(req.mode or "bmtc").lower(),
+        cost=max(0, int(req.cost or 0)),
+        duration=max(0, int(req.duration or 0)),
+        distance=round(float(req.distance or route_span_km or 0.0), 2),
+        date=iso_today,
+        is_saved=False,
+        custom_name=None,
+        is_completed=True,
+        gps_verified=True,
+        gps_start_lat=float(req.gps_start_lat),
+        gps_start_lng=float(req.gps_start_lng),
+        gps_end_lat=float(req.gps_end_lat),
+        gps_end_lng=float(req.gps_end_lng),
+        completed_at=now_dt.isoformat(),
+    )
+    db.add(journey)
+    db.commit()
+    db.refresh(journey)
+    return {
+        "status": "completed",
+        "journey_id": journey.id,
+        "gps_verified": True,
+        "mode": journey.mode,
+        "cost": journey.cost,
+        "date": journey.date,
+    }
 
 @app.delete("/api/user/journey/{journey_id}")
 def delete_user_journey(journey_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -6392,8 +6722,17 @@ def get_user_calendar(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Return journeys taken and scheduled ride reminders/notes grouped cleanly for the calendar UI."""
-    journeys = db.query(Journey).filter(Journey.user_id == current_user.id).order_by(Journey.id.desc()).all()
+    """Return GPS-verified completed journeys and scheduled ride reminders/notes grouped cleanly for the calendar UI."""
+    journeys = (
+        db.query(Journey)
+        .filter(
+            Journey.user_id == current_user.id,
+            Journey.is_completed == True,  # noqa: E712
+            Journey.gps_verified == True,  # noqa: E712
+        )
+        .order_by(Journey.id.desc())
+        .all()
+    )
     reminders = (
         db.query(ScheduledRide)
         .filter(ScheduledRide.user_id == current_user.id)
@@ -6422,6 +6761,9 @@ def get_user_calendar(
             "date": j.date,
             "iso_date": iso,
             "is_saved": bool(j.is_saved),
+            "is_completed": bool(j.is_completed),
+            "gps_verified": bool(j.gps_verified),
+            "completed_at": j.completed_at,
             "custom_name": j.custom_name,
         })
 
@@ -6536,19 +6878,58 @@ def delete_calendar_reminder(
 @app.get("/api/user/dashboard")
 def get_user_dashboard(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     journeys = db.query(Journey).filter(Journey.user_id == current_user.id).order_by(Journey.id.desc()).all()
-    
-    # Separate search history and user-saved routes (which require custom_name)
-    saved_routes = [j for j in journeys if j.is_saved and j.custom_name]
-    recent_searches = [j for j in journeys if not (j.is_saved and j.custom_name)]
-    
-    total_saved_routes = len(saved_routes)
-    total_cost = sum(j.cost for j in saved_routes)
-    avg_cost = int(total_cost / total_saved_routes) if total_saved_routes > 0 else 0
-    
-    # Savings calculation based on saved routes
-    money_saved = sum(150 if j.mode in ("bmtc", "metro") else 0 for j in saved_routes)
-    time_saved_hr = round(sum(0.5 if j.mode == "metro" else 0.2 if j.mode == "bmtc" else 0 for j in saved_routes), 1)
-    
+
+    # Strictly separate: GPS-verified completed journeys vs bookmarked routes vs searches
+    completed_journeys = [
+        j for j in journeys
+        if bool(getattr(j, "is_completed", False)) and bool(getattr(j, "gps_verified", False))
+    ]
+    saved_routes = [
+        j for j in journeys
+        if j.is_saved and j.custom_name and not bool(getattr(j, "is_completed", False))
+    ]
+    recent_searches = [
+        j for j in journeys
+        if not bool(getattr(j, "is_completed", False)) and not (j.is_saved and j.custom_name)
+    ]
+
+    total_completed = len(completed_journeys)
+    total_spent = sum(int(j.cost or 0) for j in completed_journeys)
+    avg_cost = int(total_spent / total_completed) if total_completed > 0 else 0
+
+    spent_by_mode = {}
+    completed_by_mode = {}
+    for j in completed_journeys:
+        mk = (j.mode or "bmtc").lower()
+        spent_by_mode[mk] = spent_by_mode.get(mk, 0) + int(j.cost or 0)
+        completed_by_mode[mk] = completed_by_mode.get(mk, 0) + 1
+
+    # Savings calculation strictly from GPS-completed public transit / zero-emission journeys
+    money_saved = sum(150 if j.mode in ("bmtc", "metro", "walk") else 0 for j in completed_journeys)
+    time_saved_hr = round(sum(0.5 if j.mode == "metro" else 0.2 if j.mode == "bmtc" else 0 for j in completed_journeys), 1)
+    total_co2_saved = round(
+        sum((float(j.distance or 0.0) * 0.105) if j.mode in ("bmtc", "metro", "multimodal", "walk") else 0.0 for j in completed_journeys),
+        1,
+    )
+
+    completed_list = [
+        {
+            "id": j.id,
+            "from": j.from_stop,
+            "from_stop": j.from_stop,
+            "to": j.to_stop,
+            "to_stop": j.to_stop,
+            "mode": j.mode,
+            "cost": j.cost,
+            "duration": j.duration,
+            "distance": j.distance,
+            "date": j.date,
+            "gps_verified": bool(j.gps_verified),
+            "completed_at": j.completed_at,
+        }
+        for j in completed_journeys
+    ]
+
     recent_list = []
     for j in recent_searches[:5]:
         recent_list.append({
@@ -6562,7 +6943,7 @@ def get_user_dashboard(current_user: User = Depends(get_current_user), db: Sessi
             "duration": j.duration,
             "date": j.date
         })
-        
+
     saved_list = []
     for j in saved_routes[:6]:
         saved_list.append({
@@ -6577,16 +6958,23 @@ def get_user_dashboard(current_user: User = Depends(get_current_user), db: Sessi
             "date": j.date,
             "custom_name": j.custom_name
         })
-        
+
     stats = [
-        {"label": "Journeys", "val": str(total_saved_routes), "icon": "mappin", "color": "#f97316"},
-        {"label": "Saved", "val": f"₹{money_saved}", "icon": "trend", "color": "#8b5cf6"},
+        {"label": "Completed Rides", "val": str(total_completed), "icon": "check", "color": "#10b981"},
+        {"label": "Amount Spent", "val": f"₹{total_spent}", "icon": "bolt", "color": "#7c3aed"},
         {"label": "Time saved", "val": f"{time_saved_hr} hr" if time_saved_hr > 0 else "0 hr", "icon": "clock", "color": "#f59e0b"},
-        {"label": "Avg cost", "val": f"₹{avg_cost}", "icon": "now", "color": "#10b981"}
+        {"label": "Avg cost", "val": f"₹{avg_cost}", "icon": "now", "color": "#06b6d4"}
     ]
-    
+
     return {
         "stats": stats,
+        "total_completed": total_completed,
+        "total_spent": total_spent,
+        "spent_by_mode": spent_by_mode,
+        "completed_by_mode": completed_by_mode,
+        "money_saved": money_saved,
+        "total_co2_saved": total_co2_saved,
+        "completed_journeys": completed_list,
         "recent": recent_list,
         "recent_searches": recent_list,
         "saved": saved_list,
@@ -6619,6 +7007,51 @@ def delete_user_vehicle(vehicle_id: int, current_user: User = Depends(get_curren
     db.commit()
     return {"status": "success"}
 
+def _upload_doc_to_cloud_bucket(user_id: int, safe_filename: str, content: bytes, media_type: str) -> Optional[str]:
+    """Optional S3 / Cloudflare R2 cloud object upload when CLOUD_S3_BUCKET is configured."""
+    bucket = (os.environ.get("CLOUD_S3_BUCKET") or "").strip()
+    if not bucket:
+        return None
+    try:
+        import boto3
+        endpoint = (os.environ.get("CLOUD_S3_ENDPOINT") or "").strip() or None
+        s3 = boto3.client("s3", endpoint_url=endpoint)
+        key = f"glovebox/user_{user_id}/{safe_filename}"
+        s3.put_object(Bucket=bucket, Key=key, Body=content, ContentType=media_type)
+        public_base = (os.environ.get("CLOUD_PUBLIC_BASE_URL") or "").strip().rstrip("/")
+        if public_base:
+            return f"{public_base}/{key}"
+        return f"s3://{bucket}/{key}"
+    except Exception as exc:
+        print(f"[CloudVault] S3 upload fallback to Cloud DB: {exc}")
+        return None
+
+
+def _compute_user_doc_quota(documents: list[Document]) -> dict:
+    used_bytes = sum(max(0, int(getattr(d, "file_size_bytes", 0) or 0)) for d in documents)
+    reserved_bytes = USER_DOC_RESERVED_QUOTA_BYTES
+    remaining_bytes = max(0, reserved_bytes - used_bytes)
+    used_pct = min(100.0, round((used_bytes / reserved_bytes) * 100.0, 1)) if reserved_bytes > 0 else 0.0
+    storage_label = "Cloud S3 + DB Vault" if os.environ.get("CLOUD_S3_BUCKET") else "Cloud DB Vault (Web & App Synced)"
+    return {
+        "reserved_bytes": reserved_bytes,
+        "used_bytes": used_bytes,
+        "remaining_bytes": remaining_bytes,
+        "reserved_mb": round(reserved_bytes / (1024 * 1024), 2),
+        "used_mb": round(used_bytes / (1024 * 1024), 2),
+        "remaining_mb": round(remaining_bytes / (1024 * 1024), 2),
+        "used_percent": used_pct,
+        "document_count": len(documents),
+        "storage_provider": storage_label,
+    }
+
+
+@app.get("/api/user/documents/quota")
+def get_user_document_quota(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    documents = db.query(Document).filter(Document.user_id == current_user.id).all()
+    return _compute_user_doc_quota(documents)
+
+
 @app.get("/api/user/documents")
 def get_user_documents(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     documents = db.query(Document).filter(Document.user_id == current_user.id).all()
@@ -6628,7 +7061,13 @@ def get_user_documents(current_user: User = Depends(get_current_user), db: Sessi
             "doc_type": d.doc_type,
             "doc_number": d.doc_number,
             "expiry_date": d.expiry_date,
-            "file_path": d.file_path
+            "file_path": d.file_path,
+            "file_size_bytes": int(getattr(d, "file_size_bytes", 0) or 0),
+            "mime_type": getattr(d, "mime_type", None) or "application/octet-stream",
+            "storage_provider": getattr(d, "storage_provider", None) or "cloud_db",
+            "cloud_url": getattr(d, "cloud_url", None),
+            "uploaded_at": getattr(d, "uploaded_at", None),
+            "download_url": f"/api/user/documents/{d.id}/file",
         }
         for d in documents
     ]
@@ -6642,34 +7081,89 @@ async def add_user_document(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    raw_bytes = await file.read()
+    file_size = len(raw_bytes)
+    if file_size == 0:
+        raise HTTPException(status_code=400, detail="Uploaded document file is empty.")
+
+    user_docs = db.query(Document).filter(Document.user_id == current_user.id).all()
+    existing = next((d for d in user_docs if d.doc_type == doc_type), None)
+    used_excluding = sum(
+        max(0, int(getattr(d, "file_size_bytes", 0) or 0))
+        for d in user_docs
+        if not existing or d.id != existing.id
+    )
+    if used_excluding + file_size > USER_DOC_RESERVED_QUOTA_BYTES:
+        rem_mb = round(max(0, USER_DOC_RESERVED_QUOTA_BYTES - used_excluding) / (1024 * 1024), 2)
+        res_mb = round(USER_DOC_RESERVED_QUOTA_BYTES / (1024 * 1024), 2)
+        raise HTTPException(
+            status_code=413,
+            detail=f"Cloud vault quota exceeded ({res_mb} MB reserved per user; {rem_mb} MB remaining).",
+        )
+
     uploads_dir = os.path.join(_HERE, "uploads")
     os.makedirs(uploads_dir, exist_ok=True)
-    
-    file_ext = os.path.splitext(file.filename)[1]
-    safe_filename = f"user_{current_user.id}_{doc_type.lower()}{file_ext}"
+
+    import re
+    clean_type = re.sub(r"[^a-z0-9_]+", "_", doc_type.lower()).strip("_") or "document"
+    file_ext = os.path.splitext(file.filename or "")[1].lower() or ".bin"
+    safe_filename = f"user_{current_user.id}_{clean_type}{file_ext}"
     file_dest = os.path.join(uploads_dir, safe_filename)
-    
+
     with open(file_dest, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-        
-    existing = db.query(Document).filter(Document.user_id == current_user.id, Document.doc_type == doc_type).first()
+        buffer.write(raw_bytes)
+
+    ext_mime = {
+        ".pdf": "application/pdf",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+        ".txt": "text/plain",
+    }
+    media_type = file.content_type or ext_mime.get(file_ext, "application/octet-stream")
+    cloud_url = _upload_doc_to_cloud_bucket(current_user.id, safe_filename, raw_bytes, media_type)
+    provider = "s3" if cloud_url else "cloud_db"
+    now_iso = datetime.now().isoformat()
+
     if existing:
         existing.doc_number = doc_number
         existing.expiry_date = expiry_date
         existing.file_path = f"/uploads/{safe_filename}"
+        existing.file_size_bytes = file_size
+        existing.mime_type = media_type
+        existing.file_data = raw_bytes
+        existing.cloud_url = cloud_url
+        existing.storage_provider = provider
+        existing.uploaded_at = now_iso
         db.commit()
-        return {"status": "success", "document_id": existing.id}
+        doc_id = existing.id
     else:
         doc = Document(
             user_id=current_user.id,
             doc_type=doc_type,
             doc_number=doc_number,
             expiry_date=expiry_date,
-            file_path=f"/uploads/{safe_filename}"
+            file_path=f"/uploads/{safe_filename}",
+            file_size_bytes=file_size,
+            mime_type=media_type,
+            file_data=raw_bytes,
+            cloud_url=cloud_url,
+            storage_provider=provider,
+            uploaded_at=now_iso,
         )
         db.add(doc)
         db.commit()
-        return {"status": "success", "document_id": doc.id}
+        db.refresh(doc)
+        doc_id = doc.id
+
+    all_docs = db.query(Document).filter(Document.user_id == current_user.id).all()
+    return {
+        "status": "success",
+        "document_id": doc_id,
+        "storage_provider": provider,
+        "quota": _compute_user_doc_quota(all_docs),
+    }
 
 @app.delete("/api/user/documents/{doc_id}")
 def delete_user_document(doc_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -6718,10 +7212,6 @@ def get_user_document_file(
         raise HTTPException(status_code=404, detail="Document not found")
 
     filename = doc.file_path.split("/")[-1]
-    file_full = os.path.join(_HERE, "uploads", filename)
-    if not os.path.exists(file_full):
-        raise HTTPException(status_code=404, detail="File on disk not found")
-
     ext = os.path.splitext(filename)[1].lower()
     media_map = {
         ".pdf": "application/pdf",
@@ -6732,7 +7222,28 @@ def get_user_document_file(
         ".svg": "image/svg+xml",
         ".txt": "text/plain"
     }
-    media_type = media_map.get(ext, "application/octet-stream")
+    media_type = getattr(doc, "mime_type", None) or media_map.get(ext, "application/octet-stream")
+
+    # Prefer cloud DB binary blob so uploads persist seamlessly across web, app, and server restarts
+    raw_blob = getattr(doc, "file_data", None)
+    if raw_blob:
+        return Response(
+            content=bytes(raw_blob),
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f"inline; filename=\"{filename}\"",
+                "Access-Control-Allow-Origin": "*",
+            },
+        )
+
+    cloud_url = getattr(doc, "cloud_url", None)
+    if cloud_url and str(cloud_url).startswith("http"):
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(cloud_url)
+
+    file_full = os.path.join(_HERE, "uploads", filename)
+    if not os.path.exists(file_full):
+        raise HTTPException(status_code=404, detail="File not found in cloud vault or disk")
 
     from fastapi.responses import FileResponse
     return FileResponse(
@@ -6944,7 +7455,7 @@ def get_ride_metro_lines(direction: str = "forward"):
     purple = ["Challaghatta", "Kengeri", "Mysore Road", "Vijayanagar", "Majestic", "MG Road", "Indiranagar", "Baiyappanahalli", "KR Pura", "Whitefield (Kadugodi)"]
     green = ["Silk Institute", "Yelachenahalli", "Banashankari", "Jayanagar", "Majestic", "Malleshwaram", "Yeshwanthpur", "Nagasandra", "Madavara"]
     yellow = ["R.V. Road", "Jayadeva Hospital", "BTM Layout", "Central Silk Board", "Bommanahalli", "Electronic City", "Infosys Foundation Konappana Agrahara", "Hebbagodi", "Bommasandra"]
-    pink = ["Kalena Agrahara", "Hulimavu", "IIM Bangalore", "JP Nagar 4th Phase", "Jayadeva Hospital", "Tavarekere", "Dairy Circle", "Lakkasandra", "Langford Town", "National Military School", "MG Road", "Shivajinagar", "Cantonment", "Pottery Town", "Tannery Road", "Venkateshpura", "Kadugondanahalli", "Nagawara"]
+    pink = ["Kalena Agrahara", "Hulimavu", "IIM Bangalore", "JP Nagar 4th Phase", "Jayadeva Hospital", "Tavarekere"]
 
     is_rev = direction.lower() in ("return", "reverse", "rev", "backward", "down")
 

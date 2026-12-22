@@ -184,7 +184,7 @@ export default function RideCalendarView({
               📅 Journey Calendar & Ride Reminders
             </div>
             <div style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>
-              Click any date to review rides taken that day or schedule future ride notes & reminders
+              Click any date to inspect GPS-completed rides taken that day or schedule future ride notes & reminders
             </div>
           </div>
         </div>
@@ -483,7 +483,7 @@ export default function RideCalendarView({
           <div style={{ display: "flex", gap: 14, marginTop: 14, flexWrap: "wrap", fontSize: 11, color: C.muted, fontWeight: 700 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
               <span style={{ width: 9, height: 9, borderRadius: 3, background: "#10b981" }} />
-              Journeys Taken
+              Completed Journeys (GPS Verified)
             </span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
               <span style={{ width: 9, height: 9, borderRadius: 3, background: "#f59e0b" }} />
@@ -521,10 +521,10 @@ export default function RideCalendarView({
               <div style={{ fontSize: 12, color: C.muted, padding: "12px 0" }}>Syncing calendar rides…</div>
             ) : (
               <>
-                {/* 1. Journeys Taken on Selected Day */}
+                {/* 1. Completed Journeys on Selected Day (GPS Verified Only) */}
                 <div style={{ marginBottom: 16 }}>
                   <div style={{ fontSize: 11, fontWeight: 900, color: "#10b981", letterSpacing: "0.04em", marginBottom: 8 }}>
-                    🛣️ JOURNEYS TAKEN ({selectedJourneys.length})
+                    ✅ COMPLETED JOURNEYS ({selectedJourneys.length})
                   </div>
                   {selectedJourneys.length === 0 ? (
                     <div
@@ -537,7 +537,7 @@ export default function RideCalendarView({
                         color: C.muted,
                       }}
                     >
-                      No journeys recorded on this date.
+                      No GPS-completed journeys on this date. Start live navigation on a planned route from origin to destination to record a completed ride!
                     </div>
                   ) : (
                     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -559,20 +559,34 @@ export default function RideCalendarView({
                             }}
                           >
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                              <span
-                                style={{
-                                  fontSize: 10,
-                                  fontWeight: 900,
-                                  color: meta.color,
-                                  background: `${meta.color}18`,
-                                  padding: "2px 8px",
-                                  borderRadius: 999,
-                                }}
-                              >
-                                {meta.emoji} {j.custom_name || meta.label}
-                              </span>
+                              <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
+                                <span
+                                  style={{
+                                    fontSize: 10,
+                                    fontWeight: 900,
+                                    color: meta.color,
+                                    background: `${meta.color}18`,
+                                    padding: "2px 8px",
+                                    borderRadius: 999,
+                                  }}
+                                >
+                                  {meta.emoji} {j.custom_name || meta.label}
+                                </span>
+                                <span
+                                  style={{
+                                    fontSize: 9.5,
+                                    fontWeight: 800,
+                                    color: "#10b981",
+                                    background: "rgba(16, 185, 129, 0.14)",
+                                    padding: "2px 6px",
+                                    borderRadius: 999,
+                                  }}
+                                >
+                                  🛰️ GPS Verified
+                                </span>
+                              </div>
                               <span style={{ fontSize: 11, fontWeight: 800, color: C.muted }}>
-                                {j.cost > 0 ? `₹${j.cost}` : ""}{j.duration > 0 ? ` · ${j.duration} min` : ""}
+                                {j.cost >= 0 ? `₹${j.cost}` : ""}{j.duration > 0 ? ` · ${j.duration} min` : ""}
                               </span>
                             </div>
                             <div style={{ fontSize: 12.5, fontWeight: 800, color: C.text }}>

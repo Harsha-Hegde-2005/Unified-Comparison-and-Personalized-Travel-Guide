@@ -19,11 +19,11 @@ client = TestClient(app)
 
 def test_filter_cab_estimates_excludes_bikes_and_matches_capacity():
     sample = [
-        {"provider": "SwiftGo", "vehicle": "Bike", "vtype": "bike", "capacity": 1, "cost": 45, "cost_max": 50},
-        {"provider": "GoRide", "vehicle": "Moto", "vtype": "bike", "capacity": 1, "cost": 48, "cost_max": 52},
-        {"provider": "NammaMove", "vehicle": "Auto", "vtype": "auto", "capacity": 3, "cost": 120, "cost_max": 135},
-        {"provider": "SwiftCab", "vehicle": "Cab Mini", "vtype": "cab", "capacity": 4, "cost": 190, "cost_max": 210},
-        {"provider": "SwiftCab", "vehicle": "Cab XL", "vtype": "cab", "capacity": 6, "cost": 290, "cost_max": 320},
+        {"provider": "Rapido", "vehicle": "Bike", "vtype": "bike", "capacity": 1, "cost": 45, "cost_max": 50},
+        {"provider": "Ola", "vehicle": "Moto", "vtype": "bike", "capacity": 1, "cost": 48, "cost_max": 52},
+        {"provider": "Namma Yatri", "vehicle": "Auto", "vtype": "auto", "capacity": 3, "cost": 120, "cost_max": 135},
+        {"provider": "Uber", "vehicle": "Cab Mini", "vtype": "cab", "capacity": 4, "cost": 190, "cost_max": 210},
+        {"provider": "Uber", "vehicle": "Cab XL", "vtype": "cab", "capacity": 6, "cost": 290, "cost_max": 320},
     ]
 
     solo = _filter_cab_estimates_for_passengers(sample, 1)
@@ -102,8 +102,8 @@ def test_partner_insights_group_suggestions_no_bike():
             "time": 25,
             "cost": 150,
             "all_estimates": [
-                {"provider": "NammaMove", "vehicle": "Auto", "vtype": "auto", "capacity": 3, "cost": 150, "time": 25},
-                {"provider": "SwiftGo", "vehicle": "Bike", "vtype": "bike", "capacity": 1, "cost": 55, "time": 20},
+                {"provider": "Namma Yatri", "vehicle": "Auto", "vtype": "auto", "capacity": 3, "cost": 150, "time": 25},
+                {"provider": "Rapido", "vehicle": "Bike", "vtype": "bike", "capacity": 1, "cost": 55, "time": 20},
             ],
         },
         "car": {"available": True, "mode": "car", "time": 24, "cost": 90, "distance": 9.0, "vehicle_used": "Tata Tiago"},
@@ -112,6 +112,6 @@ def test_partner_insights_group_suggestions_no_bike():
     }
     insights = generate_partner_insights(results, passengers=3)
     cab_ins = next(i for i in insights if i["mode"] == "cab")
-    assert "NammaMove" in cab_ins["headline"]
-    assert "SwiftGo" not in cab_ins["headline"]
+    assert "Namma Yatri" in cab_ins["headline"]
+    assert "Rapido" not in cab_ins["headline"]
     assert "₹50/person" in cab_ins["headline"]

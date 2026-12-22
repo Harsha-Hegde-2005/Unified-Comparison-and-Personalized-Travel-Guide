@@ -28,7 +28,9 @@ TRAVEL_KEYWORDS: List[str] = [
     "cross", "nagar", "road", "circle", "junction", "bengaluru", "bangalore",
     "pass", "smart card", "terminal", "vayu vajra", "schedule", "timetable",
     "itinerary", "day trip", "visit", "destination", "way to", "ways", "option", "options",
-    "location", "locatoin", "where am i", "where i am", "my location", "current location", "gps", "license", "driving license", "dl", "insurance", "puc", "rc book", "rc", "glovebox", "garage", "vault", "document", "documents", "vehicles", "metro timings", "first train", "last train", "frequency", "headway", "tariff", "fares", "luggage", "smartcard"
+    "location", "locatoin", "where am i", "where i am", "my location", "current location", "gps", "license", "driving license", "dl", "insurance", "puc", "rc book", "rc", "glovebox", "garage", "vault", "document", "documents", "vehicles", "metro timings", "first train", "last train", "frequency", "headway", "tariff", "fares", "luggage", "smartcard",
+    "live bus", "track bus", "bus radar", "pink line", "purple line", "green line", "yellow line", "calendar", "reminder", "remind me", "upcoming ride", "completed ride", "dashboard", "spent", "expenses", "smart suggestion", "walkable", "storage quota", "reserved memory", "passengers", "friends", "slab",
+    "roam", "roam around", "bored", "hangout", "hang out", "places to", "explore", "turf", "bowling", "gym", "restuarant", "resturant", "restraunt", "trip plan"
 ]
 
 GREETING_KEYWORDS: List[str] = [

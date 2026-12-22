@@ -38,7 +38,7 @@ def generate_partner_insights(
 ) -> list[dict[str, Any]]:
     """
     Build up to 4 factual, verified promotional insights—one per mobility vertical:
-      1. cab        (NammaMove / GoRide / SwiftCab / SwiftGo — direct or Metro feeder synergy)
+      1. cab        (Namma Yatri / Ola / Uber / Rapido — direct or Metro feeder synergy)
       2. metro      (Namma Metro — congestion bypass & Smart Card value)
       3. bmtc       (BMTC Ordinary / Vajra AC — cost champion & live radar)
       4. car        (Own Vehicle / EV — fuel vs cab economics & time advantage)
@@ -79,7 +79,7 @@ def generate_partner_insights(
 
     insights: list[dict[str, Any]] = []
 
-    # ── 1. CAB & FEEDER PARTNERS (SwiftCab / NammaMove / GoRide / SwiftGo) ──
+    # ── 1. CAB & FEEDER PARTNERS (Uber / Namma Yatri / Ola / Rapido) ──
     cheapest_cab = min(all_cabs, key=lambda x: x.get("cost", 999999)) if all_cabs else None
     fastest_cab = min(all_cabs, key=lambda x: x.get("time", 999999)) if all_cabs else None
     priciest_cab = max(all_cabs, key=lambda x: x.get("cost", 0)) if all_cabs else None
@@ -103,7 +103,7 @@ def generate_partner_insights(
 
     feeder_partner_name = (
         (fastest_cab or cheapest_cab or {}).get("provider")
-        or "SwiftCab"
+        or "Uber"
     )
     feeder_station = _first_station_name(best_cab_metro) if best_cab_metro else ""
 
@@ -148,7 +148,7 @@ def generate_partner_insights(
 
     # Add Cab Partner direct insight if feeder didn't already cover `cab` (or as direct cab insight when cab is fast/covered)
     if len([i for i in insights if i["mode"] in ("cab", "multimodal")]) == 0 and cab_ok:
-        prov_label = (preferred_cab or {}).get("provider") or "NammaMove / SwiftCab"
+        prov_label = (preferred_cab or {}).get("provider") or "Namma Yatri / Uber"
         veh_label = (preferred_cab or {}).get("vehicle_type") or (preferred_cab or {}).get("name") or "Cab / Auto"
         p_time = _safe_int((preferred_cab or cab).get("time"), cab_time)
         p_cost = _safe_int((cheapest_cab or cab).get("cost"), cab_cost)

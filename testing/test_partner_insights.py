@@ -34,8 +34,8 @@ def test_partner_insights_covers_all_four_modes_and_exact_feeder_delta():
             "time": 44,
             "cost": 310,
             "all_estimates": [
-                {"provider": "SwiftCab", "vehicle_type": "Cab Mini", "cost": 310, "time": 44},
-                {"provider": "NammaMove", "vehicle_type": "Auto", "cost": 185, "time": 48},
+                {"provider": "Uber", "vehicle_type": "Cab Mini", "cost": 310, "time": 44},
+                {"provider": "Namma Yatri", "vehicle_type": "Auto", "cost": 185, "time": 48},
             ],
         },
         "car": {
@@ -80,7 +80,7 @@ def test_partner_insights_covers_all_four_modes_and_exact_feeder_delta():
     # Cab = 44m, BMTC = 52m, Cab+Metro = 34m -> saves 18m vs bus & ₹195 vs direct cab (310 - 115)
     assert feeder["metrics"]["time_saved_min"] == 18
     assert feeder["metrics"]["cost_saved_inr"] == 195
-    assert "SwiftCab" in feeder["headline"]
+    assert "Uber" in feeder["headline"]
     assert "Mysore Road Metro Station" in feeder["headline"]
     assert "saves 18 min" in feeder["headline"]
 
@@ -106,8 +106,8 @@ def test_partner_insights_no_fake_numbers_when_modes_unavailable():
             "time": 25,
             "cost": 190,
             "all_estimates": [
-                {"provider": "GoRide", "vehicle_type": "Cab", "cost": 190, "time": 25},
-                {"provider": "SwiftCab", "vehicle_type": "Premier", "cost": 260, "time": 24},
+                {"provider": "Ola", "vehicle_type": "Cab", "cost": 190, "time": 25},
+                {"provider": "Uber", "vehicle_type": "Premier", "cost": 260, "time": 24},
             ],
         },
         "car": {"available": False, "mode": "car"},
@@ -117,5 +117,5 @@ def test_partner_insights_no_fake_numbers_when_modes_unavailable():
     insights = generate_partner_insights(results, traffic={"delay_min": 0}, weather={"destination": {"rain_probability": 60}})
     assert len(insights) == 1
     assert insights[0]["mode"] == "cab"
-    assert insights[0]["metrics"]["provider"] == "SwiftCab"
+    assert insights[0]["metrics"]["provider"] == "Uber"
     assert "rain" in insights[0]["headline"].lower()

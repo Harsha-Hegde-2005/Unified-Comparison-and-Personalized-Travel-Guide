@@ -201,7 +201,7 @@ class TravelTools:
         comparisons = [
             {"mode": "bmtc", "label": "BMTC Bus", "cost": bmtc_cost, "duration_minutes": bmtc_time, "type": "public_transit"},
             {"mode": "metro", "label": "Namma Metro", "cost": metro_cost, "duration_minutes": metro_time, "type": "public_transit"},
-            {"mode": "cab", "label": "Cab/Auto (GoRide/SwiftCab/NammaMove)", "cost": cab_cost, "duration_minutes": int(drive_min), "type": "ride_hailing"},
+            {"mode": "cab", "label": "Cab/Auto (Ola/Uber/Namma Yatri)", "cost": cab_cost, "duration_minutes": int(drive_min), "type": "ride_hailing"},
             {"mode": "car", "label": "Personal Car", "cost": car_cost, "duration_minutes": int(drive_min), "type": "private_vehicle"},
         ]
 
@@ -328,7 +328,7 @@ class TravelTools:
             "destination": destination,
             "distance_km": round(dist_km, 2),
             "duration_minutes": int(dur_min),
-            "provider": "Fare Estimation Model (GoRide/SwiftCab/SwiftGo/NammaMove)",
+            "provider": "Fare Estimation Model (Ola/Uber/Rapido/Namma Yatri)",
             "is_live_quote": False,
             "providers": fares
         }
@@ -434,20 +434,26 @@ class TravelTools:
         preferences: Optional[Dict[str, Any]] = None,
         destinations: Optional[List[str]] = None,
         visit_duration_mins: int = 60,
+        end_time: Any = None,
+        include_return: bool = True,
+        time_preferences: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         """
-        Multi-destination day trip planner engine. Evaluates visit order permutations,
-        calculates travel legs, visit windows, total time, total cost, weather/traffic alerts,
-        and nearby food recommendations.
+        Multi-destination day trip planner engine. Evaluates visit order permutations
+        respecting time-of-day hints and venue opening hours/closed days, calculates
+        travel legs (including return leg when requested), checks end-time feasibility
+        honestly, and attaches nearby food recommendations.
         """
         import itertools
+        import re
         from backend.main import _resolve_any_location_coords, _osrm_distance
+        from chatbot_engine import ChatbotEngine
+        _eng = ChatbotEngine([], [], [])
         from poi_data import get_poi, get_restaurants_near
 
         wps = waypoints or destinations or []
         if isinstance(start_time, str):
             try:
-                from backend.main import engine as _eng
                 start_dt = _eng.extract_time(start_time)
             except Exception:
                 start_dt = datetime.now().replace(hour=9, minute=0, second=0, microsecond=0)
@@ -456,58 +462,154 @@ class TravelTools:
         else:
             start_dt = datetime.now().replace(hour=9, minute=0, second=0, microsecond=0)
 
-        # Deduplicate waypoints while keeping origin first if included
-        destinations_clean = [w for w in wps if w.lower().strip() != origin.lower().strip()]
+        end_dt: Optional[datetime] = None
+        if isinstance(end_time, str):
+            try:
+                end_dt = _eng.extract_time(end_time)
+            except Exception:
+                end_dt = None
+        elif isinstance(end_time, datetime):
+            end_dt = end_time
+
+        if end_dt is not None:
+            end_dt = start_dt.replace(hour=end_dt.hour, minute=end_dt.minute, second=0, microsecond=0)
+            if end_dt <= start_dt:
+                end_dt += timedelta(days=1)
+
+        # Deduplicate waypoints cleanly while keeping origin out of visiting sequence
+        destinations_clean: List[str] = []
+        orig_low = origin.lower().strip()
+        for w in wps:
+            wl = w.lower().strip()
+            if wl == orig_low or wl in orig_low or orig_low in wl:
+                continue
+            if w not in destinations_clean:
+                destinations_clean.append(w)
+
         if not destinations_clean:
             return {"available": False, "error": "At least one destination is required for day trip planning."}
 
-        # Up to 3 destinations (6 permutations max)
-        eval_dests = destinations_clean[:3]
+        eval_dests = destinations_clean[:4]
+        prefs_map = {k.lower(): v for k, v in (time_preferences or {}).items()}
+        evening_targets = [d for d in eval_dests if prefs_map.get(d.lower()) == "evening"]
+        day_name = start_dt.strftime("%A").lower()
+
+        def _parse_open_windows(open_hours_str: str) -> List[Tuple[int, int]]:
+            if not open_hours_str:
+                return [(0, 24 * 60)]
+            low = open_hours_str.lower()
+            if "anytime" in low or "24 hours" in low or "open all day" in low:
+                return [(0, 24 * 60)]
+            windows: List[Tuple[int, int]] = []
+            for m in re.finditer(r'(\d{1,2}(?::\d{2})?\s*(?:am|pm))\s*[–\-to]+\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm))', low):
+                try:
+                    t1 = _eng.extract_time(m.group(1))
+                    t2 = _eng.extract_time(m.group(2))
+                    m1 = t1.hour * 60 + t1.minute
+                    m2 = t2.hour * 60 + t2.minute
+                    if m2 <= m1:
+                        m2 += 24 * 60
+                    windows.append((m1, m2))
+                except Exception:
+                    continue
+            return windows or [(0, 24 * 60)]
+
+        # Pre-cache coordinates & distances once across all permutations for speed
+        coord_cache: Dict[str, Optional[Tuple[float, float]]] = {}
+        for place in [origin] + eval_dests:
+            coord_cache[place] = _resolve_any_location_coords(place)
+
+        dist_cache: Dict[Tuple[str, str], Tuple[float, float]] = {}
+        for a in [origin] + eval_dests:
+            for b in [origin] + eval_dests:
+                if a == b or (a, b) in dist_cache:
+                    continue
+                ca, cb = coord_cache.get(a), coord_cache.get(b)
+                if ca and cb:
+                    osrm = _osrm_distance(ca[0], ca[1], cb[0], cb[1])
+                    d_km = float(osrm.get("distance_km", 8.0)) if osrm else 8.0
+                    d_min = float(osrm.get("duration_min", 20.0)) if osrm else 20.0
+                else:
+                    d_km, d_min = 8.0, 20.0
+                dist_cache[(a, b)] = (d_km, d_min)
+                dist_cache[(b, a)] = (d_km, d_min)
+
+        best_score = float("inf")
         best_perm = None
-        best_perm_cost = float("inf")
-        best_perm_legs = []
+        best_perm_legs: List[Dict[str, Any]] = []
+        best_cost = 0
+        best_time_min = 0
+        best_final_dt = start_dt
+        best_warnings: List[str] = []
 
         for perm in itertools.permutations(eval_dests):
-            sequence = [origin] + list(perm)
+            # Enforce explicit evening destinations last when specified (e.g. "evening hebbal")
+            if evening_targets and perm[-1] not in evening_targets:
+                continue
+
+            visit_seq = [origin] + list(perm)
+            if include_return:
+                full_seq = visit_seq + [origin]
+            else:
+                full_seq = visit_seq
+
             curr_time = start_dt
             total_cost = 0
-            total_time_min = 0
-            legs = []
+            legs: List[Dict[str, Any]] = []
+            perm_warnings: List[str] = []
+            closure_penalty = 0
 
-            for i in range(len(sequence) - 1):
-                f_name = sequence[i]
-                t_name = sequence[i + 1]
+            for i in range(len(full_seq) - 1):
+                f_name = full_seq[i]
+                t_name = full_seq[i + 1]
+                is_ret = include_return and (i == len(full_seq) - 2)
 
-                fc = _resolve_any_location_coords(f_name)
-                tc = _resolve_any_location_coords(t_name)
-                if not fc or not tc:
-                    continue
+                dist, drive_min = dist_cache.get((f_name, t_name), (8.0, 20.0))
+                is_peak_hr = (8 <= curr_time.hour <= 11 or 17 <= curr_time.hour <= 20)
+                road_factor = 1.4 if is_peak_hr else 1.15
 
-                osrm = _osrm_distance(fc[0], fc[1], tc[0], tc[1])
-                dist = osrm.get("distance_km", 8.0) if osrm else 8.0
-                drive_min = osrm.get("duration_min", 20.0) if osrm else 20.0
-
-                # Determine best mode for leg (prefer Metro if >10km, BMTC if <10km, Cab fallback)
-                if dist > 10.0:
+                if dist > 8.5:
                     mode = "metro"
-                    leg_cost = min(60, max(15, int(dist * 2.2)))
-                    leg_time = int(drive_min * 1.1 + 8)
+                    leg_cost = min(65, max(15, int(dist * 2.5)))
+                    leg_time = max(12, int(drive_min * 1.05 + 10))
                 else:
                     mode = "bmtc"
-                    leg_cost = min(45, max(10, int(dist * 1.8)))
-                    leg_time = int(drive_min * 1.5 + 10)
+                    leg_cost = min(40, max(6, int(6 + dist * 2.2)))
+                    leg_time = max(10, int(drive_min * road_factor + 12))
 
                 dep_time_str = curr_time.strftime("%I:%M %p")
                 curr_time += timedelta(minutes=leg_time)
                 arr_time_str = curr_time.strftime("%I:%M %p")
 
-                # Typical visit duration at destination
-                poi_info = get_poi(t_name)
-                visit_min = (visit_durations or {}).get(t_name, int(poi_info.get("typical_visit_hours", 1.5) * 60) if poi_info else 60)
-                curr_time += timedelta(minutes=visit_min)
+                tc = coord_cache.get(t_name)
+                poi_info = None if is_ret else get_poi(t_name)
+                visit_min = 0 if is_ret else (visit_durations or {}).get(
+                    t_name,
+                    int(poi_info.get("typical_visit_hours", 1.5) * 60) if poi_info else 60,
+                )
 
-                # Nearby food options
-                food_near = get_restaurants_near(tc[0], tc[1], radius_km=1.5, max_results=2)
+                open_hours = poi_info.get("open_hours") if poi_info else None
+                closed_on = poi_info.get("closed_on") if poi_info else None
+
+                if poi_info and not is_ret:
+                    if closed_on and day_name in closed_on.lower():
+                        perm_warnings.append(f"🏛️ **{t_name}** is typically closed on {start_dt.strftime('%A')} ({closed_on}).")
+                        closure_penalty += 500
+                    windows = _parse_open_windows(open_hours or "")
+                    arr_mins = curr_time.hour * 60 + curr_time.minute
+                    leave_mins = arr_mins + visit_min
+                    fits_window = any(w_start <= arr_mins and arr_mins < w_end for (w_start, w_end) in windows)
+                    if not fits_window:
+                        perm_warnings.append(
+                            f"🕒 **{t_name}** arrival at **{arr_time_str}** falls outside its open hours (**{open_hours}**)."
+                        )
+                        closure_penalty += 300
+                    elif not any(w_start <= arr_mins and leave_mins <= w_end for (w_start, w_end) in windows):
+                        perm_warnings.append(
+                            f"🕒 At **{t_name}** (open **{open_hours}**), arriving at {arr_time_str} leaves less time before closing than a {visit_min}-min visit."
+                        )
+
+                food_near = get_restaurants_near(tc[0], tc[1], radius_km=1.5, max_results=2) if (tc and not is_ret) else []
 
                 legs.append({
                     "from": f_name,
@@ -515,21 +617,42 @@ class TravelTools:
                     "mode": mode,
                     "cost": leg_cost,
                     "time": leg_time,
+                    "distance_km": round(dist, 2),
                     "depart_time": dep_time_str,
                     "arrive_time": arr_time_str,
                     "visit_minutes": visit_min,
+                    "is_return_leg": is_ret,
+                    "open_hours": open_hours,
+                    "closed_on": closed_on,
                     "weather": "clear",
-                    "traffic": "moderate" if (8 <= curr_time.hour <= 11 or 17 <= curr_time.hour <= 20) else "clear",
-                    "restaurants": food_near
+                    "traffic": "heavy" if is_peak_hr else "clear",
+                    "restaurants": food_near,
                 })
 
+                curr_time += timedelta(minutes=visit_min)
                 total_cost += leg_cost
-                total_time_min += leg_time + visit_min
 
-            if total_cost < best_perm_cost:
-                best_perm_cost = total_cost
-                best_perm = sequence
+            total_elapsed_min = max(0, int((curr_time - start_dt).total_seconds() // 60))
+            score = total_elapsed_min + total_cost * 0.5 + closure_penalty
+            if score < best_score:
+                best_score = score
+                best_perm = visit_seq
                 best_perm_legs = legs
+                best_cost = total_cost
+                best_time_min = total_elapsed_min
+                best_final_dt = curr_time
+                best_warnings = perm_warnings
+
+        feasible = True
+        overtime_min = 0
+        if end_dt is not None and best_final_dt > end_dt:
+            feasible = False
+            overtime_min = int((best_final_dt - end_dt).total_seconds() // 60)
+            best_warnings.append(
+                f"⏱️ **Time Window Exceeded (~{overtime_min} mins over)**: Completing {len(eval_dests)} stops and returning to **{origin}** finishes around **{best_final_dt.strftime('%I:%M %p')}**, past your **{end_dt.strftime('%I:%M %p')}** target. Consider shortening visits or taking Cab/Metro on slower stretches."
+            )
+        if best_warnings and any("closed" in w.lower() or "outside its open hours" in w.lower() for w in best_warnings):
+            feasible = False
 
         return {
             "available": True,
@@ -538,12 +661,17 @@ class TravelTools:
             "destinations": eval_dests,
             "destination_count": len(eval_dests),
             "start_time": start_dt.strftime("%I:%M %p"),
-            "total_cost": best_perm_cost if best_perm_cost != float("inf") else 0,
-            "total_cost_inr": best_perm_cost if best_perm_cost != float("inf") else 0,
-            "total_time_min": total_time_min,
-            "total_duration_minutes": total_time_min,
+            "end_time": end_dt.strftime("%I:%M %p") if end_dt else None,
+            "final_arrival_time": best_final_dt.strftime("%I:%M %p"),
+            "feasible": feasible,
+            "overtime_min": overtime_min,
+            "feasibility_warnings": best_warnings,
+            "total_cost": best_cost,
+            "total_cost_inr": best_cost,
+            "total_time_min": best_time_min,
+            "total_duration_minutes": best_time_min,
             "legs": best_perm_legs,
-            "schedule": best_perm_legs
+            "schedule": best_perm_legs,
         }
 
     # ── Tool L: get_travel_guide ──────────────────────────────────────────────
@@ -552,8 +680,8 @@ class TravelTools:
         t_lower = topic.lower()
         if "metro" in t_lower:
             guidance = (
-                "Namma Metro operates from 5:00 AM to 11:00 PM daily across Purple, Green, Yellow, and Pink lines. Smart Cards offer a 5% discount. "
-                "Major interchanges: Majestic (Green ↔ Purple), R.V. Road (Green ↔ Yellow), Jayadeva Hospital (Yellow ↔ Pink), and MG Road (Purple ↔ Pink)."
+                "Namma Metro operates from 5:00 AM to 11:00 PM daily across Purple, Green, Yellow, and the 6-station elevated Pink Line (Kalena Agrahara ↔ Tavarekere). Smart Cards offer a 5% discount. "
+                "Major interchanges: Majestic (Green ↔ Purple), R.V. Road (Green ↔ Yellow), and Jayadeva Hospital (Yellow ↔ Pink)."
             )
         elif "pass" in t_lower or "bmtc" in t_lower:
             guidance = (
@@ -568,8 +696,8 @@ class TravelTools:
             )
         else:
             guidance = (
-                "Bengaluru has comprehensive transit options: BMTC Buses, Namma Metro, Cabs (GoRide/SwiftCab/NammaMove), "
-                "and SwiftGo Bike Taxis. Public transit is recommended during peak hours (8-11 AM & 5-8 PM)."
+                "Bengaluru has comprehensive transit options: BMTC Buses, Namma Metro, Cabs (Ola/Uber/Namma Yatri), "
+                "and Rapido Bike Taxis. Public transit is recommended during peak hours (8-11 AM & 5-8 PM)."
             )
 
         return {"available": True, "topic": topic, "guidance": guidance}

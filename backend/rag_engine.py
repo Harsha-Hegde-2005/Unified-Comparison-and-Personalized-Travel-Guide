@@ -57,8 +57,8 @@ TRANSIT_KNOWLEDGE_BASE = [
             "1. Purple Line: Connects Challaghatta (West) to Whitefield / Kadugodi (East), spanning 43.5 km. "
             "2. Green Line: Connects Madavara / Nagasandra (North) to Silk Institute (South), spanning 33.5 km. "
             "3. Yellow Line: Connects Rashtriya Vidyalaya (R.V.) Road to Delta Electronics Bommasandra. "
-            "4. Pink Line: Connects Kalena Agrahara (South) to Nagawara (North) via Jayadeva Hospital, Dairy Circle, MG Road, and Shivajinagar. "
-            "Major interchanges: Majestic (Purple ↔ Green), R.V. Road (Green ↔ Yellow), Jayadeva Hospital (Yellow ↔ Pink), and MG Road (Purple ↔ Pink)."
+            "4. Pink Line (Partially Operational — 6 Elevated Stations): Connects Kalena Agrahara to Tavarekere (via Hulimavu, IIM Bangalore, JP Nagar 4th Phase, Jayadeva Hospital); Dairy Circle–Nagawara underground stretch is under construction. "
+            "Major interchanges: Majestic (Purple ↔ Green), R.V. Road (Green ↔ Yellow), and Jayadeva Hospital (Yellow ↔ Pink)."
         )
     },
     {

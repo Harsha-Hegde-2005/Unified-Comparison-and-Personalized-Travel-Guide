@@ -42,6 +42,10 @@ class _RouteDetailsScreenState extends State<RouteDetailsScreen> {
   StreamSubscription<ll.LatLng>? _gpsSubscription;
   double _liveProgress = 0.0;
   ll.LatLng? _liveGpsPoint;
+  ll.LatLng? _verifiedGpsStartPoint;
+  bool _gpsCompletionSent = false;
+  double _traveledGpsKm = 0.0;
+  ll.LatLng? _prevRawGpsPoint;
   VoiceNavigationEngine? _voiceEngine;
   List<Map<String, dynamic>> _liveBuses = [];
   Map<String, dynamic>? _nearestLiveBus;
@@ -334,6 +338,10 @@ class _RouteDetailsScreenState extends State<RouteDetailsScreen> {
       setState(() {
         _isLiveNavigating = true;
         _liveProgress = 0.0;
+        _verifiedGpsStartPoint = null;
+        _gpsCompletionSent = false;
+        _traveledGpsKm = 0.0;
+        _prevRawGpsPoint = null;
         _liveGpsPoint = widget.srcCoord ?? (_routePoints.isNotEmpty ? _routePoints.first : null);
       });
 
@@ -351,6 +359,58 @@ class _RouteDetailsScreenState extends State<RouteDetailsScreen> {
     final end = _routePoints.last;
     final totalDistance = const ll.Distance().as(ll.LengthUnit.Meter, start, end);
     final userDistance = const ll.Distance().as(ll.LengthUnit.Meter, start, pos);
+    final distToEnd = const ll.Distance().as(ll.LengthUnit.Meter, pos, end);
+
+    if (_prevRawGpsPoint != null) {
+      final stepM = const ll.Distance().as(ll.LengthUnit.Meter, _prevRawGpsPoint!, pos);
+      if (stepM >= 2.0 && stepM < 500.0) {
+        _traveledGpsKm += stepM / 1000.0;
+      }
+    }
+    _prevRawGpsPoint = pos;
+
+    if (_verifiedGpsStartPoint == null && userDistance <= 650.0) {
+      _verifiedGpsStartPoint = pos;
+    }
+
+    if (_verifiedGpsStartPoint != null && !_gpsCompletionSent && distToEnd <= 350.0) {
+      final dispMeters = const ll.Distance().as(ll.LengthUnit.Meter, _verifiedGpsStartPoint!, pos);
+      if (totalDistance <= 120.0 || dispMeters >= 50.0 || _traveledGpsKm >= 0.05) {
+        _gpsCompletionSent = true;
+        final modeStr = (widget.option['mode'] ?? 'bmtc').toString();
+        final fareVal = (widget.option['cost'] as num?)?.toInt() ?? 0;
+        final durVal = (widget.option['time'] as num?)?.toInt() ?? 0;
+        final distKm = (widget.option['distance'] as num?)?.toDouble() ?? (totalDistance / 1000.0);
+        final srcLabel = (widget.option['source'] ?? 'Origin').toString();
+        final dstLabel = (widget.option['destination'] ?? 'Destination').toString();
+        ApiService.completeJourneyGps(
+          fromStop: srcLabel,
+          toStop: dstLabel,
+          mode: modeStr,
+          cost: fareVal,
+          duration: durVal,
+          distance: distKm,
+          srcLat: start.latitude,
+          srcLng: start.longitude,
+          dstLat: end.latitude,
+          dstLng: end.longitude,
+          gpsStartLat: _verifiedGpsStartPoint!.latitude,
+          gpsStartLng: _verifiedGpsStartPoint!.longitude,
+          gpsEndLat: pos.latitude,
+          gpsEndLng: pos.longitude,
+          gpsTraveledKm: _traveledGpsKm,
+        ).then((ok) {
+          if (ok && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('🎉 GPS Completed ($modeStr · ₹$fareVal) — Dashboard & Calendar updated!'),
+                backgroundColor: const Color(0xFF10B981),
+              ),
+            );
+          }
+        });
+      }
+    }
 
     double prog = 0.0;
     if (totalDistance > 0) {

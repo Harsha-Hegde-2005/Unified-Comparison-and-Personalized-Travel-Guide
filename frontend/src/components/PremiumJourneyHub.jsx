@@ -249,26 +249,17 @@ export default function PremiumJourneyHub({
       const distKm = Number(seg.distance || 0);
       const durMin = Number(seg.duration || 0);
       if (distKm <= 0 && durMin <= 0 && seg.from === seg.to) return;
-      const guideMatch = guide.find(
-        (g) => g.icon === "walk" && ((seg.to && String(g.text || "").toLowerCase().includes(String(seg.to).toLowerCase())) || g.nav_url)
-      );
-      const navUrl =
-        guideMatch?.nav_url ||
-        (seg.from && seg.to
-          ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(seg.from + ", Bengaluru")}&destination=${encodeURIComponent(seg.to + ", Bengaluru")}&travelmode=walking`
-          : null);
       out.push({
         segIdx,
         from: formatPlaceName(seg.from || src, "Current Origin"),
         to: formatPlaceName(seg.to || dst, "Destination"),
         distanceKm: distKm,
         durationMin: durMin || Math.max(1, Math.round(distKm * 12.5)),
-        navUrl,
         phase: segIdx === 0 ? "First-Mile Walk to Stop" : "Last-Mile Walk to Destination",
       });
     });
     return out;
-  }, [segments, guide, src, dst]);
+  }, [segments, src, dst]);
 
   const totalWalkKm = useMemo(
     () => walkLegs.reduce((sum, w) => sum + (Number(w.distanceKm) || 0), 0),
@@ -1089,31 +1080,33 @@ export default function PremiumJourneyHub({
                         fontFamily: "inherit",
                       }}
                     >
-                      {isHighlighted ? "✓ Highlighted on Map" : "🗺️ Preview Walk Path on Map"}
+                      {isHighlighted ? "✓ Highlighted on Website Map" : "🗺️ Preview Walk Path on Map"}
                     </button>
 
-                    {w.navUrl && (
-                      <a
-                        href={w.navUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{
-                          background: C.card,
-                          color: C.text,
-                          border: `1px solid ${C.border2}`,
-                          borderRadius: 8,
-                          padding: "6px 11px",
-                          fontSize: 11,
-                          fontWeight: 700,
-                          textDecoration: "none",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 4,
-                        }}
-                      >
-                        🧭 Open Maps Walk ↗
-                      </a>
-                    )}
+                    <button
+                      onClick={() => {
+                        setActiveSegmentIndex(w.segIdx);
+                        setMapView("gmap");
+                        if (onStartNavigation) onStartNavigation();
+                      }}
+                      style={{
+                        background: "linear-gradient(135deg, #06b6d4, #7c3aed)",
+                        color: "#ffffff",
+                        border: "none",
+                        borderRadius: 8,
+                        padding: "6px 12px",
+                        fontSize: 11,
+                        fontWeight: 800,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        boxShadow: "0 4px 12px rgba(6, 182, 212, 0.3)",
+                        fontFamily: "inherit",
+                      }}
+                    >
+                      🧭 Start In-App Walk Nav →
+                    </button>
                   </div>
                 </div>
               );

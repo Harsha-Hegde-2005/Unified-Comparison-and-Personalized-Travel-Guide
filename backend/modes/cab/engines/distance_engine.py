@@ -1,4 +1,6 @@
 import os
+import time
+from datetime import datetime
 import requests
 from dotenv import load_dotenv
 
@@ -16,11 +18,12 @@ class DistanceEngine:
     """
 
     google_maps_disabled = False
+    _google_fail_until = 0.0
+    _osrm_fail_until = 0.0
 
     def __init__(self):
         # Instance-level cache so it resets cleanly on every server reload
         self._cache = {}
-
 
     def get_distance(self, source_coords: dict, destination_coords: dict, departure_time = None) -> dict:
         """
@@ -29,7 +32,6 @@ class DistanceEngine:
         Returns:
             { "distance_km": 17.99, "duration_min": 22 }
         """
-        # Round coordinates to 5 decimals to avoid float mismatch in cache keys
         time_key = departure_time.hour if departure_time else -1
         cache_key = (
             round(source_coords["latitude"], 5),
@@ -46,20 +48,23 @@ class DistanceEngine:
         return result
 
     def _get_distance_raw(self, source_coords: dict, destination_coords: dict, departure_time = None) -> dict:
-        from dotenv import load_dotenv
-        load_dotenv(override=True)
+        now_ts = time.time()
         key = os.environ.get("GOOGLE_MAPS_API_KEY", "")
-        if key:
+        if key and not DistanceEngine.google_maps_disabled and now_ts >= DistanceEngine._google_fail_until:
             try:
                 return self._google(source_coords, destination_coords, key, departure_time)
             except Exception as e:
+                DistanceEngine._google_fail_until = now_ts + 120.0
                 print(f"Google Maps API failed: {e}. Falling back to OSRM.")
 
-        try:
-            return self._osrm(source_coords, destination_coords)
-        except Exception as e:
-            print(f"OSRM API failed: {e}. Falling back to Haversine × 1.3 road factor.")
-            return self._haversine(source_coords, destination_coords)
+        if now_ts >= DistanceEngine._osrm_fail_until:
+            try:
+                return self._osrm(source_coords, destination_coords)
+            except Exception as e:
+                DistanceEngine._osrm_fail_until = now_ts + 120.0
+                print(f"OSRM API failed: {e}. Falling back to Haversine × 1.3 road factor.")
+
+        return self._haversine(source_coords, destination_coords)
 
     def _google(self, src: dict, dst: dict, key: str, departure_time = None) -> dict:
         params = {
@@ -78,7 +83,7 @@ class DistanceEngine:
         resp = requests.get(
             GOOGLE_DIST_URL,
             params=params,
-            timeout=8,
+            timeout=2.5,
         )
         resp.raise_for_status()
         data = resp.json()
@@ -106,7 +111,7 @@ class DistanceEngine:
             url,
             params=params,
             headers={"User-Agent": "NammaYatri-FareCalculator/1.0"},
-            timeout=8
+            timeout=2.5
         )
         resp.raise_for_status()
         data = resp.json()

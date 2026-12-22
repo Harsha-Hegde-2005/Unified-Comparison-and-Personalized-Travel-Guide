@@ -5,6 +5,7 @@ import JourneyLoadingOverlay from "./components/JourneyLoadingOverlay";
 import PremiumJourneyHub from "./components/PremiumJourneyHub";
 import { SmartSuggestionToast, SmartSuggestionsModal } from "./components/SmartSuggestionToast";
 import RideCalendarView from "./components/RideCalendarView";
+import PartnerSimulationStudio from "./components/PartnerSimulationStudio";
 import { formatPlaceName } from "./utils/placeFormat";
 
 import { API_BASE_URL } from "./config";
@@ -80,7 +81,7 @@ const C = {
 const MC = {
   bmtc: { label: "BMTC Bus", short: "BUS", color: "#f97316", bg: "#1a0f06", icon: "bus", line: "Ordinary · Vajra · AC" },
   metro: { label: "Namma Metro", short: "METRO", color: "#8b5cf6", bg: "#100c1a", icon: "metro", line: "Green · Purple · Yellow · Pink" },
-  cab: { label: "Cab / Auto", short: "CAB", color: "#f59e0b", bg: "#1a1200", icon: "cab", line: "NammaMove · GoRide · SwiftCab · SwiftGo" },
+  cab: { label: "Cab / Auto", short: "CAB", color: "#f59e0b", bg: "#1a1200", icon: "cab", line: "Namma Yatri · Ola · Uber · Rapido" },
   car: { label: "Own Vehicle", short: "CAR", color: "#10b981", bg: "#051510", icon: "car", line: "Fuel + Parking est." },
   multimodal: { label: "Multimodal Transit", short: "MULTI", color: "#ec4899", bg: "#1c0d18", icon: "transfer", line: "Bus + Metro + Auto combos" },
   bicycle: { label: "Cycling", short: "CYCLE", color: "#06b6d4", bg: "#022329", icon: "bicycle", line: "Eco-friendly & healthy" },
@@ -659,6 +660,40 @@ async function apiGetDocuments(token) {
   return res.json();
 }
 
+async function apiGetDocumentQuota(token) {
+  const res = await fetch(`${API_BASE}/api/user/documents/quota`, {
+    headers: { "Authorization": `Bearer ${token}` }
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+async function apiCompleteJourneyGps(token, payload) {
+  const res = await fetch(`${API_BASE}/api/user/journey/complete-gps`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "GPS completion check failed");
+  }
+  return res.json();
+}
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const R = 6371.0;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
 async function apiAddDocument(token, formData) {
   const res = await fetch(`${API_BASE}/api/user/documents`, {
     method: "POST",
@@ -667,7 +702,10 @@ async function apiAddDocument(token, formData) {
     },
     body: formData,
   });
-  if (!res.ok) throw new Error("Failed to upload document");
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Failed to upload document");
+  }
   return res.json();
 }
 
@@ -4691,7 +4729,7 @@ function isVajraBus(routeName) {
   return r.includes("AC") || r.startsWith("V-") || r.includes("VAJRA") || r.includes("VOLVO");
 }
 
-function AllBusesPanel({ src, dst, time, onClose, onSelectBus }) {
+function AllBusesPanel({ src, dst, time, onClose, onSelectBus, fullPage = false, isMobile = false }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all"); // all | direct | transfer | vajra
@@ -4884,6 +4922,14 @@ function AllBusesPanel({ src, dst, time, onClose, onSelectBus }) {
         </div>
       )}
 
+      <div style={{
+        display: "grid",
+        gridTemplateColumns: (fullPage && !isMobile && filteredDirect.length > 0 && filteredXfer.length > 0)
+          ? "minmax(0, 1fr) minmax(0, 1fr)"
+          : "1fr",
+        gap: 16,
+        alignItems: "start",
+      }}>
       {/* DIRECT BUSES */}
       {!loading && filteredDirect.length > 0 && (
         <div style={{ marginBottom: 14 }}>
@@ -4930,7 +4976,14 @@ function AllBusesPanel({ src, dst, time, onClose, onSelectBus }) {
                           </div>
                         )}
                       </div>
-                      <div style={{ fontSize: 11, color: MC.bmtc.color, fontWeight: 700, marginRight: 4 }}>{b.trips}/day</div>
+                      <span style={{
+                        fontSize: 9.5, fontWeight: 800, borderRadius: 6, padding: "2px 6px", marginRight: 4,
+                        background: (b.trips || 0) >= 20 ? "rgba(16, 185, 129, 0.14)" : "rgba(245, 158, 11, 0.14)",
+                        color: (b.trips || 0) >= 20 ? "#10b981" : "#f59e0b",
+                        border: `1px solid ${(b.trips || 0) >= 20 ? "rgba(16, 185, 129, 0.35)" : "rgba(245, 158, 11, 0.35)"}`,
+                      }}>
+                        {(b.trips || 0) >= 20 ? `⚡ Frequent · ${b.trips}/day` : `Low Freq · ${b.trips || 0}/day`}
+                      </span>
                       {b.fare !== undefined && <div style={{ fontSize: 13, color: C.text, fontWeight: 700 }}>₹{b.fare}</div>}
                       {b.departure && (
                         <div style={{ fontSize: 11, color: C.muted, marginLeft: 6, display: "flex", alignItems: "center", gap: 4 }}>
@@ -5196,6 +5249,7 @@ function AllBusesPanel({ src, dst, time, onClose, onSelectBus }) {
           </div>
         </div>
       )}
+      </div>
 
       {!loading && filteredDirect.length === 0 && filteredXfer.length === 0 && (
         <div style={{ textAlign: "center", padding: "30px 0", color: C.muted, fontSize: 13 }}>
@@ -5259,7 +5313,7 @@ function RouteSearchPanel({ onClose } = {}) {
     { name: "Purple Line", color: "#800080", route: "Whitefield (Kadugodi) ↔ Challaghatta", stations: 37 },
     { name: "Green Line", color: "#008000", route: "Silk Institute ↔ Nagasandra / Madavara", stations: 32 },
     { name: "Yellow Line", color: "#EAB308", route: "R.V. Road ↔ Bommasandra", stations: 16 },
-    { name: "Pink Line", color: "#EC4899", route: "Kalena Agrahara ↔ Nagawara", stations: 18 },
+    { name: "Pink Line", color: "#EC4899", route: "Kalena Agrahara ↔ Tavarekere (6 Open · Elevated)", stations: 6 },
   ];
 
   const visibleSuggestions = showDrop && suggestions.length > 0
@@ -5490,6 +5544,7 @@ function TimetablePanel({ onClose, stops, src, dst }) {
   const [bmtcRouteDrop, setBmtcRouteDrop] = useState(false);
   const [bmtcStopDrop, setBmtcStopDrop] = useState(false);
   const [bmtcResult, setBmtcResult] = useState(null);
+  const [bmtcDirection, setBmtcDirection] = useState("outbound");
   const [bmtcLoading, setBmtcLoading] = useState(false);
   const [bmtcError, setBmtcError] = useState(null);
 
@@ -5498,6 +5553,7 @@ function TimetablePanel({ onClose, stops, src, dst }) {
   const [metroSuggestions, setMetroSuggestions] = useState([]);
   const [metroDrop, setMetroDrop] = useState(false);
   const [metroResult, setMetroResult] = useState(null);
+  const [metroDirection, setMetroDirection] = useState("outbound");
   const [metroLoading, setMetroLoading] = useState(false);
   const [metroError, setMetroError] = useState(null);
 
@@ -5648,45 +5704,99 @@ function TimetablePanel({ onClose, stops, src, dst }) {
 
           {bmtcError && <div style={{ fontSize: 12, color: C.red, marginBottom: 12 }}>{bmtcError}</div>}
 
-          {bmtcResult && (
-            <div style={{ background: C.surface, border: `1.5px solid ${MC.bmtc.color}40`, borderRadius: 14, padding: 16 }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-                <div>
-                  <span style={{ fontWeight: 800, fontSize: 15, color: C.text }}>Route: {bmtcResult.route || bmtcRoute}</span>
-                  <span style={{ fontSize: 12, color: C.muted, marginLeft: 10 }}>📍 Boarding: <strong style={{ color: MC.bmtc.color }}>{bmtcResult.board_stop || bmtcStop}</strong></span>
+          {bmtcResult && (() => {
+            const bmtcDirs = Array.isArray(bmtcResult.directions) && bmtcResult.directions.length > 0 ? bmtcResult.directions : null;
+            const activeDir = bmtcDirs ? (bmtcDirs.find(d => d.direction === bmtcDirection) || bmtcDirs[0]) : bmtcResult;
+            const dirDepartures = activeDir?.departures || bmtcResult.departures || [];
+            const dirTrips = activeDir?.total_trips ?? bmtcResult.total_trips ?? 0;
+            const dirBoard = activeDir?.board_stop || bmtcResult.board_stop || bmtcStop;
+            const dirTerminals = activeDir?.terminals || bmtcResult.terminals;
+            const dirStops = activeDir?.stops || bmtcResult.stops || [];
+            return (
+              <div style={{ background: C.surface, border: `1.5px solid ${MC.bmtc.color}40`, borderRadius: 14, padding: 16 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
+                  <div>
+                    <span style={{ fontWeight: 800, fontSize: 15, color: C.text }}>Route: {bmtcResult.route || bmtcRoute}</span>
+                    <span style={{ fontSize: 12, color: C.muted, marginLeft: 10 }}>📍 Boarding: <strong style={{ color: MC.bmtc.color }}>{dirBoard}</strong></span>
+                  </div>
+                  {dirTrips > 0 && (
+                    <span style={{ fontSize: 11, fontWeight: 700, color: MC.bmtc.color, background: MC.bmtc.color + "18", padding: "3px 10px", borderRadius: 8 }}>
+                      {dirTrips} trips/day
+                    </span>
+                  )}
                 </div>
-                {bmtcResult.total_trips > 0 && (
-                  <span style={{ fontSize: 11, fontWeight: 700, color: MC.bmtc.color, background: MC.bmtc.color + "18", padding: "3px 10px", borderRadius: 8 }}>
-                    {bmtcResult.total_trips} trips/day
-                  </span>
+
+                {bmtcDirs && (
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
+                    {bmtcDirs.map((d, dIdx) => {
+                      const isSel = (activeDir?.direction || "outbound") === d.direction;
+                      return (
+                        <button
+                          key={d.direction}
+                          onClick={() => setBmtcDirection(d.direction)}
+                          style={{
+                            padding: "8px 10px",
+                            borderRadius: 10,
+                            border: `1.5px solid ${isSel ? MC.bmtc.color : C.border2}`,
+                            background: isSel ? MC.bmtc.color + "20" : C.card,
+                            color: isSel ? MC.bmtc.color : C.text,
+                            fontWeight: 700,
+                            fontSize: 11,
+                            cursor: "pointer",
+                            textAlign: "left",
+                            fontFamily: "inherit",
+                          }}
+                        >
+                          <div style={{ fontSize: 10, opacity: 0.8, textTransform: "uppercase", marginBottom: 2 }}>
+                            {dIdx === 0 ? "Route 1 · Outbound" : "Route 2 · Inbound"}
+                          </div>
+                          <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {d.terminals}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {dirTerminals && (
+                  <div style={{ fontSize: 11, color: C.muted, marginBottom: 8 }}>
+                    🛣️ Corridor: <strong style={{ color: C.text }}>{dirTerminals}</strong>
+                  </div>
+                )}
+
+                <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 8 }}>
+                  SCHEDULED DEPARTURES ({activeDir?.direction === "inbound" ? "INBOUND" : "OUTBOUND"}):
+                </div>
+
+                {dirDepartures.length > 0 ? (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, maxHeight: 200, overflowY: "auto" }}>
+                    {dirDepartures.map((t, idx) => {
+                      const now = new Date();
+                      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+                      const [h, min] = t.split(":").map(Number);
+                      const depMinutes = h * 60 + min;
+                      const isUpcoming = depMinutes >= currentMinutes;
+
+                      return (
+                        <span key={idx} style={{ background: isUpcoming ? MC.bmtc.color + "22" : C.card, border: `1px solid ${isUpcoming ? MC.bmtc.color + "55" : C.border2}`, borderRadius: 8, padding: "5px 8px", fontSize: 10, fontWeight: 700, color: isUpcoming ? MC.bmtc.color : C.muted, display: "flex", alignItems: "center", gap: 4 }}>
+                          🕒 {t} {isUpcoming && <span style={{ fontSize: 8, verticalAlign: "middle" }}>🟢</span>}
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 10, color: C.muted }}>No scheduled GTFS timings available. Operational window is ~05:00 - 23:30.</div>
+                )}
+
+                {dirStops.length > 0 && (
+                  <div style={{ marginTop: 10, fontSize: 10, color: C.muted, lineHeight: 1.5 }}>
+                    <strong>Stops sequence:</strong> {dirStops.slice(0, 10).join(" → ")}{dirStops.length > 10 ? ` … (+${dirStops.length - 10} more)` : ""}
+                  </div>
                 )}
               </div>
-
-              <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 8 }}>
-                SCHEDULED DEPARTURES FROM STOP:
-              </div>
-
-              {bmtcResult.departures && bmtcResult.departures.length > 0 ? (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, maxHeight: 200, overflowY: "auto" }}>
-                  {bmtcResult.departures.map((t, idx) => {
-                    const now = new Date();
-                    const currentMinutes = now.getHours() * 60 + now.getMinutes();
-                    const [h, min] = t.split(":").map(Number);
-                    const depMinutes = h * 60 + min;
-                    const isUpcoming = depMinutes >= currentMinutes;
-
-                    return (
-                      <span key={idx} style={{ background: isUpcoming ? MC.bmtc.color + "22" : C.card, border: `1px solid ${isUpcoming ? MC.bmtc.color + "55" : C.border2}`, borderRadius: 8, padding: "5px 8px", fontSize: 10, fontWeight: 700, color: isUpcoming ? MC.bmtc.color : C.muted, display: "flex", alignItems: "center", gap: 4 }}>
-                        🕒 {t} {isUpcoming && <span style={{ fontSize: 8, verticalAlign: "middle" }}>🟢</span>}
-                      </span>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div style={{ fontSize: 10, color: C.muted }}>No scheduled GTFS timings available. Operational window is ~05:00 - 23:30.</div>
-              )}
-            </div>
-          )}
+            );
+          })()}
         </div>
       ) : (
         /* NAMMA METRO TIMETABLE FORM */
@@ -5725,35 +5835,74 @@ function TimetablePanel({ onClose, stops, src, dst }) {
 
           {metroError && <div style={{ fontSize: 12, color: C.red, marginBottom: 12 }}>{metroError}</div>}
 
-          {metroResult && (
-            <div style={{ background: C.surface, border: `1.5px solid ${(metroResult.color || MC.metro.color)}40`, borderRadius: 14, padding: 16 }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-                <div>
-                  <span style={{ fontWeight: 800, fontSize: 15, color: C.text }}>{metroResult.resolved_station || metroStation}</span>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: metroResult.color || MC.metro.color, background: (metroResult.color || MC.metro.color) + "18", padding: "3px 10px", borderRadius: 8, marginLeft: 10 }}>
-                    {metroResult.line || "Purple Line"}
-                  </span>
-                </div>
-                <span style={{ fontSize: 11, color: C.muted }}>Frequency: <strong>{metroResult.frequency}</strong> {metroResult.is_peak ? "(Peak ⚡)" : ""}</span>
-              </div>
-
-              <div style={{ fontSize: 11, fontWeight: 700, color: C.text, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 8 }}>
-                UPCOMING TRAIN DEPARTURES:
-              </div>
-
-              {metroResult.departures && metroResult.departures.length > 0 ? (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, maxHeight: 180, overflowY: "auto" }}>
-                  {metroResult.departures.map((t, idx) => (
-                    <span key={idx} style={{ background: (metroResult.color || MC.metro.color) + "18", border: `1px solid ${(metroResult.color || MC.metro.color)}50`, borderRadius: 8, padding: "5px 10px", fontSize: 11, fontWeight: 700, color: C.text, display: "flex", alignItems: "center", gap: 4 }}>
-                      🚇 {t}
+          {metroResult && (() => {
+            const mColor = metroResult.color || MC.metro.color;
+            const mDirs = Array.isArray(metroResult.directions) && metroResult.directions.length > 0 ? metroResult.directions : null;
+            const activeMDir = mDirs ? (mDirs.find(d => d.direction === metroDirection) || mDirs[0]) : metroResult;
+            const mDeps = activeMDir?.departures || metroResult.departures || [];
+            return (
+              <div style={{ background: C.surface, border: `1.5px solid ${mColor}40`, borderRadius: 14, padding: 16 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
+                  <div>
+                    <span style={{ fontWeight: 800, fontSize: 15, color: C.text }}>{metroResult.resolved_station || metroStation}</span>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: mColor, background: mColor + "18", padding: "3px 10px", borderRadius: 8, marginLeft: 10 }}>
+                      {metroResult.line || "Purple Line"}
                     </span>
-                  ))}
+                  </div>
+                  <span style={{ fontSize: 11, color: C.muted }}>Frequency: <strong>{metroResult.frequency}</strong> {metroResult.is_peak ? "(Peak ⚡)" : ""}</span>
                 </div>
-              ) : (
-                <div style={{ fontSize: 10, color: C.muted }}>Namma Metro operating hours: 05:00 – 23:00.</div>
-              )}
-            </div>
-          )}
+
+                {mDirs && (
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
+                    {mDirs.map((d, dIdx) => {
+                      const isSel = (activeMDir?.direction || "outbound") === d.direction;
+                      return (
+                        <button
+                          key={d.direction}
+                          onClick={() => setMetroDirection(d.direction)}
+                          style={{
+                            padding: "8px 10px",
+                            borderRadius: 10,
+                            border: `1.5px solid ${isSel ? mColor : C.border2}`,
+                            background: isSel ? mColor + "20" : C.card,
+                            color: isSel ? mColor : C.text,
+                            fontWeight: 700,
+                            fontSize: 11,
+                            cursor: "pointer",
+                            textAlign: "left",
+                            fontFamily: "inherit",
+                          }}
+                        >
+                          <div style={{ fontSize: 10, opacity: 0.8, textTransform: "uppercase", marginBottom: 2 }}>
+                            {dIdx === 0 ? "Route 1 · Outbound" : "Route 2 · Inbound"}
+                          </div>
+                          <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {d.label || d.terminals}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div style={{ fontSize: 11, fontWeight: 700, color: C.text, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 8 }}>
+                  UPCOMING TRAIN DEPARTURES ({activeMDir?.label || (activeMDir?.direction === "inbound" ? "INBOUND" : "OUTBOUND")}):
+                </div>
+
+                {mDeps.length > 0 ? (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, maxHeight: 180, overflowY: "auto" }}>
+                    {mDeps.map((t, idx) => (
+                      <span key={idx} style={{ background: mColor + "18", border: `1px solid ${mColor}50`, borderRadius: 8, padding: "5px 10px", fontSize: 11, fontWeight: 700, color: C.text, display: "flex", alignItems: "center", gap: 4 }}>
+                        🚇 {t}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 10, color: C.muted }}>Namma Metro operating hours: 05:00 – 23:00 (Sundays from 07:00).</div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>
@@ -6318,7 +6467,7 @@ function ResultCard({
       boxShadow: isSelected ? `0 0 0 4px ${m.color}14, 0 12px 40px ${m.color}14` : "none",
       cursor: "pointer", transition: "all 0.18s", overflow: "hidden", position: "relative",
       display: "flex", flexDirection: "column", justifyContent: "space-between", height: "100%",
-      gridColumn: (modeKey === "multimodal" || (modeKey === "cab" && isSelected) || tab) ? "1 / -1" : "auto"
+      gridColumn: ((isDetailView && (modeKey === "multimodal" || modeKey === "cab")) || tab) ? "1 / -1" : "auto"
     }}>
       <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
         {data.tag && (
@@ -6408,7 +6557,9 @@ function ResultCard({
                 }}
               >
                 <Ic n="list" s={13} c="#f59e0b" />
-                <span>See All Buses ({data.all_direct?.length || "Available"}) →</span>
+                <span>
+                    See All Buses ({(data.all_direct_count ?? data.all_direct?.length ?? 0) + (data.all_transfers_count || 0) || "Available"}) →
+                  </span>
               </button>
             </div>
           )}
@@ -6432,8 +6583,8 @@ function ResultCard({
         </div>
       </div>
 
-      {/* Live BMTC Bus Radar & Nearest Approaching Bus Recommendation */}
-      {modeKey === "bmtc" && data.live_tracking && (() => {
+      {/* Live BMTC Bus Radar & Nearest Approaching Bus Recommendation (Detail Page) */}
+      {isDetailView && modeKey === "bmtc" && data.live_tracking && (() => {
         const lt = data.live_tracking;
         const rec = lt.nearest_approaching_bus;
         const approachingBuses = (lt.live_buses || []).filter(b => b.direction_status === "approaching");
@@ -6530,7 +6681,18 @@ function ResultCard({
         );
       })()}
 
-      {/* Stats strip */}
+      {/* Compact one-line summary for overview cards */}
+      {!isDetailView && (
+        <div style={{ margin: "0 14px 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", fontSize: 11.5, color: C.muted }}>
+          <span>{data.transfers} transfer{data.transfers !== 1 ? "s" : ""} · {data.distance} km · {data.departure} → {data.arrival}</span>
+          {modeKey === "bmtc" && data.frequency && (
+            <span style={{ color: "#10b981", fontWeight: 700 }}>{data.frequency}</span>
+          )}
+        </div>
+      )}
+
+      {/* Stats strip (Detail Page) */}
+      {isDetailView && (
       <div style={{ margin: "0 14px 14px", background: C.surface, borderRadius: 10, padding: "10px 14px", display: "flex", flexWrap: "wrap" }}>
         {[
           { icon: "clock", val: `${realDuration} min` },
@@ -6544,9 +6706,10 @@ function ResultCard({
           </div>
         ))}
       </div>
+      )}
 
-      {/* Short-Distance BMTC Recommendation Advisory */}
-      {modeKey === "bmtc" && (data.distance < 1.0 || data.short_distance_info) && (() => {
+      {/* Short-Distance BMTC Recommendation Advisory (Detail Page) */}
+      {isDetailView && modeKey === "bmtc" && (data.distance < 1.0 || data.short_distance_info) && (() => {
         const info = data.short_distance_info || {};
         const distKm = data.distance || info.distance_km || 0.7;
         const walkMins = info.walking_time_mins || Math.round((distKm / 5.0) * 60.0);
@@ -6629,8 +6792,8 @@ function ResultCard({
         );
       })()}
 
-      {/* Cab Short-Distance Warning */}
-      {modeKey === "cab" && (data.distance < 1.0 || data.is_short_distance) && (
+      {/* Cab Short-Distance Warning (Detail Page) */}
+      {isDetailView && modeKey === "cab" && (data.distance < 1.0 || data.is_short_distance) && (
         <div style={{
           margin: "0 14px 14px",
           padding: "12px 14px",
@@ -6648,9 +6811,9 @@ function ResultCard({
         </div>
       )}
 
-      {/* Cab options section - only visible when selected and modeKey is cab */}
+      {/* Cab options section - only visible on cab detail page */}
       {(() => {
-        if (modeKey !== "cab" || !isSelected || !data.all_estimates) return null;
+        if (!isDetailView || modeKey !== "cab" || !isSelected || !data.all_estimates) return null;
 
         const getVehicleCategory = (est) => {
           const key = (est.vehicle_key || "").toLowerCase();
@@ -6683,10 +6846,10 @@ function ResultCard({
         };
 
         const PROVIDER_STYLES = {
-          namma_yatri: { bg: "#eab308", text: "#000", label: "NammaMove" },
-          uber: { bg: "#374151", text: "#fff", label: "SwiftCab" },
-          ola: { bg: "#84cc16", text: "#000", label: "GoRide" },
-          rapido: { bg: "#ea580c", text: "#fff", label: "SwiftGo" },
+          namma_yatri: { bg: "#eab308", text: "#000", label: "Namma Yatri" },
+          uber: { bg: "#111827", text: "#fff", label: "Uber" },
+          ola: { bg: "#84cc16", text: "#000", label: "Ola" },
+          rapido: { bg: "#ea580c", text: "#fff", label: "Rapido" },
         };
 
         // Special badge config for all vehicle types
@@ -6723,10 +6886,10 @@ function ResultCard({
 
         const providerOptions = [
           { id: "all", label: "All Providers", icon: "🌐", color: m.color },
-          { id: "namma_yatri", label: "NammaMove", icon: "🛺", color: "#eab308" },
-          { id: "ola", label: "GoRide", icon: "🚗", color: "#84cc16" },
-          { id: "uber", label: "SwiftCab", icon: "🚗", color: "#e2e8f0" },
-          { id: "rapido", label: "SwiftGo", icon: "🏍️", color: "#ea580c" },
+          { id: "namma_yatri", label: "Namma Yatri", icon: "🛺", color: "#eab308" },
+          { id: "ola", label: "Ola", icon: "🚗", color: "#84cc16" },
+          { id: "uber", label: "Uber", icon: "🚗", color: "#e2e8f0" },
+          { id: "rapido", label: "Rapido", icon: "🏍️", color: "#ea580c" },
         ];
 
         const filteredEsts = data.all_estimates.filter(est => {
@@ -7034,7 +7197,8 @@ function ResultCard({
         );
       })()}
 
-      {/* Tabs */}
+      {/* Tabs (Detail Page only so overview cards stay compact & single-screen) */}
+      {isDetailView && (
       <div onClick={e => e.stopPropagation()} style={{ borderTop: `1px solid ${C.border}` }}>
         <div style={{ display: "flex" }}>
           {[{ id: "segments", l: "🗂 Segments" }, { id: "stops", l: "🚏 Stops" }, { id: "guide", l: "📋 Guide" }].map(t => (
@@ -7087,14 +7251,15 @@ function ResultCard({
           </div>
         )}
       </div>
+      )}
       </div>
 
       {/* Select bar */}
       {!isDetailView && (
-        <div style={{ background: isSelected ? m.color : m.bg, padding: "11px 18px", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, transition: "all 0.18s" }}>
-          {isSelected && <Ic n="check" s={13} c="white" />}
-          <span style={{ fontSize: 12.5, fontWeight: 800, color: isSelected ? "white" : m.color }}>
-            View {m.label} Route, Map & Guidelines →
+        <div style={{ background: isSelected ? m.color : m.bg, padding: "8px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, transition: "all 0.18s" }}>
+          <span style={{ fontSize: 11.5, fontWeight: 800, color: isSelected ? "white" : m.color, display: "inline-flex", alignItems: "center", gap: 5 }}>
+            {isSelected && <Ic n="check" s={12} c="white" />}
+            Open {m.short || m.label} Details →
           </span>
         </div>
       )}
@@ -7212,6 +7377,7 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
     }
   }, [garageOpen, vehicles]);
   const [documents, setDocuments] = useState([]);
+  const [docQuota, setDocQuota] = useState(null);
   const [loading, setLoading] = useState(true);
 
   // Vehicle form state
@@ -7279,14 +7445,16 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
-      const [dash, vehs, docs] = await Promise.all([
+      const [dash, vehs, docs, quota] = await Promise.all([
         apiGetDashboard(token),
         apiGetVehicles(token),
-        apiGetDocuments(token)
+        apiGetDocuments(token),
+        apiGetDocumentQuota(token)
       ]);
       setData(dash);
       setVehicles(vehs);
       setDocuments(docs);
+      if (quota) setDocQuota(quota);
     } catch (e) {
       console.error("Error loading dashboard data:", e);
       if (e.message === "Unauthorized" && onLogout) {
@@ -7354,8 +7522,12 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
       const fileInput = document.getElementById("doc-file-input");
       if (fileInput) fileInput.value = "";
 
-      const docs = await apiGetDocuments(token);
+      const [docs, quota] = await Promise.all([
+        apiGetDocuments(token),
+        apiGetDocumentQuota(token)
+      ]);
       setDocuments(docs);
+      if (quota) setDocQuota(quota);
     } catch (err) {
       alert(err.message);
     }
@@ -7366,6 +7538,8 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
     try {
       await apiDeleteDocument(token, id);
       setDocuments(documents.filter(d => d.id !== id));
+      const quota = await apiGetDocumentQuota(token);
+      if (quota) setDocQuota(quota);
     } catch (err) {
       alert(err.message);
     }
@@ -7411,17 +7585,15 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
   }
 
   const displayStats = (() => {
-    const raw = data.stats && data.stats.length >= 4 ? data.stats : [
-      { label: "Journeys", val: "0" },
-      { label: "Saved", val: "₹0" },
-      { label: "Time saved", val: "0 hr" },
-      { label: "Avg cost", val: "₹0" }
-    ];
+    const completedCount = data.total_completed ?? Number(data.stats?.[0]?.val || 0);
+    const totalSpent = data.total_spent ?? 0;
+    const rawTime = data.stats?.[2]?.val || "0 hr";
+    const co2Saved = data.total_co2_saved ?? 0;
     return [
-      { label: "Journeys", val: raw[0]?.val || "0", sub: "This month", icon: "mappin", color: "#7c3aed", bg: "rgba(124, 58, 237, 0.08)" },
-      { label: "Time saved", val: raw[2]?.val || "0 hr", sub: "This month", icon: "check", color: "#10b981", bg: "rgba(16, 185, 129, 0.08)" },
-      { label: "Avg cost", val: raw[3]?.val || "₹0", sub: "Per journey", icon: "bolt", color: "#f59e0b", bg: "rgba(245, 158, 11, 0.08)" },
-      { label: "CO₂ saved", val: "0", sub: "This month", icon: "compass", color: "#ef4444", bg: "rgba(239, 68, 68, 0.08)" }
+      { label: "Completed Rides", val: String(completedCount), sub: "GPS-verified trips", icon: "check", color: "#10b981", bg: "rgba(16, 185, 129, 0.08)" },
+      { label: "Amount Spent", val: `₹${totalSpent}`, sub: "By selected mode", icon: "bolt", color: "#7c3aed", bg: "rgba(124, 58, 237, 0.08)" },
+      { label: "Time saved", val: rawTime, sub: "GPS-completed trips", icon: "clock", color: "#f59e0b", bg: "rgba(245, 158, 11, 0.08)" },
+      { label: "CO₂ saved", val: `${co2Saved} kg`, sub: "Public transit impact", icon: "compass", color: "#06b6d4", bg: "rgba(6, 182, 212, 0.08)" }
     ];
   })();
 
@@ -7582,6 +7754,58 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
                 </div>
               </div>
             ))}
+          </div>
+
+          {/* Spend & Completed Rides by Mode Breakdown (GPS-Verified Journeys Only) */}
+          <div style={{
+            background: C.card,
+            border: `1.5px solid ${C.border}`,
+            borderRadius: 18,
+            padding: isMobile ? "12px 14px" : "14px 18px",
+            display: "flex",
+            flexDirection: "column",
+            gap: 10
+          }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 900, color: C.text }}>
+                🛰️ Spend by Transport Mode ({data.total_completed || 0} GPS-Completed {(data.total_completed || 0) === 1 ? "Journey" : "Journeys"})
+              </div>
+              <span style={{ fontSize: 11, fontWeight: 800, color: "#10b981", background: "rgba(16, 185, 129, 0.12)", padding: "3px 10px", borderRadius: 999 }}>
+                Total Spent: ₹{data.total_spent || 0}
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {[
+                { k: "bmtc", l: "🚌 BMTC", c: "#f97316" },
+                { k: "metro", l: "🚇 Metro", c: "#8b5cf6" },
+                { k: "cab", l: "🚕 Cab/Auto", c: "#f59e0b" },
+                { k: "car", l: "🚘 Own Vehicle", c: "#10b981" },
+                { k: "multimodal", l: "🔀 Multimodal", c: "#ec4899" },
+                { k: "walk", l: "🚶 Walk", c: "#06b6d4" },
+              ].map((m) => {
+                const spent = (data.spent_by_mode || {})[m.k] || 0;
+                const rides = (data.completed_by_mode || {})[m.k] || 0;
+                return (
+                  <div key={m.k} style={{
+                    flex: "1 1 130px",
+                    borderRadius: 12,
+                    padding: "8px 10px",
+                    background: C.surface,
+                    border: `1px solid ${rides > 0 ? m.c + "55" : C.border}`,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 6
+                  }}>
+                    <div>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: C.text }}>{m.l}</div>
+                      <div style={{ fontSize: 10, color: C.muted }}>{rides} {rides === 1 ? "trip" : "trips"}</div>
+                    </div>
+                    <div style={{ fontSize: 12.5, fontWeight: 900, color: rides > 0 ? m.c : C.muted }}>₹{spent}</div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* 6 Feature Launch Buttons / Cards */}
@@ -8343,7 +8567,7 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
                   <Ic n="folder" s={20} c="#3b82f6" sw={2.2} /> Digital Glovebox
                 </h2>
                 <p style={{ fontSize: 12, color: C.muted, margin: "2px 0 0 0" }}>
-                  Securely store and monitor expiry dates for DL, RC, Insurance & PUC
+                  Cloud-synced reserved vault for DL, RC, Insurance & PUC (accessible on Website & Mobile App)
                 </p>
               </div>
             </div>
@@ -8363,6 +8587,40 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
             >
               {gloveboxOpen ? "Close Form" : "+ Add Document"}
             </button>
+          </div>
+
+          {/* Reserved Cloud Storage Quota Banner */}
+          <div style={{
+            background: "linear-gradient(135deg, rgba(59, 130, 246, 0.12), rgba(124, 58, 237, 0.10))",
+            border: "1.5px solid rgba(59, 130, 246, 0.35)",
+            borderRadius: 16,
+            padding: "13px 16px",
+            marginBottom: 16,
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 15 }}>☁️</span>
+                <span style={{ fontSize: 12.5, fontWeight: 900, color: C.text }}>
+                  {docQuota?.storage_provider || "Reserved Cloud Document Vault (Web & Mobile App Synced)"}
+                </span>
+              </div>
+              <span style={{ fontSize: 11.5, fontWeight: 800, color: "#3b82f6" }}>
+                {docQuota ? `${docQuota.used_mb} MB / ${docQuota.reserved_mb} MB Used (${docQuota.remaining_mb} MB Free)` : "10 MB Reserved Cloud Space"}
+              </span>
+            </div>
+            <div style={{ width: "100%", height: 7, borderRadius: 999, background: C.surface, overflow: "hidden", border: `1px solid ${C.border}` }}>
+              <div style={{
+                width: `${Math.min(100, docQuota?.used_percent || 0)}%`,
+                height: "100%",
+                background: (docQuota?.used_percent || 0) > 85
+                  ? "linear-gradient(90deg, #f59e0b, #ef4444)"
+                  : "linear-gradient(90deg, #3b82f6, #10b981)",
+                transition: "width 0.3s ease",
+              }} />
+            </div>
           </div>
 
           {gloveboxOpen && (
@@ -8429,7 +8687,11 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
                         <span style={{ fontSize: 14, fontWeight: 800, color: C.text }}>{d.doc_type}</span>
                         <Pill color={status.color} small>{status.label}</Pill>
                       </div>
-                      <div style={{ fontSize: 11, color: C.muted, marginTop: 4, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>No: {d.doc_number}</div>
+                      <div style={{ fontSize: 11, color: C.muted, marginTop: 4, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        No: {d.doc_number}
+                        {d.file_size_bytes > 0 ? ` · ${Math.max(1, Math.round(d.file_size_bytes / 1024))} KB` : ""}
+                        {" · "}☁️ Cloud Synced
+                      </div>
                     </div>
                     <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                       <button 
@@ -9080,10 +9342,10 @@ function ComparisonDashboard({ data, onSelectRoute }) {
     bmtc: "BMTC Bus",
     metro: "Namma Metro",
     multimodal: "Bus + Metro",
-    ola: "GoRide Cab",
-    uber: "SwiftCab Cab",
-    rapido: "SwiftGo Ride",
-    namma_yatri: "NammaMove",
+    ola: "Ola Cab",
+    uber: "Uber Cab",
+    rapido: "Rapido Ride",
+    namma_yatri: "Namma Yatri",
     car: "Personal Car",
     bike: "Personal Bike"
   };
@@ -9410,19 +9672,87 @@ function NearbyPlacesDashboard({ data, onSelectPlace }) {
   );
 }
 
-function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, isMobile = false }) {
+function formatSpeechText(rawText) {
+  if (!rawText) return "";
+  return String(rawText)
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/\*(.*?)\*/g, "$1")
+    .replace(/₹\s*/g, "rupees ")
+    .replace(/→|➔/g, " to ")
+    .replace(/CO₂/g, "C O 2")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, token, onNavigateFeature, setPassengers, isMobile = false }) {
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [speakingIdx, setSpeakingIdx] = useState(null);
+  const [voiceError, setVoiceError] = useState("");
+  const recognitionRef = useRef(null);
+  const speechSupported = typeof window !== "undefined" && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const ttsSupported = typeof window !== "undefined" && "speechSynthesis" in window;
   const [sessionId, setSessionId] = useState(() => localStorage.getItem("bmtc_chatbot_session") || "session_" + Date.now());
-  const [messages, setMessages] = useState([
-    {
-      sender: "bot",
-      text: "Hello! I am your BengaluruGo Travel Assistant. I can help you plan journeys across BMTC, Namma Metro, Cabs (Ola/Uber/Rapido/Yatri), and personal vehicles. Ask me routes, fares, next bus timings, nearby restaurants/hospitals, or multi-stop day trips!",
-      suggested_followups: ["Cheapest route to Majestic", "Next bus from Hosakerehalli", "Restaurants near Majestic", "Plan 3-stop day trip"]
-    }
-  ]);
+  const initialGreeting = {
+    sender: "bot",
+    text: "Hello! I am your BengaluruGo AI Copilot powered by RIAR (Retrieve → Interpret/Clarify → Act → Respond). Type or tap the mic to speak for multi-modal routes, live BMTC buses, Namma Metro, Ola/Uber/Rapido/Namma Yatri comparisons, Ride Calendar, or Glovebox.",
+    suggested_followups: ["Track bus 500-D live", "Pink Line Metro status", "Show my Ride Calendar", "Cheapest route to Majestic"]
+  };
+  const [messages, setMessages] = useState([initialGreeting]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef(null);
+
+  const stopSpeaking = useCallback(() => {
+    try {
+      if (ttsSupported) window.speechSynthesis.cancel();
+    } catch { }
+    setSpeakingIdx(null);
+  }, [ttsSupported]);
+
+  const speakBotReply = useCallback((rawText, idx = null) => {
+    if (!ttsSupported || !rawText) return;
+    const clean = formatSpeechText(rawText);
+    if (!clean) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(clean);
+      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const preferredVoice =
+        voices.find((v) => v.lang && v.lang.toLowerCase().includes("en-in")) ||
+        voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en"));
+      if (preferredVoice) utter.voice = preferredVoice;
+      utter.lang = "en-IN";
+      utter.rate = 1.03;
+      utter.pitch = 1.0;
+      utter.onstart = () => setSpeakingIdx(idx);
+      utter.onend = () => setSpeakingIdx(null);
+      utter.onerror = () => setSpeakingIdx(null);
+      setSpeakingIdx(idx);
+      window.speechSynthesis.speak(utter);
+    } catch {
+      setSpeakingIdx(null);
+    }
+  }, [ttsSupported]);
+
+  const stopListening = useCallback(() => {
+    try {
+      recognitionRef.current?.stop();
+    } catch { }
+    setListening(false);
+  }, []);
+
+  const resetChat = () => {
+    stopSpeaking();
+    stopListening();
+    setSessionId("session_" + Date.now());
+    setMessages([initialGreeting]);
+    setInput("");
+    setVoiceError("");
+  };
 
   useEffect(() => {
     localStorage.setItem("bmtc_chatbot_session", sessionId);
@@ -9434,8 +9764,18 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, isMobi
     }
   }, [messages, loading, open]);
 
-  const sendMessage = async (text) => {
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+      stopListening();
+    };
+  }, [stopSpeaking, stopListening]);
+
+  const sendMessage = async (text, opts = {}) => {
     if (!text.trim()) return;
+    const shouldSpeak = Boolean(opts.forceSpeak || voiceReplyEnabled);
+    stopSpeaking();
+    setVoiceError("");
 
     // Add user message
     const userMsg = { sender: "user", text };
@@ -9447,7 +9787,17 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, isMobi
     let longitude = null;
     
     const lowerText = text.toLowerCase();
-    const needsLocation = lowerText.includes("near me") || lowerText.includes("restaurants near") || lowerText.includes("cafe near") || lowerText.includes("hospital near") || lowerText.includes("places near");
+    const needsLocation = (
+      lowerText.includes("near me") ||
+      lowerText.includes("nearest") ||
+      lowerText.includes("closest") ||
+      lowerText.includes("restaurants near") ||
+      lowerText.includes("cafe near") ||
+      lowerText.includes("hospital near") ||
+      lowerText.includes("places near") ||
+      lowerText.includes("buses near me") ||
+      lowerText.includes("my location")
+    );
 
     if (needsLocation && navigator.geolocation) {
       try {
@@ -9465,9 +9815,14 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, isMobi
     }
 
     try {
+      const headers = { "Content-Type": "application/json" };
+      const authTok = token || localStorage.getItem("token");
+      if (authTok && authTok !== "demo_token") {
+        headers["Authorization"] = `Bearer ${authTok}`;
+      }
       const response = await fetch(`${API_BASE}/api/chatbot/query`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           session_id: sessionId,
           message: text,
@@ -9485,16 +9840,28 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, isMobi
         setSessionId(data.session_id);
       }
 
-      setMessages(prev => [...prev, {
-        sender: "bot",
-        text: data.text || data.answer || data.response,
-        intent: data.intent,
-        parameters: data.parameters,
-        embedded_data: data.embedded_data,
-        suggested_followups: data.suggested_followups || [],
-        rag_grounded: data.rag_grounded,
-        sources: data.grounded_sources || []
-      }]);
+      const botReplyText = data.text || data.answer || data.response || "";
+      setMessages(prev => {
+        const nextIdx = prev.length;
+        const nextArr = [...prev, {
+          sender: "bot",
+          text: botReplyText,
+          intent: data.intent,
+          parameters: data.parameters,
+          embedded_data: data.embedded_data,
+          suggested_followups: data.suggested_followups || [],
+          clarification_options: data.clarification_options || [],
+          needs_clarification: Boolean(data.needs_clarification),
+          feature_action: data.feature_action || null,
+          riar_trace: data.riar_trace || null,
+          rag_grounded: data.rag_grounded,
+          sources: data.grounded_sources || []
+        }];
+        if (shouldSpeak && botReplyText) {
+          setTimeout(() => speakBotReply(botReplyText, nextIdx), 60);
+        }
+        return nextArr;
+      });
     } catch (err) {
       setMessages(prev => [...prev, {
         sender: "bot",
@@ -9527,6 +9894,60 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, isMobi
     triggerSearch(startLoc, destLoc);
   };
 
+  const toggleVoiceInput = () => {
+    if (!speechSupported) {
+      setVoiceError("Voice input requires Chrome, Edge, or Safari with Speech Recognition enabled.");
+      return;
+    }
+    if (listening) {
+      stopListening();
+      return;
+    }
+    stopSpeaking();
+    setVoiceError("");
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const rec = new SpeechRec();
+    rec.lang = "en-IN";
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    let latestTranscript = "";
+
+    rec.onstart = () => setListening(true);
+    rec.onresult = (event) => {
+      let combined = "";
+      let isFinal = false;
+      for (let i = 0; i < event.results.length; i++) {
+        combined += event.results[i][0].transcript;
+        if (event.results[i].isFinal) isFinal = true;
+      }
+      latestTranscript = combined.trim();
+      setInput(latestTranscript);
+      if (isFinal && latestTranscript) {
+        setListening(false);
+        try { rec.stop(); } catch { }
+        sendMessage(latestTranscript, { forceSpeak: true });
+      }
+    };
+    rec.onerror = (ev) => {
+      setListening(false);
+      if (ev?.error === "not-allowed") {
+        setVoiceError("Microphone permission denied. Please allow mic access in browser settings.");
+      } else if (ev?.error !== "aborted" && ev?.error !== "no-speech") {
+        setVoiceError("Could not capture audio cleanly. Please try again.");
+      }
+    };
+    rec.onend = () => {
+      setListening(false);
+    };
+    recognitionRef.current = rec;
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+      setVoiceError("Unable to start microphone right now.");
+    }
+  };
+
   const handleCardClick = (msg) => {
     const embed = msg.embedded_data;
     const params = msg.parameters;
@@ -9547,15 +9968,15 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, isMobi
   };
 
   const chips = [
-    { text: "What time does the metro open on Sunday?" },
+    { text: "Track bus 500-D live" },
+    { text: "Pink Line operational stations" },
+    { text: "Smart suggestions Majestic to Whitefield" },
+    { text: "Show my Ride Calendar" },
+    { text: "How much did I spend on rides?" },
     { text: "When does my driving license expire?" },
+    { text: "Can I walk from Indiranagar to Domlur?" },
     { text: "Give me the schedule for route 356" },
-    { text: "GoRide fare from Majestic to Indiranagar" },
-    { text: "Nearest bus stop to Bangalore Palace" },
-    { text: "Fuel cost: Whitefield to Electronic City by car" },
-    { text: "Will it rain at 5 PM today?" },
-    { text: "Traffic from MG Road to Hebbal?" },
-    { text: "Cheapest route under ₹50 from HSR to Majestic" }
+    { text: "Ola fare from Majestic to Indiranagar" }
   ];
 
   return (
@@ -9566,109 +9987,228 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, isMobi
       zIndex: 9999,
       fontFamily: "inherit"
     }}>
-      {/* Floating Button */}
+      {/* Floating Trigger */}
       {!open && (
         <button
           onClick={() => setOpen(true)}
+          title="Open BengaluruGo AI Copilot"
           style={{
-            width: isMobile ? 52 : 60,
-            height: isMobile ? 52 : 60,
-            borderRadius: "50%",
+            height: isMobile ? 54 : 54,
+            width: isMobile ? 54 : "auto",
+            padding: isMobile ? 0 : "0 20px 0 16px",
+            borderRadius: 999,
             background: "linear-gradient(135deg, #f97316, #8b5cf6)",
-            border: "none",
-            boxShadow: "0 8px 32px rgba(249, 115, 22, 0.4)",
+            border: "1.5px solid rgba(255, 255, 255, 0.22)",
+            boxShadow: "0 10px 34px rgba(249, 115, 22, 0.38), 0 0 24px rgba(139, 92, 246, 0.28)",
             cursor: "pointer",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            transition: "all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
-            position: "relative"
+            gap: 10,
+            transition: "all 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
+            position: "relative",
+            color: "white",
+            fontFamily: "inherit"
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.transform = "scale(1.1) translateY(-3px)";
-            e.currentTarget.style.boxShadow = "0 12px 40px rgba(249, 115, 22, 0.5)";
+            e.currentTarget.style.transform = "scale(1.06) translateY(-3px)";
+            e.currentTarget.style.boxShadow = "0 14px 42px rgba(249, 115, 22, 0.5), 0 0 32px rgba(139, 92, 246, 0.42)";
           }}
           onMouseLeave={(e) => {
             e.currentTarget.style.transform = "none";
-            e.currentTarget.style.boxShadow = "0 8px 32px rgba(249, 115, 22, 0.4)";
+            e.currentTarget.style.boxShadow = "0 10px 34px rgba(249, 115, 22, 0.38), 0 0 24px rgba(139, 92, 246, 0.28)";
           }}
         >
-          <Ic n="chat" s={isMobile ? 24 : 28} c="white" sw={2} />
-          <span style={{ position: "absolute", top: 2, right: 2, width: 12, height: 12, borderRadius: "50%", background: C.green, border: "2px solid #08090f" }} />
+          <Ic n="chat" s={isMobile ? 24 : 22} c="white" sw={2.2} />
+          {!isMobile && (
+            <span style={{ fontSize: 13.5, fontWeight: 800, letterSpacing: "0.01em" }}>AI Copilot</span>
+          )}
+          <span style={{ position: "absolute", top: 2, right: 4, width: 11, height: 11, borderRadius: "50%", background: C.green, border: "2px solid #08090f" }} />
         </button>
       )}
 
-      {/* Chat Window */}
+      {/* Full Top-to-Bottom Right Copilot Panel */}
       {open && (
         <div style={{
-          position: isMobile ? "fixed" : "relative",
+          position: "fixed",
+          top: 0,
+          right: 0,
+          bottom: 0,
           ...(isMobile ? {
-            top: 60,
-            bottom: "calc(72px + env(safe-area-inset-bottom, 0px))",
-            left: 10,
-            right: 10,
-            width: "auto",
-            height: "auto",
-            maxWidth: 480,
-            margin: "0 auto",
+            left: 0,
+            width: "100vw",
+            height: "100dvh",
+            borderRadius: 0,
           } : {
-            width: 400,
-            height: 580,
+            width: expanded ? "min(760px, 64vw)" : "clamp(430px, 34vw, 540px)",
+            maxWidth: "96vw",
+            height: "100vh",
+            borderRadius: "22px 0 0 22px",
+            borderLeft: "1.5px solid rgba(249, 115, 22, 0.35)",
           }),
-          background: C.surface,
-          border: `1px solid ${C.border2}`,
-          borderRadius: 20,
-          boxShadow: "0 16px 48px rgba(0, 0, 0, 0.7)",
+          background: "linear-gradient(180deg, rgba(16, 20, 36, 0.98) 0%, rgba(11, 14, 25, 0.99) 100%)",
+          boxShadow: "-16px 0 56px rgba(0, 0, 0, 0.72), 0 0 36px rgba(139, 92, 246, 0.16)",
           display: "flex",
           flexDirection: "column",
           overflow: "hidden",
-          backdropFilter: "blur(20px)",
-          zIndex: 10000,
-          animation: "fadeIn 0.25s ease-out"
+          backdropFilter: "blur(24px)",
+          zIndex: 10050,
+          animation: "chatDrawerSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1)",
+          transition: "width 0.25s ease"
         }}>
           {/* Header */}
           <div style={{
             padding: "16px 20px",
-            background: "linear-gradient(135deg, #151929, #0f1120)",
+            background: "linear-gradient(135deg, rgba(249, 115, 22, 0.14), rgba(139, 92, 246, 0.14), #0f1323)",
             borderBottom: `1.5px solid ${C.border}`,
             display: "flex",
             alignItems: "center",
-            justifyContent: "space-between"
+            justifyContent: "space-between",
+            gap: 12
           }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
               <div style={{
-                width: 36,
-                height: 36,
-                borderRadius: "50%",
+                width: 40,
+                height: 40,
+                borderRadius: 14,
                 background: "linear-gradient(135deg, #f97316, #8b5cf6)",
+                boxShadow: "0 4px 16px rgba(249, 115, 22, 0.35)",
                 display: "flex",
                 alignItems: "center",
-                justifyContent: "center"
+                justifyContent: "center",
+                fontSize: 19
               }}>
                 🤖
               </div>
               <div>
-                <div style={{ fontSize: 14, fontWeight: 800, color: C.text }}>Commuter Assistant</div>
-                <div style={{ fontSize: 11, color: C.green, display: "flex", alignItems: "center", gap: 4 }}>
-                  <span style={{ width: 6, height: 6, borderRadius: "50%", background: C.green }} /> All modes • Online
+                <div style={{ fontSize: 15, fontWeight: 800, color: C.text, letterSpacing: "-0.01em" }}>BengaluruGo AI Copilot</div>
+                <div style={{ fontSize: 11, color: C.green, display: "flex", alignItems: "center", gap: 5, fontWeight: 600 }}>
+                  <span style={{ width: 6, height: 6, borderRadius: "50%", background: C.green, boxShadow: "0 0 8px #22c55e" }} />
+                  RIAR Verified • All Modes + Calendar + Vault
                 </div>
               </div>
             </div>
-            <button
-              onClick={() => setOpen(false)}
-              style={{
-                background: "none",
-                border: "none",
-                color: C.muted,
-                cursor: "pointer",
-                padding: 4,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center"
-              }}
-            >
-              <Ic n="x" s={18} />
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              {ttsSupported && (
+                <button
+                  onClick={() => {
+                    if (voiceReplyEnabled) stopSpeaking();
+                    setVoiceReplyEnabled(v => !v);
+                  }}
+                  title={voiceReplyEnabled ? "Mute automatic voice replies" : "Read chatbot answers aloud"}
+                  style={{
+                    background: voiceReplyEnabled ? "rgba(16, 185, 129, 0.16)" : "rgba(255,255,255,0.06)",
+                    border: `1px solid ${voiceReplyEnabled ? "rgba(16, 185, 129, 0.45)" : C.border2}`,
+                    borderRadius: 9,
+                    color: voiceReplyEnabled ? "#34d399" : C.muted,
+                    cursor: "pointer",
+                    padding: "6px 10px",
+                    fontSize: 11,
+                    fontWeight: 700,
+                    fontFamily: "inherit",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4
+                  }}
+                >
+                  <span>{voiceReplyEnabled ? "🔊" : "🔇"}</span>
+                  {!isMobile && <span>{voiceReplyEnabled ? "Voice On" : "Muted"}</span>}
+                </button>
+              )}
+              <button
+                onClick={resetChat}
+                title="Start a fresh conversation"
+                style={{
+                  background: "rgba(255,255,255,0.06)",
+                  border: `1px solid ${C.border2}`,
+                  borderRadius: 9,
+                  color: C.text,
+                  cursor: "pointer",
+                  padding: "6px 10px",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  fontFamily: "inherit"
+                }}
+              >
+                New Chat
+              </button>
+              {!isMobile && (
+                <button
+                  onClick={() => setExpanded((v) => !v)}
+                  title={expanded ? "Dock side panel" : "Expand copilot width"}
+                  style={{
+                    background: "rgba(255,255,255,0.06)",
+                    border: `1px solid ${C.border2}`,
+                    borderRadius: 9,
+                    color: C.text,
+                    cursor: "pointer",
+                    padding: "6px 10px",
+                    fontSize: 11,
+                    fontWeight: 700,
+                    fontFamily: "inherit"
+                  }}
+                >
+                  {expanded ? "Dock" : "Wide"}
+                </button>
+              )}
+              <button
+                onClick={() => { stopSpeaking(); stopListening(); setOpen(false); }}
+                title="Close Copilot"
+                style={{
+                  background: "rgba(255,255,255,0.06)",
+                  border: `1px solid ${C.border2}`,
+                  borderRadius: 10,
+                  color: C.muted,
+                  cursor: "pointer",
+                  padding: 6,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center"
+                }}
+              >
+                <Ic n="x" s={17} />
+              </button>
+            </div>
+          </div>
+
+          {/* Copilot Quick Feature Launcher Bar */}
+          <div style={{
+            padding: "9px 16px",
+            borderBottom: `1px solid ${C.border}`,
+            background: "rgba(10, 13, 24, 0.85)",
+            display: "flex",
+            gap: 6,
+            overflowX: "auto",
+            scrollbarWidth: "none"
+          }}>
+            {[
+              { label: "🛰️ Live Bus Radar", query: "Track bus 500-D live" },
+              { label: "🚇 Pink Line (6)", query: "Pink Line operational stations" },
+              { label: "✨ Smart Combos", query: "Smart suggestions" },
+              { label: "📅 Ride Calendar", query: "Show my Ride Calendar" },
+              { label: "📊 Spend & CO₂", query: "How much did I spend on rides?" },
+              { label: "☁️ Vault Quota", query: "Check my cloud storage quota in glovebox" }
+            ].map((item) => (
+              <button
+                key={item.label}
+                onClick={() => sendMessage(item.query)}
+                style={{
+                  flexShrink: 0,
+                  padding: "5px 11px",
+                  borderRadius: 999,
+                  background: "rgba(139, 92, 246, 0.12)",
+                  border: "1px solid rgba(139, 92, 246, 0.28)",
+                  color: "#ddd6fe",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  fontFamily: "inherit",
+                  whiteSpace: "nowrap"
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
 
           {/* Messages */}
@@ -9693,34 +10233,58 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, isMobi
                 {m.sender === "bot" && (
                   <div style={{ fontSize: 16, marginBottom: 4 }}>🤖</div>
                 )}
-                <div style={{ display: "flex", flexDirection: "column", gap: 6, maxWidth: "80%" }}>
-                  {m.sender === "bot" && (m.rag_grounded || (m.sources && m.sources.length > 0)) && (
-                    <div style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 5,
-                      alignSelf: "flex-start",
-                      fontSize: 10,
-                      fontWeight: 700,
-                      color: "#10b981",
-                      background: "rgba(16, 185, 129, 0.12)",
-                      border: "1px solid rgba(16, 185, 129, 0.25)",
-                      padding: "2px 8px",
-                      borderRadius: 12
-                    }}>
-                      <span>⚡ RAG Grounded Fact</span>
+                <div style={{ display: "flex", flexDirection: "column", gap: 7, maxWidth: "88%" }}>
+                  {m.sender === "bot" && (
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                      {(m.needs_clarification || m.rag_grounded || (m.sources && m.sources.length > 0)) ? (
+                        <div style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          fontSize: 10,
+                          fontWeight: 700,
+                          color: m.needs_clarification ? "#f59e0b" : "#10b981",
+                          background: m.needs_clarification ? "rgba(245, 158, 11, 0.14)" : "rgba(16, 185, 129, 0.12)",
+                          border: m.needs_clarification ? "1px solid rgba(245, 158, 11, 0.35)" : "1px solid rgba(16, 185, 129, 0.25)",
+                          padding: "2px 8px",
+                          borderRadius: 12
+                        }}>
+                          <span>{m.needs_clarification ? "🧭 RIAR Clarify First" : "✓ RIAR Verified"}</span>
+                        </div>
+                      ) : <span />}
+                      {ttsSupported && m.text && (
+                        <button
+                          onClick={() => speakingIdx === idx ? stopSpeaking() : speakBotReply(m.text, idx)}
+                          style={{
+                            background: speakingIdx === idx ? "rgba(239, 68, 68, 0.16)" : "rgba(255, 255, 255, 0.06)",
+                            border: `1px solid ${speakingIdx === idx ? "rgba(239, 68, 68, 0.45)" : C.border2}`,
+                            color: speakingIdx === idx ? "#fca5a5" : C.muted,
+                            borderRadius: 999,
+                            padding: "2px 8px",
+                            fontSize: 10,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            fontFamily: "inherit",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4
+                          }}
+                        >
+                          {speakingIdx === idx ? "⏹ Stop" : "🔊 Listen"}
+                        </button>
+                      )}
                     </div>
                   )}
                   <div style={{
-                    padding: "12px 16px",
+                    padding: "13px 16px",
                     borderRadius: m.sender === "user" ? "18px 18px 2px 18px" : "18px 18px 18px 2px",
-                    background: m.sender === "user" ? "linear-gradient(135deg, #f97316, #ea580c)" : C.card,
-                    border: m.sender === "user" ? "none" : `1px solid ${C.border}`,
+                    background: m.sender === "user" ? "linear-gradient(135deg, #f97316, #ea580c)" : "rgba(23, 28, 48, 0.92)",
+                    border: m.sender === "user" ? "none" : `1px solid ${C.border2}`,
                     color: C.text,
-                    fontSize: 13,
-                    lineHeight: 1.5,
+                    fontSize: 13.5,
+                    lineHeight: 1.58,
                     whiteSpace: "pre-line",
-                    boxShadow: m.sender === "user" ? "0 4px 12px rgba(249, 115, 22, 0.2)" : "none"
+                    boxShadow: m.sender === "user" ? "0 4px 14px rgba(249, 115, 22, 0.25)" : "0 4px 16px rgba(0, 0, 0, 0.22)"
                   }}>
                     {m.text}
                   </div>
@@ -9783,8 +10347,33 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, isMobi
                     <NearbyPlacesDashboard data={m.embedded_data} onSelectPlace={(p) => handleSelectPlace(p, m.embedded_data)} />
                   )}
 
+                  {/* Ambiguity / Clarification Choice Chips */}
+                  {m.sender === "bot" && m.needs_clarification && Array.isArray(m.clarification_options) && m.clarification_options.length > 0 && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+                      {m.clarification_options.map((opt, oIdx) => (
+                        <button
+                          key={oIdx}
+                          onClick={() => sendMessage(opt)}
+                          style={{
+                            padding: "6px 11px",
+                            background: "rgba(245, 158, 11, 0.14)",
+                            border: "1px solid rgba(245, 158, 11, 0.45)",
+                            borderRadius: 14,
+                            color: "#fcd34d",
+                            fontSize: 11,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            fontFamily: "inherit"
+                          }}
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   {/* Embedded cards for different intents */}
-                  {m.sender === "bot" && m.embedded_data && m.embedded_data.type !== "comparison" && m.embedded_data.type !== "nearby_places" && m.intent !== "ride_cost" && m.intent !== "fuel_cost" && m.intent !== "nearest_stops" && m.intent !== "traffic_query" && (
+                  {m.sender === "bot" && m.embedded_data && !["comparison", "nearby_places", "live_bus_tracking", "calendar_summary", "calendar_reminder_created", "dashboard_stats", "partner_insights", "metro_info", "glovebox_docs", "fare_guide", "weather", "budget_explore", "bus_timings"].includes(m.embedded_data.type) && m.intent !== "ride_cost" && m.intent !== "fuel_cost" && m.intent !== "nearest_stops" && m.intent !== "traffic_query" && m.embedded_data.cost !== undefined && (
                     <div
                       onClick={() => handleCardClick(m)}
                       style={{
@@ -9846,7 +10435,7 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, isMobi
                         {m.parameters?.source} → {m.parameters?.destination}
                       </div>
                       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
-                        {[["ola", "GoRide", "#84cc16"], ["uber", "SwiftCab", "#e0e0e0"], ["namma_yatri", "NammaMove", "#eab308"], ["rapido", "SwiftGo", "#ea580c"]].map(([pkey, label, clr]) =>
+                        {[["ola", "Ola", "#84cc16"], ["uber", "Uber", "#e2e8f0"], ["namma_yatri", "Namma Yatri", "#eab308"], ["rapido", "Rapido", "#ea580c"]].map(([pkey, label, clr]) =>
                           m.embedded_data.providers?.[pkey] && (
                             <div key={pkey} style={{ background: clr + "18", borderRadius: 8, padding: "6px 8px", border: `1px solid ${clr}33` }}>
                               <div style={{ fontSize: 10, fontWeight: 800, color: clr }}>{label}</div>
@@ -9933,6 +10522,118 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, isMobi
                       </div>
                     </div>
                   )}
+
+                  {/* RIAR Live Bus Radar Card */}
+                  {m.sender === "bot" && m.embedded_data?.type === "live_bus_tracking" && (
+                    <div style={{ background: "#0d1b2a", border: "1.5px solid #0ea5e944", borderRadius: 12, padding: 12, marginTop: 4 }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: "#38bdf8", textTransform: "uppercase", marginBottom: 6 }}>
+                        🛰️ Live BMTC Radar {m.embedded_data.route ? `• ${m.embedded_data.route}` : ""}
+                      </div>
+                      <div style={{ fontSize: 12, color: C.text, fontWeight: 700, marginBottom: 4 }}>
+                        {m.embedded_data.active_count || 0} active bus(es) • {m.embedded_data.approaching_count || 0} approaching
+                      </div>
+                      {m.embedded_data.nearest_bus && (
+                        <div style={{ fontSize: 11, color: "#7dd3fc" }}>
+                          Nearest: {m.embedded_data.nearest_bus.vehicle_reg || m.embedded_data.nearest_bus.vehicle_id || "BMTC Bus"}
+                          {m.embedded_data.nearest_bus.eta_min != null ? ` (~${m.embedded_data.nearest_bus.eta_min} min ETA)` : ""}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* RIAR Ride Calendar / Dashboard Spend Cards */}
+                  {m.sender === "bot" && m.embedded_data?.type === "calendar_summary" && (
+                    <div style={{ background: "#141128", border: "1.5px solid #a855f744", borderRadius: 12, padding: 12, marginTop: 4 }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: "#c084fc", textTransform: "uppercase", marginBottom: 6 }}>
+                        📅 Ride Calendar (GPS Verified Only)
+                      </div>
+                      <div style={{ fontSize: 12, color: C.text, fontWeight: 700 }}>
+                        {m.embedded_data.completed_count || 0} GPS-completed ride(s) • {m.embedded_data.reminders_count || 0} active reminder(s)
+                      </div>
+                      {(m.embedded_data.reminders || []).slice(0, 2).map((r, rIdx) => (
+                        <div key={rIdx} style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>
+                          • {r.ride_date} {r.ride_time ? `@ ${r.ride_time}` : ""} — {r.note}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {m.sender === "bot" && m.embedded_data?.type === "dashboard_stats" && (
+                    <div style={{ background: "#0d1f18", border: "1.5px solid #10b98144", borderRadius: 12, padding: 12, marginTop: 4 }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: "#34d399", textTransform: "uppercase", marginBottom: 6 }}>
+                        📊 Verified Spend & Impact
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 800, color: C.text }}>
+                        <span>{m.embedded_data.total_completed || 0} Rides</span>
+                        <span>₹{m.embedded_data.total_spent || 0} Spent</span>
+                        <span>{m.embedded_data.total_co2_saved || 0} kg CO₂</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* RIAR Smart Partner Insights Card */}
+                  {m.sender === "bot" && m.embedded_data?.type === "partner_insights" && (
+                    <div style={{ background: "#1b1422", border: "1.5px solid #f472b644", borderRadius: 12, padding: 12, marginTop: 4 }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: "#f472b6", textTransform: "uppercase", marginBottom: 6 }}>
+                        ✨ Smart Partner Strategies ({m.embedded_data.passengers || 1} pax)
+                      </div>
+                      {(m.embedded_data.insights || []).slice(0, 3).map((ins, iIdx) => (
+                        <div key={iIdx} style={{ fontSize: 11, color: C.text, marginBottom: 4 }}>
+                          <strong style={{ color: "#f9a8d4" }}>{ins.partner}:</strong> {ins.headline}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* RIAR Metro Pink Line Card */}
+                  {m.sender === "bot" && m.embedded_data?.type === "metro_info" && (
+                    <div style={{ background: "#231022", border: "1.5px solid #ec489944", borderRadius: 12, padding: 12, marginTop: 4 }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: "#f472b6", textTransform: "uppercase", marginBottom: 6 }}>
+                        🚇 Pink Line Operational Stations (6/18 Open)
+                      </div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                        {(m.embedded_data.pink_line_operational_stations || []).map((st) => (
+                          <span key={st} style={{ fontSize: 10, padding: "2px 7px", borderRadius: 10, background: "rgba(236,72,153,0.18)", border: "1px solid rgba(236,72,153,0.4)", color: "#fbcfe8" }}>
+                            {st}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* RIAR Glovebox Quota Card */}
+                  {m.sender === "bot" && m.embedded_data?.type === "glovebox_docs" && m.embedded_data?.doc_quota && (
+                    <div style={{ background: "#0d1626", border: "1.5px solid #38bdf844", borderRadius: 12, padding: 12, marginTop: 4 }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: "#38bdf8", textTransform: "uppercase", marginBottom: 6 }}>
+                        ☁️ Cloud Vault Reserved Space
+                      </div>
+                      <div style={{ fontSize: 11, color: C.text }}>
+                        {(m.embedded_data.doc_quota.used_bytes / 1024).toFixed(1)} KB / {m.embedded_data.doc_quota.reserved_mb ?? ((m.embedded_data.doc_quota.reserved_bytes ?? m.embedded_data.doc_quota.quota_bytes ?? 0) / (1024 * 1024)).toFixed(0)} MB used ({m.embedded_data.doc_quota.used_percent}%)
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Project Feature Navigation CTA */}
+                  {m.sender === "bot" && m.feature_action && onNavigateFeature && (
+                    <button
+                      onClick={() => onNavigateFeature(m.feature_action)}
+                      style={{
+                        alignSelf: "flex-start",
+                        marginTop: 4,
+                        padding: "6px 12px",
+                        borderRadius: 10,
+                        border: "1px solid rgba(56, 189, 248, 0.45)",
+                        background: "rgba(56, 189, 248, 0.14)",
+                        color: "#7dd3fc",
+                        fontSize: 11,
+                        fontWeight: 800,
+                        cursor: "pointer",
+                        fontFamily: "inherit"
+                      }}
+                    >
+                      {m.feature_action.label || "Open in BengaluruGo →"}
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -10006,33 +10707,121 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, isMobi
             </div>
           </div>
 
-          {/* Input Form */}
+          {/* Voice Status / Error Strip */}
+          {(listening || speakingIdx !== null || voiceError) && (
+            <div style={{
+              padding: "7px 16px",
+              borderTop: `1px solid ${C.border}`,
+              background: listening ? "rgba(239, 68, 68, 0.1)" : speakingIdx !== null ? "rgba(16, 185, 129, 0.1)" : "rgba(245, 158, 11, 0.1)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              fontSize: 11.5,
+              fontWeight: 700,
+              color: listening ? "#fca5a5" : speakingIdx !== null ? "#6ee7b7" : "#fcd34d"
+            }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                {(listening || speakingIdx !== null) && (
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 2, height: 14 }}>
+                    {[0, 1, 2, 3].map((b) => (
+                      <span
+                        key={b}
+                        style={{
+                          width: 3,
+                          height: 12,
+                          borderRadius: 999,
+                          background: listening ? "#ef4444" : "#10b981",
+                          animation: `voiceWaveBar 0.8s ease-in-out infinite ${b * 0.15}s`
+                        }}
+                      />
+                    ))}
+                  </span>
+                )}
+                <span>
+                  {listening
+                    ? "Listening... speak naturally (en-IN)"
+                    : speakingIdx !== null
+                      ? "Speaking response..."
+                      : voiceError}
+                </span>
+              </div>
+              {speakingIdx !== null && (
+                <button
+                  onClick={stopSpeaking}
+                  style={{
+                    background: "rgba(255,255,255,0.1)",
+                    border: "none",
+                    borderRadius: 6,
+                    color: "#fff",
+                    padding: "3px 8px",
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    fontFamily: "inherit"
+                  }}
+                >
+                  Stop Audio
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Input Form with Mic Voice Input */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               sendMessage(input);
             }}
             style={{
-              padding: 16,
+              padding: "14px 16px",
               borderTop: `1px solid ${C.border}`,
-              background: "#151929",
+              background: "#0f1322",
               display: "flex",
+              alignItems: "center",
               gap: 8
             }}
           >
+            <button
+              type="button"
+              onClick={toggleVoiceInput}
+              title={listening ? "Stop voice input" : "Speak query by voice"}
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: 12,
+                border: listening ? "1.5px solid #ef4444" : `1px solid ${C.border2}`,
+                background: listening ? "rgba(239, 68, 68, 0.22)" : "rgba(255, 255, 255, 0.06)",
+                color: listening ? "#f87171" : "#e2e8f0",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+                animation: listening ? "micPulseRing 1.4s infinite" : "none"
+              }}
+              aria-label={listening ? "Stop voice input" : "Start voice input"}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" x2="12" y1="19" y2="22" />
+              </svg>
+            </button>
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask about routes, fares, fuel, stops, traffic..."
+              placeholder={listening ? "Listening..." : "Ask or speak route, live bus, Metro, Ola/Uber fare..."}
               style={{
                 flex: 1,
-                background: C.bg,
-                border: `1px solid ${C.border2}`,
+                background: "rgba(9, 11, 20, 0.9)",
+                border: `1px solid ${listening ? "rgba(239, 68, 68, 0.55)" : C.border2}`,
                 borderRadius: 12,
-                padding: "10px 14px",
+                padding: "11px 14px",
                 color: C.text,
                 fontSize: 13,
+                outline: "none",
                 fontFamily: "inherit"
               }}
             />
@@ -10043,10 +10832,12 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, isMobi
                 border: "none",
                 borderRadius: 12,
                 color: "white",
-                padding: "10px 16px",
-                fontWeight: 700,
+                padding: "11px 16px",
+                fontSize: 12.5,
+                fontWeight: 800,
                 cursor: "pointer",
-                fontFamily: "inherit"
+                fontFamily: "inherit",
+                flexShrink: 0
               }}
             >
               Send
@@ -11119,6 +11910,18 @@ function AppContent() {
   const watchIdRef = useRef(null);
   const simTimerRef = useRef(null);
   const prevGpsRef = useRef(null);
+  const gpsNavSessionRef = useRef({
+    startedAtSource: false,
+    startGps: null,
+    verifiedStartGps: null,
+    traveledKm: 0,
+    srcCoords: null,
+    dstCoords: null,
+    completed: false,
+  });
+  const [gpsNavProgress, setGpsNavProgress] = useState({ startedAtSource: false, distToDstKm: null, completed: false });
+  const [gpsCompletionBanner, setGpsCompletionBanner] = useState(null);
+
   const handleTurnStepsLoaded = useCallback((segIdx, steps) => {
     if (!steps || steps.length === 0) return;
     setTurnStepsBySeg((prev) => {
@@ -11133,6 +11936,38 @@ function AppContent() {
     setActiveStepIndex(0);
     setActiveTurnIdx(0);
     setDistToNextTurnM(null);
+    gpsNavSessionRef.current = {
+      startedAtSource: false,
+      startGps: null,
+      verifiedStartGps: null,
+      traveledKm: 0,
+      srcCoords: null,
+      dstCoords: null,
+      completed: false,
+    };
+    setGpsNavProgress({ startedAtSource: false, distToDstKm: null, completed: false });
+    setGpsCompletionBanner(null);
+
+    // Resolve route origin and destination coordinates for real GPS verification
+    const pSrc = parseMapPos(src);
+    const pDst = parseMapPos(dst);
+    if (pSrc && typeof pSrc === "object") gpsNavSessionRef.current.srcCoords = pSrc;
+    if (pDst && typeof pDst === "object") gpsNavSessionRef.current.dstCoords = pDst;
+    if (src && dst && (!gpsNavSessionRef.current.srcCoords || !gpsNavSessionRef.current.dstCoords)) {
+      fetch(`${API_BASE}/api/stops/coords`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stops: [src, dst] }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          const mapC = d?.coordinates || {};
+          if (mapC[src]) gpsNavSessionRef.current.srcCoords = { lat: mapC[src].lat, lng: mapC[src].lng };
+          if (mapC[dst]) gpsNavSessionRef.current.dstCoords = { lat: mapC[dst].lat, lng: mapC[dst].lng };
+        })
+        .catch(() => {});
+    }
+
     if (navigator.geolocation) {
       if (watchIdRef.current !== null) {
         navigator.geolocation.clearWatch(watchIdRef.current);
@@ -11156,6 +11991,9 @@ function AppContent() {
             const dLng = ((lng - prev.lng) * Math.PI) / 180;
             const a = Math.sin(dLat / 2) ** 2 + Math.cos((prev.lat * Math.PI) / 180) * Math.cos((lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
             const distM = 2 * rEarth * Math.asin(Math.sqrt(a));
+            if (distM >= 2 && distM < 500) {
+              gpsNavSessionRef.current.traveledKm += distM / 1000;
+            }
             if (pos.coords.speed != null) {
               setGpsSpeed(Math.round(pos.coords.speed * 3.6));
             } else if (dtSec >= 1 && distM >= 2 && distM < 500) {
@@ -11170,6 +12008,9 @@ function AppContent() {
             setGpsSpeed(Math.round(pos.coords.speed * 3.6));
           }
 
+          if (!gpsNavSessionRef.current.startGps) {
+            gpsNavSessionRef.current.startGps = { lat, lng };
+          }
           prevGpsRef.current = { lat, lng, ts: nowMs };
           setCurrentGpsCoords({ lat, lng });
           if (pos.coords.heading !== null && pos.coords.heading !== undefined) {
@@ -11498,10 +12339,26 @@ function AppContent() {
     setResults(prev => {
       if (!prev) return prev;
       const bmtcObj = prev.bmtc || {};
+      const isTransfer = Array.isArray(busData?.segment_details) && busData.segment_details.length > 0;
+      const xferRouteStr = isTransfer ? busData.buses.join(" ➔ ") : busNo;
+      const xferSegments = isTransfer
+        ? busData.segment_details.map((s) => ({
+            route: s.route,
+            type: "bmtc",
+            from: s.from,
+            to: s.to,
+            duration: s.duration,
+            departure: s.departure,
+            arrival: s.arrival,
+            fare: s.fare,
+            stops: s.stops || [],
+          }))
+        : undefined;
       const updatedBmtc = {
         ...bmtcObj,
-        bus_number: busNo,
-        route: busNo,
+        bus_number: xferRouteStr,
+        route: xferRouteStr,
+        ...(isTransfer ? { transfers: busData.transfers || 1, segments: xferSegments, frequency: `Transfer via ${busData.segment_details[0].to}` } : {}),
         ...(busData?.fare !== undefined ? { cost: busData.fare } : (busData?.total_fare !== undefined ? { cost: busData.total_fare } : {})),
         ...(busData?.duration ? { time: busData.duration } : (busData?.total_time ? { time: busData.total_time } : {})),
         ...(busData?.stops ? { stops: busData.stops } : {}),
@@ -11509,8 +12366,11 @@ function AppContent() {
       return { ...prev, bmtc: updatedBmtc };
     });
     setSelected("bmtc");
+    setModeDetailPage("bmtc");
     setHubTab("bus_tracking");
     setShowAllBuses(false);
+    setPage("results");
+    window.scrollTo({ top: 0, behavior: "smooth" });
 
     // Fetch live telemetry immediately for newly selected bus route
     const busSeg = results?.bmtc?.segments?.find(s => s.type === "bmtc");
@@ -11848,6 +12708,70 @@ function AppContent() {
     }
   }, [isNavigating, currentGpsCoords, activeSegmentIndex, activeStepIndex, turnStepsBySeg, activeTurnIdx, selectedData]);
 
+  // Real GPS Source -> Destination progression verification & auto-completion
+  useEffect(() => {
+    if (!isNavigating || !currentGpsCoords) return;
+    const sess = gpsNavSessionRef.current;
+    if (!sess.srcCoords || !sess.dstCoords) return;
+
+    const distFromSrc = haversineKm(currentGpsCoords.lat, currentGpsCoords.lng, sess.srcCoords.lat, sess.srcCoords.lng);
+    if (!sess.startedAtSource && distFromSrc <= 0.65) {
+      sess.startedAtSource = true;
+      sess.verifiedStartGps = { lat: currentGpsCoords.lat, lng: currentGpsCoords.lng };
+    }
+
+    const distToDst = haversineKm(currentGpsCoords.lat, currentGpsCoords.lng, sess.dstCoords.lat, sess.dstCoords.lng);
+    setGpsNavProgress({
+      startedAtSource: sess.startedAtSource,
+      distToDstKm: Number(distToDst.toFixed(2)),
+      completed: sess.completed,
+    });
+
+    if (sess.startedAtSource && !sess.completed && distToDst <= 0.35 && sess.verifiedStartGps) {
+      const routeSpan = haversineKm(sess.srcCoords.lat, sess.srcCoords.lng, sess.dstCoords.lat, sess.dstCoords.lng);
+      const disp = haversineKm(sess.verifiedStartGps.lat, sess.verifiedStartGps.lng, currentGpsCoords.lat, currentGpsCoords.lng);
+      if (routeSpan > 0.12 && Math.max(disp, sess.traveledKm) < 0.05) return;
+
+      sess.completed = true;
+      setGpsNavProgress({ startedAtSource: true, distToDstKm: Number(distToDst.toFixed(2)), completed: true });
+      const activeMode = selected || "bmtc";
+      const tripCost = Number(selectedData?.cost || 0);
+      const tripMins = Number(selectedData?.time || 0);
+      const tripDist = Number(selectedData?.distance || routeSpan || 0);
+
+      if (token) {
+        apiCompleteJourneyGps(token, {
+          from_stop: src,
+          to_stop: dst,
+          mode: activeMode,
+          cost: tripCost,
+          duration: tripMins,
+          distance: tripDist,
+          date: getLocalIsoDate(),
+          src_lat: sess.srcCoords.lat,
+          src_lng: sess.srcCoords.lng,
+          dst_lat: sess.dstCoords.lat,
+          dst_lng: sess.dstCoords.lng,
+          gps_start_lat: sess.verifiedStartGps.lat,
+          gps_start_lng: sess.verifiedStartGps.lng,
+          gps_end_lat: currentGpsCoords.lat,
+          gps_end_lng: currentGpsCoords.lng,
+          gps_traveled_km: Number(sess.traveledKm.toFixed(3)),
+        })
+          .then(() => {
+            refreshCalendar?.();
+            setGpsCompletionBanner({
+              mode: activeMode,
+              cost: tripCost,
+              from: formatPlaceName(src, "Origin"),
+              to: formatPlaceName(dst, "Destination"),
+            });
+          })
+          .catch((err) => console.warn("GPS journey completion check:", err.message));
+      }
+    }
+  }, [isNavigating, currentGpsCoords, token, selected, selectedData, src, dst]);
+
   const prefs = [
     { k: "cost", e: "💰", l: "Cheapest" },
     { k: "time", e: "⚡", l: "Fastest" },
@@ -11912,9 +12836,9 @@ function AppContent() {
 
       {/* SIDEBAR */}
       <aside style={{
-        width: 280,
-        background: "#252238",
-        borderRight: "1px solid rgba(255, 255, 255, 0.06)",
+        width: 272,
+        background: "linear-gradient(180deg, #0b0f19 0%, #111629 100%)",
+        borderRight: "1px solid rgba(255, 255, 255, 0.08)",
         display: "flex",
         flexDirection: "column",
         position: "fixed",
@@ -11923,28 +12847,27 @@ function AppContent() {
         left: 0,
         zIndex: isMobile ? 999 : 100,
         transform: isMobile ? (mobileSidebarOpen ? "translateX(0)" : "translateX(-100%)") : "none",
-        transition: "transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
-        boxShadow: "rgba(0, 0, 0, 0.25) 2px 0 16px 0"
+        transition: "transform 0.28s cubic-bezier(0.16, 1, 0.3, 1)",
+        boxShadow: "4px 0 28px rgba(0, 0, 0, 0.24)"
       }}>
         {/* Brand/Logo */}
-        <div style={{ padding: "24px 20px 20px 24px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ padding: "22px 20px 18px 22px", borderBottom: "1px solid rgba(255,255,255,0.06)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <div style={{
-              width: 44,
-              height: 44,
-              borderRadius: 14,
-              background: "linear-gradient(135deg, #7c3aed, #ec4899)",
+              width: 40,
+              height: 40,
+              borderRadius: 12,
+              background: "linear-gradient(135deg, #6366f1 0%, #8b5cf6 55%, #f97316 100%)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              boxShadow: "rgba(124, 58, 237, 0.25) 0 8px 16px"
+              boxShadow: "0 6px 18px rgba(99, 102, 241, 0.35)"
             }}>
-              <Ic n="bus" s={20} c="white" sw={2.2} />
+              <Ic n="bus" s={19} c="white" sw={2.2} />
             </div>
             <div>
-              <div style={{ fontWeight: 900, fontSize: 17, color: "#ffffff", letterSpacing: "-0.02em", lineHeight: "1.2" }}>BengaluruGo</div>
-              <div style={{ fontSize: 11, color: "#8e8a9f", fontWeight: 600 }}>Transit Guide</div>
-              <div style={{ fontSize: 9, color: "#a855f7", fontWeight: 700, letterSpacing: "0.05em", marginTop: 2 }}>SMART · UNIFIED · GO</div>
+              <div style={{ fontWeight: 900, fontSize: 16.5, color: "#f8fafc", letterSpacing: "-0.025em", lineHeight: "1.15" }}>BengaluruGo</div>
+              <div style={{ fontSize: 10.5, color: "#94a3b8", fontWeight: 600, marginTop: 2 }}>Urban Mobility Platform</div>
             </div>
           </div>
           {isMobile && (
@@ -12293,20 +13216,21 @@ function AppContent() {
       {/* MAIN CONTENT CONTAINER */}
       <div style={{
         flex: 1,
-        marginLeft: isMobile ? 0 : 280,
+        marginLeft: isMobile ? 0 : 272,
         display: "flex",
         flexDirection: "column",
         minWidth: 0,
-        width: isMobile ? "100%" : "calc(100% - 280px)",
+        width: isMobile ? "100%" : "calc(100% - 272px)",
         maxWidth: "100vw",
         overflowX: "hidden"
       }}>
         {/* TOP HEADER */}
         <header style={{
-          height: isMobile ? 60 : 70,
-          background: C.card,
+          height: isMobile ? 58 : 64,
+          background: currentTheme === "light" ? "rgba(255, 255, 255, 0.88)" : "rgba(15, 19, 34, 0.88)",
+          backdropFilter: "blur(16px)",
           borderBottom: `1px solid ${C.border}`,
-          padding: isMobile ? "0 14px" : "0 40px",
+          padding: isMobile ? "0 14px" : "0 28px",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
@@ -12343,7 +13267,34 @@ function AppContent() {
             </div>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 8 : 16 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 6 : 12 }}>
+            {/* Partner Simulation Header Button */}
+            <button
+              onClick={() => { setPage("simulation"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: isMobile ? 4 : 6,
+                background: page === "simulation"
+                  ? "linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%)"
+                  : C.surface,
+                border: page === "simulation" ? "1.5px solid #38bdf8" : `1px solid ${C.border2}`,
+                padding: isMobile ? "6px 10px" : "8px 14px",
+                borderRadius: isMobile ? 11 : 14,
+                color: page === "simulation" ? "#ffffff" : C.text,
+                fontWeight: 800,
+                fontSize: isMobile ? 11 : 12.5,
+                cursor: "pointer",
+                boxShadow: page === "simulation" ? "0 4px 14px rgba(14, 165, 233, 0.35)" : "none",
+                transition: "all 0.15s ease",
+                fontFamily: "inherit"
+              }}
+              title="Open Mobility Partner Simulation (Ola, Uber, Namma Yatri, Rapido)"
+            >
+              <Ic n="activity" s={isMobile ? 13 : 14} c={page === "simulation" ? "#ffffff" : "#38bdf8"} sw={2.2} />
+              <span>Simulation</span>
+            </button>
+
             {/* Ride Mode Header Button */}
             <button
               onClick={() => handleOpenRideMode()}
@@ -12520,7 +13471,7 @@ function AppContent() {
         </header>
 
         {/* MAIN BODY AREA */}
-        <main style={{ padding: isMobile ? "16px 12px 90px" : "40px", flex: 1, minHeight: "calc(100vh - 70px)", boxSizing: "border-box", maxWidth: "100%", overflowX: "hidden" }}>
+        <main style={{ padding: isMobile ? "14px 12px 84px" : "24px 28px", flex: 1, minHeight: "calc(100vh - 64px)", boxSizing: "border-box", maxWidth: "100%", overflowX: "hidden" }}>
 
         {/* DASHBOARD */}
         {page === "dashboard" && (
@@ -12559,46 +13510,47 @@ function AppContent() {
             <div>
               <div style={{ marginBottom: 20 }}>
                 <div style={{ fontSize: 24, fontWeight: 900, letterSpacing: "-0.03em" }}>Plan your journey</div>
-                <div style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>BMTC · Metro · NammaMove · Personal Vehicle</div>
+                <div style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>BMTC · Namma Metro · Ola / Uber / Rapido / Namma Yatri · Personal Vehicle</div>
               </div>
 
               {/* Ride Mode Quick Banner CTA */}
               <div style={{
-                margin: "0 0 16px 0",
-                padding: "16px 20px",
-                borderRadius: 16,
-                background: "linear-gradient(135deg, #1e1b4b 0%, #311b92 100%)",
-                border: "1.5px solid #6d28d9",
+                margin: "0 0 14px 0",
+                padding: "14px 18px",
+                borderRadius: 14,
+                background: "linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%)",
+                border: "1px solid rgba(99, 102, 241, 0.42)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                boxShadow: "0 8px 24px rgba(109, 40, 217, 0.25)"
+                gap: 12,
+                boxShadow: "0 6px 20px rgba(15, 23, 42, 0.14)"
               }}>
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 800, color: "#ffffff" }}>
-                    🚌 Already inside a Bus or Metro?
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: "#f8fafc", letterSpacing: "-0.01em" }}>
+                    Onboard Transit Mode
                   </div>
-                  <div style={{ fontSize: 11, color: "#c4b5fd", marginTop: 2 }}>
-                    Live stop snapping & get-down voice alerts.
+                  <div style={{ fontSize: 11.5, color: "#cbd5e1", marginTop: 2 }}>
+                    Live stop tracking & arrival voice alerts
                   </div>
                 </div>
                 <button
                   onClick={() => handleOpenRideMode()}
                   style={{
-                    padding: "9px 14px",
-                    borderRadius: 12,
-                    backgroundColor: "#7c3aed",
+                    padding: "8px 14px",
+                    borderRadius: 10,
+                    background: "linear-gradient(135deg, #6366f1, #7c3aed)",
                     border: "none",
                     color: "#fff",
                     fontSize: 12,
-                    fontWeight: 800,
+                    fontWeight: 700,
                     cursor: "pointer",
-                    boxShadow: "0 4px 12px rgba(124, 58, 237, 0.4)",
+                    boxShadow: "0 3px 10px rgba(99, 102, 241, 0.32)",
                     whiteSpace: "nowrap",
                     fontFamily: "inherit"
                   }}
                 >
-                  Ride Mode 🚀
+                  Launch Ride Mode →
                 </button>
               </div>
 
@@ -12845,6 +13797,81 @@ function AppContent() {
           </div>
         )}
 
+        {/* DEDICATED ALL BMTC BUSES FULL PAGE */}
+        {page === "all_buses" && results && (
+          <div style={{ maxWidth: 1120, margin: "0 auto", width: "100%", paddingBottom: 32 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <button
+                  onClick={() => {
+                    setShowAllBuses(false);
+                    setPage("results");
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  style={{
+                    background: C.card, border: `1px solid ${C.border2}`, borderRadius: 10,
+                    padding: "8px 14px", fontSize: 12, fontWeight: 800, color: C.accent,
+                    cursor: "pointer", fontFamily: "inherit",
+                  }}
+                >
+                  ← Back to {modeDetailPage === "bmtc" ? "BMTC Route" : "All Modes"}
+                </button>
+                <button
+                  onClick={() => {
+                    setModeDetailPage(null);
+                    setShowAllBuses(false);
+                    setPage("results");
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  style={{
+                    background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10,
+                    padding: "8px 12px", fontSize: 12, fontWeight: 700, color: C.muted,
+                    cursor: "pointer", fontFamily: "inherit",
+                  }}
+                >
+                  All Modes
+                </button>
+              </div>
+              <div style={{ fontSize: 12.5, color: C.muted, fontWeight: 600 }}>
+                {formatPlaceName(src, "Current Origin")} → {formatPlaceName(dst, "Destination")} · Sorted by Frequency &amp; Cost
+              </div>
+            </div>
+            <AllBusesPanel
+              src={src}
+              dst={dst}
+              time={time}
+              fullPage={true}
+              isMobile={isMobile}
+              onClose={() => {
+                setShowAllBuses(false);
+                setPage("results");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              onSelectBus={handleSelectBus}
+            />
+          </div>
+        )}
+
+        {/* PARTNER MOBILITY SIMULATION STUDIO PAGE */}
+        {page === "simulation" && (
+          <PartnerSimulationStudio
+            initialSource={src}
+            initialDestination={dst}
+            passengers={passengers}
+            onBack={() => {
+              if (results) setPage("results");
+              else setPage("dashboard");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            onTriggerPopupDemo={(popupPayload) => {
+              setDismissedInsightIds((prev) => prev.filter((id) => id !== popupPayload.id));
+              setPartnerInsights((prev) => [popupPayload, ...(prev || []).filter((i) => i.id !== popupPayload.id)]);
+            }}
+            themeColors={C}
+            isMobile={isMobile}
+          />
+        )}
+
         {/* RESULTS */}
         {page === "results" && results && (
           isNavigating ? (
@@ -12861,14 +13888,50 @@ function AppContent() {
                   border: "1.5px solid rgba(16, 185, 129, 0.45)",
                   boxShadow: "0 0 20px rgba(16, 185, 129, 0.18)",
                 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <span style={{ width: 9, height: 9, background: "#10b981", borderRadius: "50%", boxShadow: "0 0 10px #10b981", animation: "livePulse 1.4s infinite" }} />
                     <span style={{ fontSize: 11.5, fontWeight: 900, color: "#10b981", letterSpacing: "0.06em" }}>LIVE NAVIGATION ACTIVE</span>
+                    <span style={{
+                      fontSize: 10,
+                      fontWeight: 800,
+                      padding: "2px 8px",
+                      borderRadius: 999,
+                      background: gpsNavProgress.completed
+                        ? "rgba(16,185,129,0.22)"
+                        : gpsNavProgress.startedAtSource
+                          ? "rgba(59,130,246,0.18)"
+                          : "rgba(245,158,11,0.18)",
+                      color: gpsNavProgress.completed ? "#10b981" : gpsNavProgress.startedAtSource ? "#38bdf8" : "#f59e0b",
+                    }}>
+                      {gpsNavProgress.completed
+                        ? "✅ GPS Journey Completed!"
+                        : gpsNavProgress.startedAtSource
+                          ? `🛰️ Source Locked · ${gpsNavProgress.distToDstKm != null ? `${gpsNavProgress.distToDstKm} km to dest` : "Tracking"}`
+                          : "📍 Move near source GPS to start ride"}
+                    </span>
                   </div>
                   <button onClick={handleStopNavigation} style={{ background: C.red + "18", border: `1px solid ${C.red}55`, color: C.red, borderRadius: 8, padding: "4px 10px", fontSize: 11, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}>
                     Exit HUD
                   </button>
                 </div>
+
+                {gpsCompletionBanner && (
+                  <div style={{
+                    padding: "10px 14px",
+                    borderRadius: 12,
+                    background: "linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(6, 182, 212, 0.14))",
+                    border: "1.5px solid rgba(16, 185, 129, 0.5)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10,
+                  }}>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: C.text }}>
+                      🎉 GPS Verified Completion: {gpsCompletionBanner.from} → {gpsCompletionBanner.to} ({gpsCompletionBanner.mode?.toUpperCase()} · ₹{gpsCompletionBanner.cost}) saved to Dashboard & Calendar!
+                    </div>
+                    <button onClick={() => setGpsCompletionBanner(null)} style={{ background: "none", border: "none", color: C.muted, cursor: "pointer", fontWeight: 800 }}>✕</button>
+                  </div>
+                )}
 
                 <PremiumJourneyHub
                   activeTab={hubTab}
@@ -12956,8 +14019,8 @@ function AppContent() {
                 </div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", width: isMobile ? "100%" : "auto", justifyContent: isMobile ? "space-between" : "flex-end", alignItems: "center" }}>
                   <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                    <button onClick={() => setPage("plan")} style={{ background: "none", border: `1px solid ${C.border2}`, borderRadius: 8, color: C.muted, padding: "7px 12px", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}>← Edit</button>
-                    {!modeDetailPage && [{ v: "cards", icon: "grid", label: "Cards" }, { v: "compare", icon: "table", label: "Compare" }].map(b => (
+                    <button onClick={() => setPage("plan")} style={{ background: "none", border: `1px solid ${C.border2}`, borderRadius: 8, color: C.muted, padding: "6px 11px", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}>← Edit</button>
+                    {!modeDetailPage && [{ v: "cards", icon: "grid", label: "Modes" }, { v: "compare", icon: "table", label: "Compare" }, { v: "ai", icon: "zap", label: "AI Rank" }].map(b => (
                       <button key={b.v} onClick={() => setView(b.v)} style={{ background: view === b.v ? C.accent : C.card, border: `1px solid ${view === b.v ? C.accent : C.border2}`, borderRadius: 8, padding: "7px 12px", fontSize: 12, color: view === b.v ? "white" : C.muted, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5, fontWeight: 600 }}>
                         <Ic n={b.icon} s={13} c={view === b.v ? "white" : C.muted} /> {b.label}
                       </button>
@@ -13008,7 +14071,70 @@ function AppContent() {
               {/* DEDICATED SINGLE-MODE CONTENT */}
               {modeDetailPage ? (
                 <div>
-                  <div style={{ marginBottom: 16 }}>
+                  {/* Action Bar pinned cleanly at Top of Mode Detail Page */}
+                  <div style={{
+                    marginBottom: 12,
+                    background: `linear-gradient(135deg, ${(MC[modeDetailPage]?.color || C.accent)}18, ${(MC[modeDetailPage]?.color || C.accent)}08)`,
+                    border: `1.5px solid ${(MC[modeDetailPage]?.color || C.accent)}44`,
+                    borderRadius: 14,
+                    padding: "11px 16px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10,
+                    flexWrap: "wrap"
+                  }}>
+                    <div>
+                      <div style={{ fontSize: 13.5, fontWeight: 900, color: C.text }}>{MC[modeDetailPage]?.label || modeDetailPage || "Transit"}</div>
+                      <div style={{ fontSize: 11.5, color: MC[modeDetailPage]?.color || C.accent, fontWeight: 700 }}>
+                        {selectedData?.time ? `${selectedData.time} min · ₹${selectedData.cost} · ${selectedData.distance} km` : "Ready to travel"}
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                      {saveSuccessMsg && <span style={{ fontSize: 11.5, color: C.green, fontWeight: 700 }}>{saveSuccessMsg}</span>}
+                      <button
+                        onClick={() => {
+                          let rideType = modeDetailPage === "metro" ? "METRO" : "BUS";
+                          let busNo = selectedData?.all_direct && selectedData.all_direct.length > 0 ? selectedData.all_direct[0] : (selectedData?.segments?.[0]?.route || "500C");
+                          let line = modeDetailPage === "metro" ? (selectedData?.line || selectedData?.segments?.find(s => s.type === "metro")?.route || "Purple Line") : undefined;
+                          handleOpenRideMode({ type: rideType, busNumber: busNo, line: line });
+                        }}
+                        style={{
+                          background: "linear-gradient(135deg, #7c3aed 0%, #ec4899 100%)",
+                          border: "none", borderRadius: 9, padding: "8px 14px", color: "white",
+                          fontSize: 12, fontWeight: 800, cursor: "pointer", fontFamily: "inherit",
+                          display: "inline-flex", alignItems: "center", gap: 5
+                        }}
+                      >
+                        <span>🚀</span> Ride Mode
+                      </button>
+                      <button
+                        onClick={handleStartNavigation}
+                        style={{
+                          background: MC[modeDetailPage]?.color || C.accent,
+                          border: "none", borderRadius: 9, padding: "8px 16px", color: "white",
+                          fontSize: 12, fontWeight: 800, cursor: "pointer", fontFamily: "inherit",
+                          display: "inline-flex", alignItems: "center", gap: 5
+                        }}
+                      >
+                        <Ic n="share" s={13} c="white" /> Start Nav
+                      </button>
+                      <button
+                        onClick={handleSaveJourney}
+                        disabled={saving}
+                        style={{
+                          background: C.card, border: `1px solid ${C.border2}`, borderRadius: 9,
+                          padding: "8px 12px", color: C.muted, fontSize: 11.5, fontWeight: 700,
+                          cursor: saving ? "wait" : "pointer", fontFamily: "inherit",
+                          display: "inline-flex", alignItems: "center", gap: 4
+                        }}
+                      >
+                        <Ic n="save" s={12} c={C.muted} /> {saving ? "..." : "Save"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ marginBottom: 12 }}>
                     {(() => {
                       const m = modeDetailPage;
                       const recInfo = recommendations?.find(r => r.mode === m);
@@ -13050,131 +14176,55 @@ function AppContent() {
                           setSelectedMultimodalOption={setSelectedMultimodalOption}
                           onOpenRideMode={handleOpenRideMode}
                           onStartNavigation={handleStartNavigation}
-                          onOpenSeeAllBuses={() => setShowAllBuses(!showAllBuses)}
+                          onOpenSeeAllBuses={() => {
+                            setPage("all_buses");
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
                           onQuickSwitchBus={handleSelectBus}
                           isDetailView={true}
                         />
                       );
                     })()}
                   </div>
-
-                  {/* See All Buses inline if BMTC */}
-                  {modeDetailPage === "bmtc" && showAllBuses && (
-                    <div style={{ marginBottom: 16 }}>
-                      <AllBusesPanel src={src} dst={dst} time={time} onClose={() => setShowAllBuses(false)} onSelectBus={handleSelectBus} />
-                    </div>
-                  )}
-
-                  {/* Action Bar for Dedicated Mode Page: Ride Mode + Start Navigation + Save */}
-                  <div style={{
-                    marginTop: 16,
-                    background: `linear-gradient(135deg, ${(MC[modeDetailPage]?.color || C.accent)}18, ${(MC[modeDetailPage]?.color || C.accent)}08)`,
-                    border: `1.5px solid ${(MC[modeDetailPage]?.color || C.accent)}44`,
-                    borderRadius: 16,
-                    padding: "16px 20px",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    flexWrap: "wrap"
-                  }}>
-                    <div>
-                      <div style={{ fontSize: 11, color: C.muted, fontWeight: 700, textTransform: "uppercase" }}>Selected Mode</div>
-                      <div style={{ fontSize: 16, fontWeight: 900, color: C.text }}>{MC[modeDetailPage]?.label || modeDetailPage || "Transit"}</div>
-                      <div style={{ fontSize: 12, color: MC[modeDetailPage]?.color || C.accent, marginTop: 2, fontWeight: 600 }}>
-                        {selectedData?.time ? `${selectedData.time} min · ₹${selectedData.cost} · ${selectedData.distance} km` : "Ready to travel"}
-                      </div>
-                    </div>
-                    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-                      {saveSuccessMsg && (
-                        <span style={{ fontSize: 12, color: C.green, fontWeight: 700 }}>
-                          {saveSuccessMsg}
-                        </span>
-                      )}
-                      <button
-                        onClick={() => {
-                          let rideType = modeDetailPage === "metro" ? "METRO" : "BUS";
-                          let busNo = selectedData?.all_direct && selectedData.all_direct.length > 0 ? selectedData.all_direct[0] : (selectedData?.segments?.[0]?.route || "500C");
-                          let line = modeDetailPage === "metro" ? (selectedData?.line || selectedData?.segments?.find(s => s.type === "metro")?.route || "Purple Line") : undefined;
-                          handleOpenRideMode({ type: rideType, busNumber: busNo, line: line });
-                        }}
-                        style={{
-                          background: "linear-gradient(135deg, #7c3aed 0%, #ec4899 100%)",
-                          border: "none",
-                          borderRadius: 10,
-                          padding: "10px 18px",
-                          color: "white",
-                          fontSize: 12.5,
-                          fontWeight: 800,
-                          cursor: "pointer",
-                          fontFamily: "inherit",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                          boxShadow: "0 4px 14px rgba(124, 58, 237, 0.35)"
-                        }}
-                      >
-                        <span>🚀</span> Ride Mode
-                      </button>
-                      <button
-                        onClick={handleStartNavigation}
-                        style={{
-                          background: MC[modeDetailPage]?.color || C.accent,
-                          border: "none",
-                          borderRadius: 10,
-                          padding: "10px 20px",
-                          color: "white",
-                          fontSize: 12.5,
-                          fontWeight: 800,
-                          cursor: "pointer",
-                          fontFamily: "inherit",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                          boxShadow: `0 4px 14px ${MC[modeDetailPage]?.color || C.accent}44`
-                        }}
-                      >
-                        <Ic n="share" s={14} c="white" /> Start Navigation
-                      </button>
-                      <button
-                        onClick={handleSaveJourney}
-                        disabled={saving}
-                        style={{
-                          background: C.card,
-                          border: `1px solid ${C.border2}`,
-                          borderRadius: 10,
-                          padding: "10px 14px",
-                          color: C.muted,
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: saving ? "wait" : "pointer",
-                          fontFamily: "inherit",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 5
-                        }}
-                      >
-                        <Ic n="save" s={13} c={C.muted} /> {saving ? "Saving..." : "Save"}
-                      </button>
-                    </div>
-                  </div>
                 </div>
+              ) : view === "ai" ? (
+                <AIRecommendationsPanel
+                  recommendations={recommendations}
+                  results={results}
+                  selected={selected}
+                  setSelected={(m) => { setSelected(m); setModeDetailPage(m); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                  mc={MC}
+                  selectedCabVehicle={selectedCabVehicle}
+                  setSelectedCabVehicle={setSelectedCabVehicle}
+                  selectedMultimodalOption={selectedMultimodalOption}
+                  setSelectedMultimodalOption={setSelectedMultimodalOption}
+                />
               ) : view === "cards" ? (
                 <>
-                  <JourneyContextBanner journey={journeyMeta} traffic={trafficMeta} weather={weatherMeta} />
-
-                  {/* Explainable AI (XAI) & Smart Ranker Panel (Top of Result Cards) */}
-                  <AIRecommendationsPanel
-                    recommendations={recommendations}
-                    results={results}
-                    selected={selected}
-                    setSelected={(m) => { setSelected(m); setModeDetailPage(m); window.scrollTo({ top: 0, behavior: "smooth" }); }}
-                    mc={MC}
-                    selectedCabVehicle={selectedCabVehicle}
-                    setSelectedCabVehicle={setSelectedCabVehicle}
-                    selectedMultimodalOption={selectedMultimodalOption}
-                    setSelectedMultimodalOption={setSelectedMultimodalOption}
-                  />
+                  {/* Ultra-compact 1-line strip for Traffic / Weather / Top AI Pick */}
+                  <div style={{
+                    display: "flex", alignItems: "center", justifyContent: "space-between",
+                    flexWrap: "wrap", gap: 8, marginBottom: 10, padding: "8px 12px",
+                    borderRadius: 12, background: C.surface, border: `1px solid ${C.border}`, fontSize: 11.5
+                  }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", color: C.muted }}>
+                      {trafficMeta?.level && <span>🚦 <strong style={{ color: C.text }}>{trafficMeta.level}</strong></span>}
+                      {weatherMeta?.destination && <span>🌦️ <strong style={{ color: C.text }}>{weatherMeta.destination.temperature}°C</strong> ({weatherMeta.destination.rain_probability}% rain)</span>}
+                      {recommendations?.[0] && (
+                        <span>🏆 AI Best: <strong style={{ color: MC[recommendations[0].mode]?.color || C.accent }}>{MC[recommendations[0].mode]?.short || recommendations[0].mode}</strong></span>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => setView("ai")}
+                      style={{
+                        background: "rgba(124, 58, 237, 0.14)", border: "1px solid rgba(124, 58, 237, 0.35)",
+                        color: "#c4b5fd", borderRadius: 8, padding: "4px 10px", fontSize: 11, fontWeight: 800,
+                        cursor: "pointer", fontFamily: "inherit"
+                      }}
+                    >
+                      View AI Ranking →
+                    </button>
+                  </div>
 
                   {/* Modality Result Cards Grid (BMTC, Metro, Cabs, Own Vehicle) */}
                   <div style={{
@@ -13231,7 +14281,8 @@ function AppContent() {
                           onOpenSeeAllBuses={() => {
                             setSelected("bmtc");
                             setModeDetailPage("bmtc");
-                            setShowAllBuses(true);
+                            setPage("all_buses");
+                            window.scrollTo({ top: 0, behavior: "smooth" });
                           }}
                           onQuickSwitchBus={handleSelectBus}
                           selectedCabVehicle={selectedCabVehicle}
@@ -13295,7 +14346,7 @@ function AppContent() {
                       </div>
                     )}
                     <div style={{ fontSize: 12, color: C.muted, marginTop: 8 }}>
-                      💡 Tip: Choose <strong>Cab / Auto</strong> (GoRide, SwiftCab, SwiftGo, NammaMove) or <strong>Own Vehicle</strong> for 24/7 late-night commute.
+                      💡 Tip: Choose <strong>Cab / Auto</strong> (Ola, Uber, Rapido, Namma Yatri) or <strong>Own Vehicle</strong> for 24/7 late-night commute.
                     </div>
                   </div>
                 </div>
@@ -13783,6 +14834,35 @@ function AppContent() {
         setSrc={setSrc}
         setDst={setDst}
         src={src}
+        token={token}
+        setPassengers={setPassengers}
+        onNavigateFeature={(action) => {
+          if (!action) return;
+          if (action.type === "open_page") {
+            if (action.page === "calendar") {
+              refreshCalendar();
+              setPage("calendar");
+            } else if (action.page === "dashboard") {
+              setPage("dashboard");
+              if (action.tab === "glovebox") {
+                setDashView("digital_glovebox");
+                setGloveboxOpen(true);
+              } else {
+                setDashView("home");
+              }
+            } else if (action.page) {
+              setPage(action.page);
+            }
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          } else if (action.type === "open_modal") {
+            if (action.modal === "fare_calc") setShowFareCalc(true);
+          } else if (action.type === "plan_route" && action.source && action.destination) {
+            if (action.passengers) setPassengers(action.passengers);
+            triggerSearch(action.source, action.destination, null, null, action.passengers || 1).then(() => {
+              if (action.mode) setSelected(action.mode);
+            });
+          }
+        }}
         isMobile={isMobile}
       />
 

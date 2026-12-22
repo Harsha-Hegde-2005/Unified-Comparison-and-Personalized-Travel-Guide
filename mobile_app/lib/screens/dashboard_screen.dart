@@ -47,6 +47,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Map<String, dynamic>? _dashboardData;
   List<dynamic>? _vehicles;
   List<dynamic>? _documents;
+  Map<String, dynamic>? _docQuota;
 
   @override
   void initState() {
@@ -86,6 +87,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final dashboard = await ApiService.fetchDashboard();
     final vehicles = await ApiService.fetchVehicles();
     final documents = await ApiService.fetchDocuments();
+    final docQuota = await ApiService.fetchDocumentQuota();
 
     if (dashboard != null) {
       final recentList = dashboard['recent'] as List<dynamic>?;
@@ -99,6 +101,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _dashboardData = dashboard;
         _vehicles = vehicles;
         _documents = documents;
+        _docQuota = docQuota;
       });
     }
   }
@@ -403,7 +406,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
     final displayRecent = recentJourneys.take(5).toList();
 
-    final totalCO2 = _dashboardData?['total_co2_saved'] ?? 42.5;
+    final totalCO2 = (_dashboardData?['total_co2_saved'] as num?)?.toDouble() ?? 0.0;
+    final totalCompleted = (_dashboardData?['total_completed'] as num?)?.toInt() ?? 0;
+    final totalSpent = (_dashboardData?['total_spent'] as num?)?.toInt() ?? 0;
+    final spentByMode = (_dashboardData?['spent_by_mode'] as Map<String, dynamic>?) ?? {};
     final trees = (totalCO2 / 20.0).toStringAsFixed(1);
 
     return Scaffold(
@@ -736,7 +742,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             const SizedBox(height: 14),
 
-            // 2. Eco Impact & Carbon Savings Card
+            // 2. GPS-Completed Journeys & Mode Spend + Eco Impact Card
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -744,28 +750,57 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: AppTheme.getBorder(isDark)),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppTheme.green.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(Icons.eco_rounded, color: AppTheme.green, size: 28),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppTheme.green.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.verified_rounded, color: AppTheme.green, size: 24),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'GPS Completed: $totalCompleted rides · ₹$totalSpent spent',
+                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: textColor),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Saved ${totalCO2.toStringAsFixed(1)} kg CO2 (~$trees trees equiv.) on completed trips',
+                              style: TextStyle(fontSize: 11.5, color: mutedColor),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Eco Impact & Sustainability', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: textColor)),
-                        const SizedBox(height: 4),
-                        Text('Saved $totalCO2 kg CO2 (~$trees trees equivalent) by choosing public transit!',
-                            style: TextStyle(fontSize: 12, color: mutedColor, height: 1.3)),
-                      ],
+                  if (spentByMode.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: spentByMode.entries.map((e) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppTheme.getModeColor(e.key).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppTheme.getModeColor(e.key).withValues(alpha: 0.35)),
+                        ),
+                        child: Text(
+                          '${e.key.toUpperCase()}: ₹${e.value}',
+                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppTheme.getModeColor(e.key)),
+                        ),
+                      )).toList(),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -1043,11 +1078,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 );
               }),
-            // 6. Glovebox (Document Vault)
+            // 6. Glovebox (Cloud Document Vault with Reserved User Quota)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('MY GLOVEBOX (DOCUMENTS)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: mutedColor, letterSpacing: 0.5)),
+                Text('MY GLOVEBOX (CLOUD VAULT)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: mutedColor, letterSpacing: 0.5)),
                 TextButton.icon(
                   onPressed: _showAddDocumentDialog,
                   icon: const Icon(Icons.add, size: 14),
@@ -1055,6 +1090,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ],
             ),
+            if (_docQuota != null)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF3B82F6).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFF3B82F6).withValues(alpha: 0.3)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('☁️ Cloud Synced (Web & App)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF3B82F6))),
+                        Text(
+                          '${_docQuota!['used_mb'] ?? 0} / ${_docQuota!['reserved_mb'] ?? 10} MB Used',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: textColor),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    LinearProgressIndicator(
+                      value: (((_docQuota!['used_percent'] as num?)?.toDouble() ?? 0.0) / 100.0).clamp(0.0, 1.0),
+                      minHeight: 5,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 6),
 
             if (_documents == null || _documents!.isEmpty)

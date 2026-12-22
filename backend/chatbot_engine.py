@@ -26,14 +26,14 @@ MODE_LABELS = {
     "bmtc": "BMTC Bus",
     "metro": "Namma Metro",
     "multimodal": "Bus + Metro",
-    "ola": "GoRide Cab",
-    "goride": "GoRide Cab",
-    "uber": "SwiftCab Cab",
-    "swiftcab": "SwiftCab Cab",
-    "rapido": "SwiftGo Ride",
-    "swiftgo": "SwiftGo Ride",
-    "namma_yatri": "NammaMove",
-    "nammamove": "NammaMove",
+    "ola": "Ola Cab",
+    "goride": "Ola Cab",
+    "uber": "Uber Cab",
+    "swiftcab": "Uber Cab",
+    "rapido": "Rapido Ride",
+    "swiftgo": "Rapido Ride",
+    "namma_yatri": "Namma Yatri",
+    "nammamove": "Namma Yatri",
     "car": "Personal Car",
     "bike": "Personal Bike"
 }
@@ -89,7 +89,7 @@ class ChatbotEngine:
                 "- \"budget_constrained\": User wants to travel under a specific budget.\n"
                 "- \"budget_explore\": User wants to explore what destinations they can travel to within a budget (no destination specified). Extract budget.\n"
                 "- \"possible_ways\": User wants ALL modes/routes compared.\n"
-                "- \"ride_cost\": User asks specifically about cab, taxi, auto, GoRide, SwiftCab, NammaMove, or SwiftGo ride-hailing fares. Extract source+destination.\n"
+                "- \"ride_cost\": User asks specifically about cab, taxi, auto, Ola, Uber, Namma Yatri, or Rapido ride-hailing fares. Extract source+destination.\n"
                 "- \"fuel_cost\": User asks about fuel/petrol/diesel or private vehicle cost. Extract source, destination, vehicle_type.\n"
                 "- \"nearest_stops\": User wants nearest bus stop or metro station. Extract location.\n"
                 "- \"traffic_query\": User asks about traffic, congestion, road conditions, drive time.\n"
@@ -175,7 +175,7 @@ class ChatbotEngine:
             "- \"budget_constrained\": User wants to travel under a specific budget.\n"
             "- \"budget_explore\": User wants to explore what destinations they can travel to within a budget (no destination specified). Extract budget.\n"
             "- \"possible_ways\": User wants ALL modes/routes compared.\n"
-            "- \"ride_cost\": User asks specifically about cab, taxi, auto, GoRide, SwiftCab, NammaMove, or SwiftGo ride-hailing fares. Extract source+destination.\n"
+            "- \"ride_cost\": User asks specifically about cab, taxi, auto, Ola, Uber, Namma Yatri, or Rapido ride-hailing fares. Extract source+destination.\n"
             "- \"fuel_cost\": User asks about fuel/petrol/diesel or private vehicle cost. Extract source, destination, vehicle_type.\n"
             "- \"nearest_stops\": User wants nearest bus stop or metro station. Extract location.\n"
             "- \"traffic_query\": User asks about traffic, congestion, road conditions, drive time.\n"
@@ -444,9 +444,15 @@ class ChatbotEngine:
         patterns = [
             r'\bfrom\s+([a-zA-Z][a-zA-Z\s]{2,30}?)(?=\s+to\b|[,.?!]|$)',
             r'\bto\s+([a-zA-Z][a-zA-Z\s]{2,30}?)(?=\s+from\b|[,.?!]|$)',
-            r'\b(?:near|nearest|nearby|close to)\s+([a-zA-Z][a-zA-Z\s]{2,30}?)(?=[,.?!]|$)',
+            r'\b(?:near|nearest|nearby|around|close to)\s+([a-zA-Z][a-zA-Z\s]{2,30}?)(?=[,.?!]|$)',
             r'\breach\s+([a-zA-Z][a-zA-Z\s]{2,30}?)(?=[,.?!]|$)',
         ]
+        _non_loc_phrases = {
+            "roam around", "roam", "hang out", "hangout", "chill", "relax",
+            "explore", "visit", "eat", "dine", "dinner", "lunch", "breakfast",
+            "go", "home", "my home", "reach home", "start", "work", "office",
+            "places", "some places", "good places", "best places",
+        }
         for pat in patterns:
             for m in re.finditer(pat, norm_text, flags=re.IGNORECASE):
                 phrase = m.group(1).strip()
@@ -460,7 +466,16 @@ class ChatbotEngine:
                 if len(phrase) < 4:
                     continue
                 phrase_lower = phrase.lower()
-                poi_words = {"restaurant", "restaurants", "cafe", "cafes", "mall", "malls", "hotel", "hotels", "hospital", "hospitals", "atm", "atms", "petrol", "fuel", "stop", "stops", "station", "stations"}
+                if phrase_lower in _non_loc_phrases or any(
+                    phrase_lower.startswith(v + " ") for v in ("roam", "hang", "chill", "eat", "have", "plan", "suggest", "go")
+                ):
+                    continue
+                poi_words = {
+                    "restaurant", "restaurants", "cafe", "cafes", "mall", "malls",
+                    "hotel", "hotels", "hospital", "hospitals", "atm", "atms",
+                    "petrol", "fuel", "stop", "stops", "station", "stations",
+                    "turf", "turfs", "gym", "cinema", "movie", "bowling",
+                }
                 if any(w in phrase_lower.split() for w in poi_words):
                     continue
                 # Already resolved by extract_stops()? skip it -- either by
@@ -624,6 +639,16 @@ class ChatbotEngine:
 
         text = normalize_query_text(raw_text)
         text_lower = text.lower()
+        for typo, fix in [
+            ("restuarant", "restaurant"),
+            ("resturant", "restaurant"),
+            ("restraunt", "restaurant"),
+            ("restaurent", "restaurant"),
+            ("reataurant", "restaurant"),
+        ]:
+            if typo in text_lower:
+                text_lower = text_lower.replace(typo, fix)
+                text = re.sub(typo, fix, text, flags=re.IGNORECASE)
         params: Dict[str, Any] = {}
 
         if matched_stops is None:
@@ -641,7 +666,9 @@ class ChatbotEngine:
             return "greeting", params
 
         # 0.0. Check for current location inquiry
-        if any(k in text_lower for k in ["current location", "where am i", "where i am", "my location", "current locatoin", "what is my location"]):
+        if any(k in text_lower for k in ["current location", "where am i", "where i am", "my location", "current locatoin", "what is my location"]) and not any(
+            k in text_lower for k in ["near me", "restaurant", "dinner", "lunch", "eat", "cafe", "hotel", "hospital", "turf", "mall"]
+        ):
             params["location"] = "me"
             return "current_location", params
 
@@ -674,6 +701,140 @@ class ChatbotEngine:
             params["destination"] = dst
             return "bus_schedule_query", params
 
+        # 0. Check for multi-stop journey or itinerary planner FIRST (before single-POI detail!)
+        has_itinerary_cue = any(k in text_lower for k in [
+            "plan a trip", "trip plan", "give me a trip plan", "day trip", "day plan",
+            "one-day", "one day", "itinerary", "visit 3", "visit 4", "visit 5",
+            "visit several", "places to cover", "reach home",
+        ])
+        if (len(matched_stops) >= 3 and not any(k in text_lower for k in ["bus ", "route ", "timetable", "schedule"])) or has_itinerary_cue:
+            # Build ordered, deduplicated waypoint list keeping more specific names (e.g. Lalbagh Botanical Garden)
+            raw_wps: List[str] = []
+            for s in matched_stops:
+                if s not in raw_wps:
+                    raw_wps.append(s)
+            for poi in self.poi_names:
+                if poi.lower() in text_lower and poi not in raw_wps:
+                    raw_wps.append(poi)
+            # Remove shorter substring duplicates if a longer canonical name exists
+            wps: List[str] = []
+            for w in raw_wps:
+                wl = w.lower()
+                if any(wl != o.lower() and wl in o.lower() for o in raw_wps):
+                    continue
+                wps.append(w)
+
+            if not wps:
+                wps = ["Lalbagh Botanical Garden", "Vidhana Soudha", "Hebbal"]
+
+            # Detect whether user said "from my home" / "from home" without giving an actual home stop
+            mentions_home = any(k in text_lower for k in ["from my home", "from home", "at my home", "my home", "my house", "reach home"])
+            explicit_from_match = re.search(
+                r'\bfrom\s+([a-zA-Z][a-zA-Z\s]{2,35}?)(?=\s+(?:starting|at|around|morning|afternoon|evening|in|to)\b|[,.?!]|$)',
+                text_lower,
+            )
+            explicit_src = None
+            if explicit_from_match:
+                cand_from = explicit_from_match.group(1).strip()
+                if cand_from not in ("home", "my home", "my house", "here", "my location"):
+                    for s in wps:
+                        if cand_from in s.lower() or s.lower() in cand_from:
+                            explicit_src = s
+                            break
+                    if not explicit_src and len(cand_from) >= 3:
+                        s_hits = self.extract_stops(cand_from)
+                        if s_hits:
+                            explicit_src = s_hits[0]
+
+            # Detect time-of-day hints per waypoint (e.g., "evening i have to go to hebbal")
+            time_prefs: Dict[str, str] = {}
+            for w in wps:
+                wl = w.lower()
+                idx_w = text_lower.find(wl)
+                if idx_w == -1:
+                    first_tok = wl.split()[0]
+                    idx_w = text_lower.find(first_tok)
+                if idx_w != -1:
+                    window = text_lower[max(0, idx_w - 40):min(len(text_lower), idx_w + 30)]
+                    if "evening" in window or "night" in window:
+                        time_prefs[w] = "evening"
+                    elif "afternoon" in window:
+                        time_prefs[w] = "afternoon"
+                    elif "morning" in window:
+                        time_prefs[w] = "morning"
+
+            params["waypoints"] = wps
+            params["time_preferences"] = time_prefs
+            params["return_home"] = any(k in text_lower for k in ["reach home", "back home", "return home", "home by"])
+            params["mentions_home"] = mentions_home
+            if explicit_src:
+                params["source"] = explicit_src
+                params["needs_home_origin"] = False
+                params["waypoints"] = [explicit_src] + [w for w in wps if w != explicit_src]
+            elif not mentions_home and not has_itinerary_cue and wps:
+                params["source"] = wps[0]
+                params["needs_home_origin"] = False
+            else:
+                params["source"] = None
+                params["needs_home_origin"] = True
+            params["destination"] = wps[-1]
+
+            # Extract start time carefully (supports "morning around 8", "start at 8", "8am")
+            start_match = re.search(
+                r'\b(?:start(?:\s+from\s+(?:my\s+)?home)?(?:\s+morning)?(?:\s+(?:at|around))?|morning(?:\s+around)?|starts?\s+at|from)\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b',
+                text_lower,
+            )
+            if start_match:
+                raw_t = start_match.group(1).strip()
+                if "morning" in start_match.group(0) and "am" not in raw_t and "pm" not in raw_t:
+                    raw_t = f"{raw_t} am"
+                try:
+                    params["start_time"] = self.extract_time(raw_t)
+                except Exception:
+                    pass
+            else:
+                first_time_match = re.search(r'\b(\d{1,2}(?::\d{2})?\s*(?:am|pm))\b', text_lower)
+                if first_time_match:
+                    try:
+                        params["start_time"] = self.extract_time(first_time_match.group(1))
+                    except Exception:
+                        pass
+
+            # Extract end time range carefully (supports "reach home by 8", "by 8pm", "until 8 pm")
+            end_time_match = re.search(
+                r'\b(?:reach\s+home\s+by|back\s+(?:home\s+)?by|return\s+by|home\s+by|until|till|before|by|ends?\s+at|to)\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b',
+                text_lower,
+            )
+            if end_time_match:
+                raw_e = end_time_match.group(1).strip()
+                if "am" not in raw_e and "pm" not in raw_e:
+                    try:
+                        num_h = int(raw_e.split(":")[0])
+                        st_dt = params.get("start_time")
+                        # If morning start is <= 12 and return/by hour is <= 11, treat as evening PM (e.g. reach home by 8 = 8 PM)
+                        if (st_dt and st_dt.hour <= 12 and num_h <= 11) or ("evening" in text_lower) or ("night" in text_lower) or ("reach home" in text_lower and num_h <= 11):
+                            raw_e = f"{raw_e} pm"
+                    except Exception:
+                        pass
+                try:
+                    params["end_time"] = self.extract_time(raw_e)
+                except Exception:
+                    pass
+
+            return "multi_stop_itinerary", params
+
+        # 0.0.0.0. "I am bored / places to roam around / hangout spots"
+        is_bored_or_roam = any(k in text_lower for k in [
+            "i am bored", "i'm bored", "feeling bored", "bored", "roam around",
+            "places to roam", "where to roam", "hangout", "hang out", "things to do",
+            "weekend places", "places to chill", "chill out", "suggest some places", "suggest me some places",
+        ]) and not matched_stops
+        if is_bored_or_roam:
+            loc = matched_stops[0] if matched_stops else "Bengaluru"
+            params["location"] = loc
+            params["explore_mode"] = "bored_roam"
+            return "explore_places", params
+
         # 0.0.0.1. Check for specific attraction inquiry (e.g. "is bannerughatta national park open now?", "lalbagh timings")
         from poi_data import get_poi, get_attractions
         for att in get_attractions():
@@ -697,8 +858,11 @@ class ChatbotEngine:
 
         # Declare standard POI categories mapping
         poi_keywords = {
-            "restaurant": ["restaurant", "food", "eat", "dining", "diner", "meals", "fast food", "vegetarian restaurant", "restaurants", "eateries", "eatery", "biryani", "dosa", "tiffin"],
+            "restaurant": ["restaurant", "food", "eat", "dining", "diner", "meals", "fast food", "vegetarian restaurant", "restaurants", "eateries", "eatery", "biryani", "dosa", "tiffin", "dinner", "lunch", "breakfast", "supper", "brunch", "darshini", "thindi"],
             "cafe": ["cafe", "coffee", "tea", "starbucks", "cafes", "bakery"],
+            "turf": ["turf", "turfs", "football turf", "box cricket", "cricket ground", "badminton", "sports arena", "play arena"],
+            "entertainment": ["bowling", "arcade", "cinema", "movie", "movies", "theatre", "theater", "gaming", "pub", "brewery"],
+            "gym": ["gym", "fitness"],
             "hotel": ["hotel", "stay", "lodging", "inn", "hostel", "pg", "hotels", "resort", "resorts", "room", "rooms"],
             "hospital": ["hospital", "clinic", "medical", "doctor", "pharmacy", "chemist", "hospitals"],
             "mall": ["mall", "shopping", "store", "shop", "supermarket", "malls"],
@@ -708,50 +872,6 @@ class ChatbotEngine:
             "metro_station": ["metro station", "metro stations"],
             "attraction": ["tourist", "attraction", "sightseeing", "places to visit", "park", "museum", "temple", "church", "monument", "palace", "attractions", "tourist spot", "tourist spots", "tourist place", "tourist places", "places to see"]
         }
-
-        # 0. Check for multi-stop journey or itinerary planner
-        has_itinerary_cue = any(k in text_lower for k in [
-            "plan a trip", "day trip", "day plan", "one-day", "one day", "itinerary", "visit 3", "visit 4", "visit 5", "visit several", "places to cover"
-        ])
-        if len(matched_stops) >= 3 or has_itinerary_cue:
-            wps = []
-            for s in matched_stops:
-                if s not in wps:
-                    wps.append(s)
-            if not wps:
-                for poi in self.poi_names:
-                    if poi.lower() in text_lower and poi not in wps:
-                        wps.append(poi)
-            if not wps:
-                wps = ["Bangalore Palace", "Cubbon Park", "Lalbagh Botanical Garden"]
-            params["waypoints"] = wps
-            params["source"] = wps[0]
-            params["destination"] = wps[-1]
-
-            # Extract start time if specified (e.g. "at 8am" or "between 8am")
-            time_match = re.search(r'\b(?:at|start\s+at|from|starts?\s+at|planned\s+between)\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b', text_lower)
-            if time_match:
-                try:
-                    params["start_time"] = self.extract_time(time_match.group(1))
-                except Exception:
-                    pass
-            else:
-                first_time_match = re.search(r'\b(\d{1,2}(?::\d{2})?\s*(?:am|pm))\b', text_lower)
-                if first_time_match:
-                    try:
-                        params["start_time"] = self.extract_time(first_time_match.group(1))
-                    except Exception:
-                        pass
-
-            # Extract end time range if specified (e.g. "to 8 pm" or "until 8pm")
-            end_time_match = re.search(r'\b(?:to|until|till|ends?\s+at)\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm))\b', text_lower)
-            if end_time_match:
-                try:
-                    params["end_time"] = self.extract_time(end_time_match.group(1))
-                except Exception:
-                    pass
-
-            return "multi_stop_itinerary", params
 
         # 0.0.1. Check for bus route schedule timetable queries
         route_match = re.search(r'\b(?:route\s+)?(\d{3}[a-zA-Z]?)\b', text_lower)
@@ -997,7 +1117,7 @@ class ChatbotEngine:
                 "I can help you navigate the city and plan your journey:\n"
                 "• 🚌 **BMTC Bus**: Routes, schedules, timings, fares, and AC Vajra\n"
                 "• 🚇 **Namma Metro**: Purple, Green, Yellow & Pink lines, interchanges\n"
-                "• 🚕 **Cab & Auto Prices**: Instant price comparison across GoRide, SwiftCab, SwiftGo, and NammaMove\n"
+                "• 🚕 **Cab & Auto Prices**: Instant price comparison across Ola, Uber, Rapido, and Namma Yatri\n"
                 "• 🍽️ **Nearest Restaurants**: Famous South Indian breakfast spots, cafes, and biryani\n"
                 "• 🏨 **Hotels & Stays**: Budget to luxury hotels across Bengaluru\n"
                 "• 🏛️ **Tourist Places**: Bannerghatta National Park, Lalbagh, Palace & more with entry fees and open timings\n\n"
@@ -1053,12 +1173,31 @@ class ChatbotEngine:
                 reply += f"\nWould you like me to show transit routes and cab fares to {name}?"
                 return reply
 
+        if intent == "explore_places":
+            from poi_data import get_attractions
+            places = data.get("places") or get_attractions()[:6]
+            loc = params.get("location") or "Bengaluru"
+            reply = f"### ✨ **Places to Roam & Hang Out Around {loc}**\n\n"
+            for att in places[:6]:
+                name = att.get("name", "")
+                hours = att.get("open_hours", "Open daily")
+                closed = att.get("closed_on", "None")
+                fee = att.get("entry_fee_inr", 0)
+                fee_str = f"₹{fee}" if fee else "Free entry"
+                reply += f"• 🏛️ **{name}** — *{hours}* | {fee_str}\n"
+                if closed and "none" not in str(closed).lower():
+                    reply += f"  *(Closed: {closed})*\n"
+            reply += "\n💡 Ask me *" + "\"How to reach Lalbagh from my area\"" + "* or share a destination for live BMTC/Metro routes & cab fares!"
+            return reply
+
         if intent == "nearby_pois":
             loc = params.get("location") or "your location"
             poi_type = params.get("poi_type") or params.get("explore_category") or "places"
             places = data.get("places", [])
             if not places:
-                return f"I couldn't find any nearby {poi_type}s close to '{loc}'. Try searching near popular hubs like Majestic, Indiranagar, or Koramangala!"
+                if data.get("honest_note"):
+                    return data["honest_note"]
+                return f"I couldn't verify nearby {poi_type.replace('_', ' ')}s close to **{loc}** right now. Try specifying a Bengaluru hub like Indiranagar, Koramangala, Electronic City, or Silk Board when online for live listings!"
             
             type_title = poi_type.replace('_', ' ').capitalize() + "s"
             if poi_type == "restaurant": type_title = "Restaurants & Eateries"
@@ -1448,10 +1587,9 @@ class ChatbotEngine:
                 return "Sorry, I couldn't generate an itinerary for the requested waypoints."
 
             reply = f"### 🗺️ **Personalized Bangalore Day-Trip Planner**\n"
-            reply += f"*Optimized schedule starting at **{start_time}** covers {len(waypoints)} destinations.*\n\n"
-            
-            # Show a global warnings block if any leg has heavy traffic or rain
-            warnings = []
+            reply += f"*Schedule starting from **{data.get('origin', waypoints[0] if waypoints else 'Start')}** at **{start_time}**.*\n\n"
+
+            warnings = list(data.get("feasibility_warnings") or [])
             for leg in legs:
                 w = leg.get("weather", "").lower()
                 t = leg.get("traffic", "").lower()
@@ -1459,27 +1597,35 @@ class ChatbotEngine:
                     warnings.append("☔ **Heavy Rain/Storm Alert**: Some legs have severe weather forecasts. Expect road delays up to 54%.")
                 if t == "heavy":
                     warnings.append("🚗 **High Traffic Alert**: Peak congestion detected on road routes. Road travel duration is scaled up by 40%.")
-            
-            # Check if final arrival time exceeds user-specified end time
-            end_time_dt = params.get("end_time")
-            if end_time_dt and legs:
+
+            end_time_dt = params.get("end_time") or data.get("end_time_dt")
+            feasible = data.get("feasible", True)
+            overtime_min = data.get("overtime_min", 0)
+            return_arrival_str = data.get("final_arrival_time") or (legs[-1].get("arrive_time") if legs else None)
+
+            if end_time_dt and legs and return_arrival_str and not overtime_min:
                 try:
                     if isinstance(end_time_dt, str):
                         end_time_dt = self.extract_time(end_time_dt)
-                    last_leg = legs[-1]
-                    arr_time_str = last_leg.get("arrive_time")
-                    arr_time_dt = datetime.strptime(arr_time_str, "%I:%M %p")
+                    arr_time_dt = datetime.strptime(return_arrival_str, "%I:%M %p")
                     arr_time_dt = end_time_dt.replace(hour=arr_time_dt.hour, minute=arr_time_dt.minute)
                     if arr_time_dt > end_time_dt:
-                        warnings.append(f"⏱️ **Time Constraint Shortfall**: Your final arrival at **{arr_time_str}** exceeds your requested end time of **{end_time_dt.strftime('%I:%M %p')}**.")
+                        feasible = False
+                        overtime_min = int((arr_time_dt - end_time_dt).total_seconds() // 60)
+                        warnings.append(
+                            f"⏱️ **Schedule Not Feasible Within Target Window**: Estimated return is **{return_arrival_str}** "
+                            f"(~{overtime_min} mins past your **{end_time_dt.strftime('%I:%M %p')}** target)."
+                        )
                 except Exception:
                     pass
 
             if warnings:
-                reply += "⚠️ **Commute Conditions Analysis**\n"
-                for warn in set(warnings):
+                reply += "⚠️ **Honest Timing & Conditions Check**\n"
+                for warn in dict.fromkeys(warnings):
                     reply += f"- {warn}\n"
                 reply += "\n"
+            elif end_time_dt and feasible:
+                reply += f"✅ **Schedule Check:** Fits comfortably before your deadline (est. completion **{return_arrival_str}**).\n\n"
 
             for i, leg in enumerate(legs):
                 from_place = leg.get("from")
@@ -1492,42 +1638,56 @@ class ChatbotEngine:
                 dep_time_str = leg.get("depart_time")
                 weather = leg.get("weather", "clear")
                 traffic = leg.get("traffic", "clear")
-                
+                is_ret = leg.get("is_return_leg", False)
+                open_hours = leg.get("open_hours")
+                closed_on = leg.get("closed_on")
+
                 # Emojis & icons
                 mode_emoji = "🚇" if mode == "metro" else "🚌" if mode == "bmtc" else "🚖"
                 weather_emoji = "☔" if "rain" in weather.lower() or "storm" in weather.lower() else "☀️"
                 traffic_emoji = "🔴" if traffic == "heavy" else "🟡" if traffic == "moderate" else "🟢"
-                
+
                 # Add source stop info
                 if i == 0:
                     reply += f"1. 📍 **{from_place}** — Departure at **{dep_time_str}**\n"
-                
+
                 # Add travel leg details
                 reply += f"   • {mode_emoji} **{mode_lbl}** to {to_place}\n"
                 reply += f"     - ⏱️ *Duration:* {duration} mins | 💵 *Est. Fare:* ₹{fare}\n"
                 reply += f"     - {weather_emoji} *Weather:* {weather} | {traffic_emoji} *Traffic:* {traffic.capitalize()}\n"
-                
+
                 # Recommended logic output
                 if mode == "metro":
-                    reply += "     - 💡 *Note:* Metro is highly recommended for this leg to completely bypass road traffic and rain.\n"
+                    reply += "     - 💡 *Note:* Metro is recommended for this leg to avoid road traffic bottlenecks.\n"
                 elif mode == "cab" and (traffic == "heavy" or "rain" in weather.lower()):
-                    reply += "     - ⚠️ *Note:* Cab is chosen as fallback, but expect heavy traffic gridlock and surge pricing.\n"
+                    reply += "     - ⚠️ *Note:* Expect peak-hour congestion on this road stretch.\n"
 
                 # Add destination stop info
-                reply += f"{i+2}. 📍 **{to_place}** — Arrival at **{arr_time}** (typical visit: {leg.get('visit_minutes', 60)} min)\n"
-                
-                # Food suggestions
-                rests = leg.get("restaurants", [])
-                if rests:
-                    reply += "   🍔 *Nearby Food Suggestions:*\n"
-                    for r in rests:
-                        reply += f"     - {r['name']} ({r.get('distance_km', 1.0)} km) ★{r.get('rating', 4.0)}\n"
-                reply += "\n"
+                if is_ret:
+                    reply += f"{i+2}. 🏠 **{to_place} (Return Home)** — Arrival at **{arr_time}**\n\n"
+                else:
+                    vis_str = f" (visit: {leg.get('visit_minutes', 60)} min"
+                    if open_hours:
+                        vis_str += f", hours: {open_hours}"
+                    if closed_on and "none" not in str(closed_on).lower():
+                        vis_str += f", closed: {closed_on}"
+                    vis_str += ")"
+                    reply += f"{i+2}. 📍 **{to_place}** — Arrival at **{arr_time}**{vis_str}\n"
+
+                    # Food suggestions
+                    rests = leg.get("restaurants", [])
+                    if rests:
+                        reply += "   🍔 *Nearby Food Suggestions:*\n"
+                        for r in rests:
+                            reply += f"     - {r['name']} ({r.get('distance_km', 1.0)} km) ★{r.get('rating', 4.0)}\n"
+                    reply += "\n"
 
             reply += f"📊 **Itinerary Summary:**\n"
             reply += f"• **Total Travel Cost:** ₹{total_cost}\n"
-            reply += f"• **Total Transit Duration:** ~{total_time} mins\n"
-            reply += f"• **Optimal Routing Path:** {' ➔ '.join(waypoints)}\n"
+            reply += f"• **Total Trip Duration (Transit + Visits):** ~{total_time} mins\n"
+            if return_arrival_str:
+                reply += f"• **Estimated Return Time:** {return_arrival_str}\n"
+            reply += f"• **Visit Sequence:** {' ➔ '.join(waypoints)}\n"
             return reply
 
         elif intent == "bus_schedule_query":
@@ -1810,13 +1970,25 @@ class ChatbotEngine:
             return matched_stops[0], matched_stops[1]
 
         # 3. Single matched stop or regex fallbacks
+        _non_loc_extracts = {
+            "roam around", "roam", "hang out", "hangout", "chill", "chill out",
+            "relax", "explore", "visit", "eat", "dine", "have dinner", "dinner",
+            "have lunch", "lunch", "breakfast", "go", "go out", "see", "get",
+            "start", "work", "office", "home", "my home", "reach home",
+        }
         src, dst = None, None
         m_src = re.search(r"\bfrom\s+(.+?)(?:\s+to\s+|\?|$|\.|,)", cleaned_text)
         if m_src:
-            src = self._clean_place_name(m_src.group(1).strip())
+            cand_s = self._clean_place_name(m_src.group(1).strip())
+            if cand_s and cand_s.lower() not in _non_loc_extracts:
+                src = cand_s
         m_dst = re.search(r"\b(?:go\s+to|reach|travel\s+to|way\s+to|to)\s+(.+?)(?:\s+from\s+|\?|$|\.|,)", cleaned_text)
         if m_dst:
-            dst = self._clean_place_name(m_dst.group(1).strip())
+            cand_d = self._clean_place_name(m_dst.group(1).strip())
+            if cand_d and cand_d.lower() not in _non_loc_extracts and not any(
+                cand_d.lower().startswith(v + " ") for v in ("roam", "hang", "chill", "eat", "have", "suggest", "go")
+            ):
+                dst = cand_d
 
         if not src and not dst and matched_stops:
             stop = matched_stops[0]
