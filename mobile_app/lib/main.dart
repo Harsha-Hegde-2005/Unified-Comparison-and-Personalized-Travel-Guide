@@ -5,6 +5,10 @@ import 'screens/login_screen.dart';
 import 'screens/chat_screen.dart';
 import 'screens/plan_journey_screen.dart';
 import 'screens/transit_hub_screen.dart';
+import 'screens/landing_showcase_screen.dart';
+import 'screens/partner_simulation_screen.dart';
+import 'widgets/travel_showcase_widgets.dart';
+import 'widgets/playstore_ui.dart';
 import 'services/api_service.dart';
 import 'theme.dart';
 
@@ -20,17 +24,32 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
-  final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.light);
-  final ValueNotifier<String> mapStyleNotifier = ValueNotifier('standard');
+  final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.dark);
+  final ValueNotifier<String> mapStyleNotifier = ValueNotifier('dark');
   final ValueNotifier<String> mapProviderNotifier = ValueNotifier('google');
 
   bool _isLoggedIn = true;
+  bool _showAuthScreen = false;
+  bool _bootBuffering = true;
   String _currentUsername = 'Commuter';
 
   @override
   void initState() {
     super.initState();
     _loadSavedUser();
+    Future.delayed(const Duration(milliseconds: 1400), () {
+      if (mounted) setState(() => _bootBuffering = false);
+    });
+  }
+
+  Future<void> _triggerTransition(VoidCallback fn) async {
+    setState(() => _bootBuffering = true);
+    await Future.delayed(const Duration(milliseconds: 350));
+    if (mounted) {
+      fn();
+      await Future.delayed(const Duration(milliseconds: 220));
+      if (mounted) setState(() => _bootBuffering = false);
+    }
   }
 
   Future<void> _loadSavedUser() async {
@@ -126,25 +145,48 @@ class _MyAppState extends State<MyApp> {
               },
             );
           },
-          home: _isLoggedIn
-              ? AppNavigationWrapper(
-                  themeNotifier: themeNotifier,
-                  mapStyleNotifier: mapStyleNotifier,
-                  mapProviderNotifier: mapProviderNotifier,
-                  username: _currentUsername,
-                  onOpenLogin: () async {
-                    await ApiService.logoutSession();
-                    if (mounted) setState(() => _isLoggedIn = false);
-                  },
-                )
-              : LoginScreen(
-                  onLoginSuccess: (user) {
-                    setState(() {
-                      _currentUsername = user;
-                      _isLoggedIn = true;
-                    });
-                  },
-                ),
+          home: Stack(
+            children: [
+              _isLoggedIn
+                  ? AppNavigationWrapper(
+                      themeNotifier: themeNotifier,
+                      mapStyleNotifier: mapStyleNotifier,
+                      mapProviderNotifier: mapProviderNotifier,
+                      username: _currentUsername,
+                      onOpenLogin: () async {
+                        await ApiService.logoutSession();
+                        if (mounted) {
+                          _triggerTransition(() {
+                            _isLoggedIn = false;
+                            _showAuthScreen = false;
+                          });
+                        }
+                      },
+                    )
+                  : _showAuthScreen
+                      ? LoginScreen(
+                          onLoginSuccess: (user) {
+                            _triggerTransition(() {
+                              _currentUsername = user;
+                              _isLoggedIn = true;
+                              _showAuthScreen = false;
+                            });
+                          },
+                          onBackToHome: () => _triggerTransition(() => _showAuthScreen = false),
+                        )
+                      : LandingShowcaseScreen(
+                          initialView: 'home',
+                          isLoggedIn: false,
+                          onSignInClick: () => _triggerTransition(() => _showAuthScreen = true),
+                          onSignUpClick: () => _triggerTransition(() => _showAuthScreen = true),
+                        ),
+              JourneyBufferingOverlay(
+                visible: _bootBuffering,
+                title: 'Launching BengaluruGo Transit',
+                subtitle: 'Syncing live BMTC & Namma Metro network…',
+              ),
+            ],
+          ),
         );
       },
     );
@@ -201,7 +243,7 @@ class _AppNavigationWrapperState extends State<AppNavigationWrapper> {
         mapProviderNotifier: widget.mapProviderNotifier,
         username: widget.username,
         onOpenLogin: widget.onOpenLogin,
-        onNavigateToChat: () => setState(() => _currentIndex = 3),
+        onNavigateToChat: () => setState(() => _currentIndex = 4),
         onNavigateToMap: () => Navigator.push(
           context,
           MaterialPageRoute(
@@ -224,6 +266,10 @@ class _AppNavigationWrapperState extends State<AppNavigationWrapper> {
         key: ValueKey('transit-$_transitTabIndex'),
         initialTabIndex: _transitTabIndex,
       ),
+      PartnerSimulationScreen(
+        initialSource: _prefillSource,
+        initialDestination: _prefillDestination,
+      ),
       ChatScreen(
         onPlanJourney: _navigateToPlanWithRoute,
       ),
@@ -234,9 +280,9 @@ class _AppNavigationWrapperState extends State<AppNavigationWrapper> {
         index: _currentIndex,
         children: screens,
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (index) {
+      bottomNavigationBar: PlayStoreNavBar(
+        currentIndex: _currentIndex,
+        onTap: (index) {
           setState(() {
             _currentIndex = index;
             if (index != 1) {
@@ -245,28 +291,6 @@ class _AppNavigationWrapperState extends State<AppNavigationWrapper> {
             }
           });
         },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.grid_view_rounded),
-            selectedIcon: Icon(Icons.grid_view_rounded, color: AppTheme.bmtcColor),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.directions_rounded),
-            selectedIcon: Icon(Icons.directions_rounded, color: AppTheme.bmtcColor),
-            label: 'Plan',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.directions_bus_rounded),
-            selectedIcon: Icon(Icons.directions_bus_rounded, color: AppTheme.bmtcColor),
-            label: 'Transit',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline_rounded),
-            selectedIcon: Icon(Icons.chat_bubble_rounded, color: AppTheme.bmtcColor),
-            label: 'Assistant',
-          ),
-        ],
       ),
     );
   }

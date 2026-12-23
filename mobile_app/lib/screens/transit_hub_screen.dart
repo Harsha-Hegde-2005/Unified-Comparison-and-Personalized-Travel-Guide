@@ -217,7 +217,7 @@ class _BusRouteLookupTabViewState extends State<BusRouteLookupTabView> {
       {'name': 'Purple Line', 'color': const Color(0xFF800080), 'desc': 'Whitefield ↔ Challaghatta', 'stations': '37'},
       {'name': 'Green Line', 'color': const Color(0xFF008000), 'desc': 'Silk Institute ↔ Nagasandra/Madavara', 'stations': '32'},
       {'name': 'Yellow Line', 'color': const Color(0xFFD97706), 'desc': 'R.V. Road ↔ Bommasandra', 'stations': '16'},
-      {'name': 'Pink Line', 'color': const Color(0xFFEC4899), 'desc': 'Kalena Agrahara ↔ Nagawara', 'stations': '18'},
+      {'name': 'Pink Line', 'color': const Color(0xFFEC4899), 'desc': 'Kalena Agrahara ↔ Tavarekere (6 Elevated Open)', 'stations': '6'},
     ];
 
     return ListView(
@@ -561,12 +561,14 @@ class _TimetableTabViewState extends State<TimetableTabView> {
   final _bmtcRouteCtrl = TextEditingController(text: '500D');
   final _bmtcStopCtrl = TextEditingController(text: 'Hebbal');
   Map<String, dynamic>? _bmtcResult;
+  String _bmtcDirection = 'outbound';
   bool _bmtcLoading = false;
   String? _bmtcError;
 
   // Metro fields
   final _metroStationCtrl = TextEditingController(text: 'Indiranagar');
   Map<String, dynamic>? _metroResult;
+  String _metroDirection = 'outbound';
   bool _metroLoading = false;
   String? _metroError;
 
@@ -743,68 +745,135 @@ class _TimetableTabViewState extends State<TimetableTabView> {
           else if (_bmtcError != null)
             Center(child: Text(_bmtcError!, style: TextStyle(color: mutedColor)))
           else if (_bmtcResult != null) ...[
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppTheme.getBorder(isDark)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Route: ${_bmtcResult!['route'] ?? _bmtcRouteCtrl.text}',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textColor),
+            Builder(builder: (context) {
+              final dirs = (_bmtcResult!['directions'] is List && (_bmtcResult!['directions'] as List).isNotEmpty)
+                  ? (_bmtcResult!['directions'] as List).cast<Map<String, dynamic>>()
+                  : null;
+              final activeDir = dirs != null
+                  ? dirs.firstWhere((d) => d['direction'] == _bmtcDirection, orElse: () => dirs.first)
+                  : _bmtcResult!;
+              final deps = (activeDir['departures'] as List?) ?? (_bmtcResult!['departures'] as List?) ?? [];
+              final boardStop = activeDir['board_stop'] ?? _bmtcResult!['board_stop'] ?? _bmtcStopCtrl.text;
+              final totalTrips = activeDir['total_trips'] ?? _bmtcResult!['total_trips'];
+              final terminals = activeDir['terminals'] ?? _bmtcResult!['terminals'];
+              final dirStops = (activeDir['stops'] as List?) ?? (_bmtcResult!['stops'] as List?) ?? [];
+
+              return Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppTheme.getBorder(isDark)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Route: ${_bmtcResult!['route'] ?? _bmtcRouteCtrl.text}',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textColor),
+                          ),
+                        ),
+                        if (totalTrips != null)
+                          PillBadge(text: '$totalTrips TRIPS/DAY', color: AppTheme.bmtcColor),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Boarding Stop: $boardStop',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.bmtcColor),
+                    ),
+                    if (dirs != null) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: List.generate(dirs.length, (i) {
+                          final d = dirs[i];
+                          final dirKey = (d['direction'] ?? 'outbound').toString();
+                          final selected = dirKey == (activeDir['direction'] ?? 'outbound');
+                          return Expanded(
+                            child: GestureDetector(
+                              onTap: () => setState(() => _bmtcDirection = dirKey),
+                              child: Container(
+                                margin: EdgeInsets.only(right: i == 0 && dirs.length > 1 ? 8 : 0),
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: selected ? AppTheme.bmtcColor.withValues(alpha: 0.16) : AppTheme.getSurface(isDark),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: selected ? AppTheme.bmtcColor : AppTheme.getBorder(isDark), width: selected ? 1.8 : 1),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      i == 0 ? 'ROUTE 1 · OUTBOUND' : 'ROUTE 2 · INBOUND',
+                                      style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: selected ? AppTheme.bmtcColor : mutedColor),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      d['terminals']?.toString() ?? dirKey,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: textColor),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
                       ),
-                      if (_bmtcResult!['total_trips'] != null)
-                        PillBadge(text: '${_bmtcResult!['total_trips']} TRIPS/DAY', color: AppTheme.bmtcColor),
                     ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Boarding Stop: ${_bmtcResult!['board_stop'] ?? _bmtcStopCtrl.text}',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.bmtcColor),
-                  ),
-                  const SizedBox(height: 14),
+                    if (terminals != null) ...[
+                      const SizedBox(height: 8),
+                      Text('Corridor: $terminals', style: TextStyle(fontSize: 11.5, color: mutedColor, fontWeight: FontWeight.w600)),
+                    ],
+                    const SizedBox(height: 12),
 
-                  Text('SCHEDULED DEPARTURES FROM STOP:',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: mutedColor, letterSpacing: 0.5)),
-                  const SizedBox(height: 10),
+                    Text('SCHEDULED DEPARTURES (${activeDir['direction'] == 'inbound' ? 'INBOUND' : 'OUTBOUND'}):',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: mutedColor, letterSpacing: 0.5)),
+                    const SizedBox(height: 10),
 
-                  if (_bmtcResult!['departures'] is List && (_bmtcResult!['departures'] as List).isNotEmpty)
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: (_bmtcResult!['departures'] as List).map((dep) {
-                        return Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: AppTheme.bmtcColor.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppTheme.bmtcColor.withValues(alpha: 0.3)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.access_time_filled_rounded, size: 12, color: AppTheme.bmtcColor),
-                              const SizedBox(width: 4),
-                              Text(dep.toString(),
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.bmtcColor)),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                    )
-                  else
-                    Text('No specific departure slots found. Regular bus service operational ~05:30 - 23:00.',
-                        style: TextStyle(fontSize: 12, color: mutedColor)),
-                ],
-              ),
-            ),
+                    if (deps.isNotEmpty)
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: deps.map((dep) {
+                          return Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: AppTheme.bmtcColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: AppTheme.bmtcColor.withValues(alpha: 0.3)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.access_time_filled_rounded, size: 12, color: AppTheme.bmtcColor),
+                                const SizedBox(width: 4),
+                                Text(dep.toString(),
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.bmtcColor)),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      )
+                    else
+                      Text('No specific departure slots found. Regular bus service operational ~05:30 - 23:00.',
+                          style: TextStyle(fontSize: 12, color: mutedColor)),
+                    if (dirStops.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        'Stops: ${dirStops.take(10).join(' → ')}${dirStops.length > 10 ? ' … (+${dirStops.length - 10} more)' : ''}',
+                        style: TextStyle(fontSize: 11, color: mutedColor, height: 1.4),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            }),
           ],
         ] else ...[
           // Metro Input Form (Station / Line)
@@ -846,69 +915,121 @@ class _TimetableTabViewState extends State<TimetableTabView> {
           else if (_metroError != null)
             Center(child: Text(_metroError!, style: TextStyle(color: mutedColor)))
           else if (_metroResult != null) ...[
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppTheme.getBorder(isDark)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        _metroResult!['resolved_station'] ?? _metroStationCtrl.text,
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textColor),
-                      ),
-                      if (_metroResult!['line'] != null)
-                        PillBadge(text: _metroResult!['line'].toString().toUpperCase(), color: AppTheme.metroColor),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  if (_metroResult!['frequency'] != null)
-                    Text(
-                      'Train Frequency: ${_metroResult!['frequency']} ${_metroResult!['is_peak'] == true ? "(Peak Hours ⚡)" : "(Normal)"}',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.metroColor),
+            Builder(builder: (context) {
+              final mDirs = (_metroResult!['directions'] is List && (_metroResult!['directions'] as List).isNotEmpty)
+                  ? (_metroResult!['directions'] as List).cast<Map<String, dynamic>>()
+                  : null;
+              final activeMDir = mDirs != null
+                  ? mDirs.firstWhere((d) => d['direction'] == _metroDirection, orElse: () => mDirs.first)
+                  : _metroResult!;
+              final mDeps = (activeMDir['departures'] as List?) ?? (_metroResult!['departures'] as List?) ?? [];
+
+              return Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppTheme.getBorder(isDark)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _metroResult!['resolved_station'] ?? _metroStationCtrl.text,
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textColor),
+                          ),
+                        ),
+                        if (_metroResult!['line'] != null)
+                          PillBadge(text: _metroResult!['line'].toString().toUpperCase(), color: AppTheme.metroColor),
+                      ],
                     ),
-                  const SizedBox(height: 14),
+                    const SizedBox(height: 6),
+                    if (_metroResult!['frequency'] != null)
+                      Text(
+                        'Train Frequency: ${_metroResult!['frequency']} ${_metroResult!['is_peak'] == true ? "(Peak Hours ⚡)" : "(Normal)"}',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.metroColor),
+                      ),
+                    if (mDirs != null) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: List.generate(mDirs.length, (i) {
+                          final d = mDirs[i];
+                          final dirKey = (d['direction'] ?? 'outbound').toString();
+                          final selected = dirKey == (activeMDir['direction'] ?? 'outbound');
+                          return Expanded(
+                            child: GestureDetector(
+                              onTap: () => setState(() => _metroDirection = dirKey),
+                              child: Container(
+                                margin: EdgeInsets.only(right: i == 0 && mDirs.length > 1 ? 8 : 0),
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: selected ? AppTheme.metroColor.withValues(alpha: 0.16) : AppTheme.getSurface(isDark),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: selected ? AppTheme.metroColor : AppTheme.getBorder(isDark), width: selected ? 1.8 : 1),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      i == 0 ? 'ROUTE 1 · OUTBOUND' : 'ROUTE 2 · INBOUND',
+                                      style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: selected ? AppTheme.metroColor : mutedColor),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      (d['label'] ?? d['terminals'] ?? dirKey).toString(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: textColor),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
 
-                  Text('UPCOMING TRAIN DEPARTURES:',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: mutedColor, letterSpacing: 0.5)),
-                  const SizedBox(height: 10),
+                    Text('UPCOMING TRAIN DEPARTURES (${(activeMDir['label'] ?? activeMDir['direction'] ?? 'OUTBOUND').toString().toUpperCase()}):',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: mutedColor, letterSpacing: 0.5)),
+                    const SizedBox(height: 10),
 
-                  if (_metroResult!['departures'] is List && (_metroResult!['departures'] as List).isNotEmpty)
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: (_metroResult!['departures'] as List).map((dep) {
-                        return Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: AppTheme.metroColor.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppTheme.metroColor.withValues(alpha: 0.3)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.subway_rounded, size: 12, color: AppTheme.metroColor),
-                              const SizedBox(width: 4),
-                              Text(dep.toString(),
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.metroColor)),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                    )
-                  else
-                    Text('No train departure slots found. Operating window is 05:00 AM – 11:00 PM.',
-                        style: TextStyle(fontSize: 12, color: mutedColor)),
-                ],
-              ),
-            ),
+                    if (mDeps.isNotEmpty)
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: mDeps.map((dep) {
+                          return Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: AppTheme.metroColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: AppTheme.metroColor.withValues(alpha: 0.3)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.subway_rounded, size: 12, color: AppTheme.metroColor),
+                                const SizedBox(width: 4),
+                                Text(dep.toString(),
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.metroColor)),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      )
+                    else
+                      Text('No train departure slots found. Operating window is 05:00 AM – 11:00 PM.',
+                          style: TextStyle(fontSize: 12, color: mutedColor)),
+                  ],
+                ),
+              );
+            }),
           ],
         ],
       ],

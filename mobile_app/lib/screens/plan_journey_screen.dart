@@ -4,10 +4,6 @@ import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:latlong2/latlong.dart' as ll;
 import '../services/api_service.dart';
 import '../theme.dart';
-import '../widgets/result_card.dart';
-import '../widgets/explainable_ai_ranker.dart';
-import '../widgets/compare_table.dart';
-import '../widgets/linear_route_map.dart';
 import '../widgets/places_autocomplete_field.dart';
 import '../widgets/google_map_view.dart';
 import '../widgets/modals.dart';
@@ -15,9 +11,9 @@ import '../widgets/app_settings_modal.dart';
 import '../utils/geolocation_helper.dart';
 import 'package:geolocator/geolocator.dart';
 import '../services/recent_searches_store.dart';
-import 'route_details_screen.dart';
+import 'journey_results_screen.dart';
 import 'chat_screen.dart';
-import '../widgets/journey_context_banner.dart';
+import '../widgets/travel_showcase_widgets.dart';
 
 class PlanJourneyScreen extends StatefulWidget {
   final String? initialSource;
@@ -40,6 +36,7 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
   final _timeController = TextEditingController();
 
   String _preference = 'cost';
+  int _passengers = 1;
   String? _selectedVehicle;
   List<dynamic> _userVehicles = [];
 
@@ -57,21 +54,12 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
   Map<String, dynamic>? _selectedMultimodalOption;
   String? _selectedBusNo;
 
-  String _viewType = 'cards'; // 'cards' | 'table'
+  int _plannerPreviewTab = 0; // 0: Live Map Preview, 1: Corridor Scenes
 
   // Map state
   final fm.MapController _mapController = fm.MapController();
   List<ll.LatLng> _mapPolylinePoints = [];
   List<Map<String, dynamic>> _mapSegmentPolylines = [];
-  bool _showMap = true;
-
-  // Proactive Offers
-  bool _showWalkOffer = false;
-  Map<String, dynamic>? _walkOfferData;
-  bool _showBicycleOffer = false;
-  Map<String, dynamic>? _bicycleOfferData;
-  bool _showDelayOffer = false;
-  Map<String, dynamic>? _delayOfferData;
 
   ll.LatLng? _srcCoord;
   ll.LatLng? _dstCoord;
@@ -159,7 +147,7 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
           _results!['bmtc']['live_tracking'] = {
             ...existingLt,
             'feed_age_sec': res['feed_age_sec'] ?? existingLt['feed_age_sec'],
-            if (rec != null) 'nearest_approaching_bus': rec,
+            'nearest_approaching_bus': ?rec,
             if (buses.isNotEmpty) 'live_buses': buses,
           };
         }
@@ -566,9 +554,6 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
       _trafficMeta = null;
       _weatherMeta = null;
       _errorMessage = null;
-      _showWalkOffer = false;
-      _showBicycleOffer = false;
-      _showDelayOffer = false;
     });
 
     final formattedTime = _timeController.text.trim().isNotEmpty
@@ -581,6 +566,7 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
       time: formattedTime,
       preference: _preference,
       vehicle: _selectedVehicle,
+      passengers: _passengers,
     ).timeout(const Duration(seconds: 55), onTimeout: () => null);
 
     Map<String, dynamic>? finalRes = res;
@@ -630,7 +616,22 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
         (resultsMap['cab']?['distance'] as num?)?.toDouble() ??
         (resultsMap['bmtc']?['distance'] as num?)?.toDouble() ??
         12.0;
-    final busWait = resultsMap['bmtc']?['waiting_time'] ?? 5;
+
+    final String? initialBus = resultsMap['bmtc']?['bus_number']?.toString() ??
+        resultsMap['bmtc']?['route']?.toString() ??
+        ((resultsMap['bmtc']?['all_direct'] as List?)?.isNotEmpty == true
+            ? (resultsMap['bmtc']?['all_direct'] as List).first.toString()
+            : null);
+
+    final validFallback = resultsMap['cab']?['available'] == true
+        ? 'cab'
+        : (resultsMap['car']?['available'] == true
+            ? 'car'
+            : (resultsMap['bmtc']?['available'] == true && resultsMap['bmtc']?['operational'] != false ? 'bmtc' : 'cab'));
+    final resolvedMode = topMode ?? validFallback;
+    final bmtcLt = resultsMap['bmtc']?['live_tracking'] as Map<String, dynamic>?;
+    final liveBuses = (bmtcLt?['live_buses'] as List<dynamic>?)?.whereType<Map<String, dynamic>>().toList() ?? [];
+    final nearestLiveBus = bmtcLt?['nearest_approaching_bus'] as Map<String, dynamic>?;
 
     setState(() {
       _isLoading = false;
@@ -639,29 +640,13 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
       _journeyMeta = finalRes['journey'] as Map<String, dynamic>?;
       _trafficMeta = finalRes['traffic'] as Map<String, dynamic>?;
       _weatherMeta = finalRes['weather'] as Map<String, dynamic>?;
-      final validFallback = resultsMap['cab']?['available'] == true
-          ? 'cab'
-          : (resultsMap['car']?['available'] == true
-              ? 'car'
-              : (resultsMap['bmtc']?['available'] == true && resultsMap['bmtc']?['operational'] != false ? 'bmtc' : 'cab'));
-      _selectedMode = topMode ?? validFallback;
+      _selectedMode = resolvedMode;
       _selectedCabVehicle = cabEst;
       _selectedMultimodalOption = multiOpt;
-      _selectedBusNo = resultsMap['bmtc']?['bus_number']?.toString() ??
-          resultsMap['bmtc']?['route']?.toString() ??
-          ((resultsMap['bmtc']?['all_direct'] as List?)?.isNotEmpty == true
-              ? (resultsMap['bmtc']?['all_direct'] as List).first.toString()
-              : null);
+      _selectedBusNo = initialBus;
       _errorMessage = null;
-      _showWalkOffer = dist > 0 && dist <= 1.5;
-      _walkOfferData = {'dist': dist};
-      _showDelayOffer = dist > 1.5 && dist <= 3.5 && busWait >= 10;
-      _delayOfferData = {'dist': dist, 'wait': busWait};
-      _showBicycleOffer = dist > 0 && dist <= 3.0;
-      _bicycleOfferData = {'dist': dist};
-      final bmtcLt = resultsMap['bmtc']?['live_tracking'] as Map<String, dynamic>?;
-      _liveBuses = (bmtcLt?['live_buses'] as List<dynamic>?)?.whereType<Map<String, dynamic>>().toList() ?? [];
-      _nearestLiveBus = bmtcLt?['nearest_approaching_bus'] as Map<String, dynamic>?;
+      _liveBuses = liveBuses;
+      _nearestLiveBus = nearestLiveBus;
     });
 
     _updateMapPoints();
@@ -677,75 +662,52 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
       distance: dist,
       isSaved: false,
     );
-  }
-
-  Future<void> _saveCurrentJourney(String modeKey, Map<String, dynamic> data) async {
-    final src = _sourceController.text.trim();
-    final dst = _destController.text.trim();
-    if (src.isEmpty || dst.isEmpty) return;
-
-    final nameCtrl = TextEditingController(text: '$src ➔ $dst');
-    final String? customName = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Save Route'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Enter a custom name for this route:'),
-            const SizedBox(height: 10),
-            TextField(
-              controller: nameCtrl,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Route Name',
-                border: OutlineInputBorder(),
-                hintText: 'e.g. Daily Office Commute',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, null),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, nameCtrl.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-
-    if (customName == null || customName.isEmpty) return;
-
-    final cost = (data['cost'] as num?)?.toInt() ?? 0;
-    final duration = (data['time'] as num?)?.toInt() ?? 15;
-    final distance = (data['distance'] as num?)?.toDouble() ?? 5.0;
-
-    final success = await ApiService.saveJourney(
-      fromStop: src,
-      toStop: dst,
-      mode: modeKey,
-      cost: cost,
-      duration: duration,
-      distance: distance,
-      isSaved: true,
-      customName: customName,
-    );
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(success ? '✅ Route saved to your Saved Journeys!' : '❌ Failed to save journey. Please log in.'),
-          backgroundColor: success ? AppTheme.bmtcColor : Colors.redAccent,
-        ),
-      );
+      _openResultsPage();
     }
   }
 
+  void _openResultsPage() {
+    if (_results == null) return;
+    final cleanSrc = _sourceController.text.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
+    final cleanDst = _destController.text.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
+    final formattedTime = _timeController.text.trim().isNotEmpty
+        ? _timeController.text.trim()
+        : "${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')}";
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => JourneyResultsScreen(
+          source: cleanSrc,
+          destination: cleanDst,
+          time: formattedTime,
+          preference: _preference,
+          passengers: _passengers,
+          results: _results!,
+          recommendations: _recommendations,
+          journeyMeta: _journeyMeta,
+          trafficMeta: _trafficMeta,
+          weatherMeta: _weatherMeta,
+          initialSelectedMode: _selectedMode ?? 'bmtc',
+          initialCabVehicle: _selectedCabVehicle,
+          initialMultimodalOption: _selectedMultimodalOption,
+          initialBusNo: _selectedBusNo,
+          initialSrcCoord: _srcCoord,
+          initialDstCoord: _dstCoord,
+          liveUserGps: _liveUserGps,
+          initialLiveBuses: _liveBuses,
+          initialNearestLiveBus: _nearestLiveBus,
+          onReplanFromAi: (s, d) {
+            _sourceController.text = s;
+            _destController.text = d;
+            _doSearch();
+          },
+        ),
+      ),
+    );
+  }
 
   List<Map<String, dynamic>> _buildSmartRankerFallback(Map<String, dynamic> results, String pref) {
     final list = <Map<String, dynamic>>[];
@@ -806,191 +768,6 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
     _doSearch();
   }
 
-  void _openTimelineModal(Map<String, dynamic> rawModeData, String mode) {
-    Map<String, dynamic> modeData;
-    if (mode == 'cab' && _selectedCabVehicle != null) {
-      modeData = {
-        ...rawModeData,
-        ..._selectedCabVehicle!,
-        'segments': _selectedCabVehicle!['segments'] ?? rawModeData['segments'],
-        'guide': _selectedCabVehicle!['guide'] ?? rawModeData['guide'],
-      };
-    } else if (mode == 'multimodal' && _selectedMultimodalOption != null) {
-      modeData = {
-        ...rawModeData,
-        ..._selectedMultimodalOption!,
-        'segments': _selectedMultimodalOption!['segments'] ?? rawModeData['segments'],
-        'guide': _selectedMultimodalOption!['guide'] ?? rawModeData['guide'],
-      };
-    } else if (mode == 'bmtc' && _selectedBusNo != null) {
-      final rawGuide = (rawModeData['guide'] as List<dynamic>?) ?? [];
-      final updatedGuide = rawGuide.map((step) {
-        if (step is String) {
-          return step.replaceAll(
-            RegExp(r'(?:BMTC Bus|Bus)\\s+[A-Za-z0-9\\-]+', caseSensitive: false),
-            'BMTC Bus ',
-          );
-        } else if (step is Map) {
-          final copy = Map<String, dynamic>.from(step);
-          if (copy['instruction'] != null) {
-            copy['instruction'] = copy['instruction'].toString().replaceAll(
-              RegExp(r'(?:BMTC Bus|Bus)\\s+[A-Za-z0-9\\-]+', caseSensitive: false),
-              'BMTC Bus ',
-            );
-          }
-          if (copy['text'] != null) {
-            copy['text'] = copy['text'].toString().replaceAll(
-              RegExp(r'(?:BMTC Bus|Bus)\\s+[A-Za-z0-9\\-]+', caseSensitive: false),
-              'BMTC Bus ',
-            );
-          }
-          return copy;
-        }
-        return step;
-      }).toList();
-
-      final rawSegments = (rawModeData['segments'] as List<dynamic>?) ?? [];
-      final updatedSegments = rawSegments.map((seg) {
-        if (seg is Map<String, dynamic>) {
-          final copy = Map<String, dynamic>.from(seg);
-          if (copy['type'] == 'bus' || copy['route'] != null) {
-            copy['route'] = _selectedBusNo;
-            copy['bus_number'] = _selectedBusNo;
-          }
-          return copy;
-        }
-        return seg;
-      }).toList();
-
-      modeData = {
-        ...rawModeData,
-        'bus_number': _selectedBusNo,
-        'route': _selectedBusNo,
-        'guide': updatedGuide,
-        'segments': updatedSegments,
-      };
-    } else {
-      modeData = rawModeData;
-    }
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        return Container(
-          height: MediaQuery.of(context).size.height * 0.65,
-          decoration: BoxDecoration(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade400, borderRadius: BorderRadius.circular(2))),
-              const SizedBox(height: 16),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: LinearRouteMap(
-                    segments: modeData['segments'] as List<dynamic>?,
-                    activeMode: mode,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  void _openDetailsScreen(Map<String, dynamic> rawModeData, String mode) {
-    Map<String, dynamic> modeData;
-    if (mode == 'cab' && _selectedCabVehicle != null) {
-      modeData = {
-        ...rawModeData,
-        ..._selectedCabVehicle!,
-        'mode': mode,
-        'segments': _selectedCabVehicle!['segments'] ?? rawModeData['segments'],
-        'guide': _selectedCabVehicle!['guide'] ?? rawModeData['guide'],
-      };
-    } else if (mode == 'multimodal' && _selectedMultimodalOption != null) {
-      modeData = {
-        ...rawModeData,
-        ..._selectedMultimodalOption!,
-        'mode': mode,
-        'segments': _selectedMultimodalOption!['segments'] ?? rawModeData['segments'],
-        'guide': _selectedMultimodalOption!['guide'] ?? rawModeData['guide'],
-      };
-    } else if (mode == 'bmtc' && _selectedBusNo != null) {
-      final rawGuide = (rawModeData['guide'] as List<dynamic>?) ?? [];
-      final updatedGuide = rawGuide.map((step) {
-        if (step is String) {
-          return step.replaceAll(
-            RegExp(r'(?:BMTC Bus|Bus)\\s+[A-Za-z0-9\\-]+', caseSensitive: false),
-            'BMTC Bus ',
-          );
-        } else if (step is Map) {
-          final copy = Map<String, dynamic>.from(step);
-          if (copy['instruction'] != null) {
-            copy['instruction'] = copy['instruction'].toString().replaceAll(
-              RegExp(r'(?:BMTC Bus|Bus)\\s+[A-Za-z0-9\\-]+', caseSensitive: false),
-              'BMTC Bus ',
-            );
-          }
-          if (copy['text'] != null) {
-            copy['text'] = copy['text'].toString().replaceAll(
-              RegExp(r'(?:BMTC Bus|Bus)\\s+[A-Za-z0-9\\-]+', caseSensitive: false),
-              'BMTC Bus ',
-            );
-          }
-          return copy;
-        }
-        return step;
-      }).toList();
-
-      final rawSegments = (rawModeData['segments'] as List<dynamic>?) ?? [];
-      final updatedSegments = rawSegments.map((seg) {
-        if (seg is Map<String, dynamic>) {
-          final copy = Map<String, dynamic>.from(seg);
-          if (copy['type'] == 'bus' || copy['route'] != null) {
-            copy['route'] = _selectedBusNo;
-            copy['bus_number'] = _selectedBusNo;
-          }
-          return copy;
-        }
-        return seg;
-      }).toList();
-
-      modeData = {
-        ...rawModeData,
-        'mode': mode,
-        'bus_number': _selectedBusNo,
-        'route': _selectedBusNo,
-        'guide': updatedGuide,
-        'segments': updatedSegments,
-      };
-    } else {
-      modeData = {
-        ...rawModeData,
-        'mode': mode,
-      };
-    }
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => RouteDetailsScreen(
-          source: _sourceController.text.trim(),
-          destination: _destController.text.trim(),
-          option: modeData,
-          srcCoord: _srcCoord,
-          dstCoord: _dstCoord,
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -998,94 +775,77 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
     final textColor = AppTheme.getText(isDark);
     final mutedColor = AppTheme.getMuted(isDark);
     final modeColor = _selectedMode != null ? AppTheme.getModeColor(_selectedMode!) : AppTheme.bmtcColor;
+    final cleanSrcDisplay = _sourceController.text.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
+    final cleanDstDisplay = _destController.text.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Plan Journey', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-        actions: [
-          // Ride Mode Companion Modal Button
-          IconButton(
-            icon: const Icon(Icons.rocket_launch_rounded, color: AppTheme.green),
-            tooltip: 'Live Ride Mode Companion',
-            onPressed: () {
-              showModalBottomSheet(
-                context: context,
-                isScrollControlled: true,
-                backgroundColor: Colors.transparent,
-                builder: (context) => RideModeModal(
-                  initialData: {
-                    'bus_number': _selectedBusNo ?? _results?['bmtc']?['bus_number'] ?? _results?['bmtc']?['route'],
-                    'all_direct': _results?['bmtc']?['all_direct'],
-                    'source': _sourceController.text.trim(),
-                    'destination': _destController.text.trim(),
-                    'mode': _selectedMode,
-                  },
+    return Stack(
+      children: [
+        Scaffold(
+          resizeToAvoidBottomInset: false,
+          appBar: AppBar(
+            title: const Text('Plan Journey', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            actions: [
+              if (_results != null)
+                TextButton.icon(
+                  onPressed: _openResultsPage,
+                  icon: const Icon(Icons.layers_rounded, size: 15, color: AppTheme.bmtcColor),
+                  label: const Text('Results', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: AppTheme.bmtcColor)),
                 ),
-              );
-            },
+              IconButton(
+                icon: const Icon(Icons.rocket_launch_rounded, color: AppTheme.green),
+                tooltip: 'Live Ride Mode Companion',
+                onPressed: () {
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (context) => RideModeModal(
+                      initialData: {
+                        'bus_number': _selectedBusNo ?? _results?['bmtc']?['bus_number'] ?? _results?['bmtc']?['route'],
+                        'all_direct': _results?['bmtc']?['all_direct'],
+                        'source': _sourceController.text.trim(),
+                        'destination': _destController.text.trim(),
+                        'mode': _selectedMode,
+                      },
+                    ),
+                  );
+                },
+              ),
+              IconButton(
+                icon: const Icon(Icons.wb_sunny_rounded, color: Colors.amber),
+                tooltip: 'Transit Weather Report',
+                onPressed: () {
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (context) => const WeatherReportModal(),
+                  );
+                },
+              ),
+              IconButton(
+                icon: const Icon(Icons.settings_outlined),
+                tooltip: 'App Settings',
+                onPressed: () => showAppSettingsModal(context),
+              ),
+            ],
           ),
-          // Live Bengaluru Weather Modal Button
-          IconButton(
-            icon: const Icon(Icons.wb_sunny_rounded, color: Colors.amber),
-            tooltip: 'Transit Weather Report',
-            onPressed: () {
-              showModalBottomSheet(
-                context: context,
-                isScrollControlled: true,
-                backgroundColor: Colors.transparent,
-                builder: (context) => const WeatherReportModal(),
-              );
-            },
-          ),
-          IconButton(
-            icon: Icon(_showMap ? Icons.map : Icons.map_outlined, color: _showMap ? AppTheme.bmtcColor : null),
-            tooltip: 'Toggle Route Map',
-            onPressed: () => setState(() => _showMap = !_showMap),
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'App Settings',
-            onPressed: () => showAppSettingsModal(context),
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: _doSearch,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final hasResults = _results != null ||
-                _errorMessage != null ||
-                _isLoading ||
-                _showWalkOffer ||
-                _showBicycleOffer ||
-                _showDelayOffer;
-
-            final formEstimatedHeight = _userVehicles.isNotEmpty ? 290.0 : 245.0;
-            final calculatedMapHeight =
-                (constraints.maxHeight - formEstimatedHeight - 38.0).clamp(220.0, 1200.0);
-            final dynamicMapHeight = hasResults ? 240.0 : calculatedMapHeight;
-
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+          body: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+            child: Column(
               children: [
-                // 1. Search Box with Google Places & Stops Autocomplete
+                // 1. Compact Non-Scrollable Journey Input Cockpit
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: cardBg,
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(color: AppTheme.getBorder(isDark)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
                   ),
                   child: Form(
                     key: _formKey,
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
@@ -1093,7 +853,6 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
                             Expanded(
                               child: Column(
                                 children: [
-                                  // Source Autocomplete
                                   PlacesAutocompleteField(
                                     controller: _sourceController,
                                     label: 'FROM (ORIGIN)',
@@ -1107,36 +866,28 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
                                       _doSearch();
                                     },
                                   ),
-                                  const SizedBox(height: 4),
+                                  const SizedBox(height: 3),
                                   Align(
                                     alignment: Alignment.centerLeft,
                                     child: InkWell(
                                       onTap: _isFetchingLocation ? null : _fetchCurrentLocation,
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(vertical: 2),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            if (_isFetchingLocation)
-                                              const SizedBox(
-                                                width: 12,
-                                                height: 12,
-                                                child: CircularProgressIndicator(strokeWidth: 1.5, color: AppTheme.blue),
-                                              )
-                                            else
-                                              const Icon(Icons.my_location_rounded, size: 12, color: AppTheme.blue),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              _isFetchingLocation ? 'Fetching Live GPS Location...' : 'Use Current Location',
-                                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.blue),
-                                            ),
-                                          ],
-                                        ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (_isFetchingLocation)
+                                            const SizedBox(width: 11, height: 11, child: CircularProgressIndicator(strokeWidth: 1.5, color: AppTheme.blue))
+                                          else
+                                            const Icon(Icons.my_location_rounded, size: 11, color: AppTheme.blue),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            _isFetchingLocation ? 'Locating GPS...' : 'Use Current GPS',
+                                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.blue),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(height: 8),
-                                  // Destination Autocomplete
+                                  const SizedBox(height: 6),
                                   PlacesAutocompleteField(
                                     controller: _destController,
                                     label: 'TO (DESTINATION)',
@@ -1154,33 +905,28 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            // Swap button
                             IconButton.filledTonal(
                               style: IconButton.styleFrom(
                                 backgroundColor: AppTheme.getAccent(isDark).withValues(alpha: 0.12),
                                 foregroundColor: AppTheme.getAccent(isDark),
                                 shape: const CircleBorder(),
-                                padding: const EdgeInsets.all(12),
+                                padding: const EdgeInsets.all(10),
                               ),
                               onPressed: _swapStops,
-                              icon: const Icon(Icons.swap_vert_rounded, size: 20),
+                              icon: const Icon(Icons.swap_vert_rounded, size: 18),
                               tooltip: 'Swap locations',
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 8),
 
-                        // Filter Row: Time & Preference
+                        // Time + Preference
                         Row(
                           children: [
-                            // Time
                             Expanded(
                               child: InkWell(
                                 onTap: () async {
-                                  final time = await showTimePicker(
-                                    context: context,
-                                    initialTime: TimeOfDay.now(),
-                                  );
+                                  final time = await showTimePicker(context: context, initialTime: TimeOfDay.now());
                                   if (time != null) {
                                     setState(() {
                                       _timeController.text =
@@ -1191,25 +937,12 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
                                 child: IgnorePointer(
                                   child: TextField(
                                     controller: _timeController,
+                                    style: const TextStyle(fontSize: 12),
                                     decoration: InputDecoration(
                                       labelText: 'TIME',
                                       isDense: true,
-                                      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                                      prefixIcon: const Icon(Icons.access_time_rounded, size: 16),
-                                      suffixIcon: TextButton(
-                                        style: TextButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                                          minimumSize: const Size(36, 30),
-                                        ),
-                                        onPressed: () {
-                                          final now = DateTime.now();
-                                          setState(() {
-                                            _timeController.text =
-                                                "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
-                                          });
-                                        },
-                                        child: const Text('Now', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                                      ),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                      prefixIcon: const Icon(Icons.access_time_rounded, size: 15),
                                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                                     ),
                                   ),
@@ -1217,15 +950,13 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
                               ),
                             ),
                             const SizedBox(width: 8),
-
-                            // Preference
                             Expanded(
                               child: DropdownButtonFormField<String>(
                                 initialValue: _preference,
                                 isDense: true,
                                 decoration: InputDecoration(
                                   labelText: 'PREFERENCE',
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                                 ),
                                 items: const [
@@ -1240,458 +971,288 @@ class _PlanJourneyScreenState extends State<PlanJourneyScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
 
-                        // Search Button (Full-width, eliminates all horizontal overflow)
-                        SizedBox(
-                          width: double.infinity,
-                          height: 46,
-                          child: ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.bmtcColor,
-                              foregroundColor: Colors.white,
-                              elevation: 2,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                        // Compact Passenger Selector + Vehicle chip
+                        Row(
+                          children: [
+                            Text('PAX:', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: mutedColor)),
+                            const SizedBox(width: 6),
+                            ...List.generate(5, (idx) {
+                              final n = idx + 1;
+                              final active = _passengers == n;
+                              return Expanded(
+                                child: GestureDetector(
+                                  onTap: () => setState(() => _passengers = n),
+                                  child: Container(
+                                    margin: const EdgeInsets.only(right: 4),
+                                    padding: const EdgeInsets.symmetric(vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: active ? AppTheme.metroColor.withValues(alpha: 0.2) : AppTheme.getSurface(isDark),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: active ? AppTheme.metroColor : AppTheme.getBorder(isDark)),
+                                    ),
+                                    child: Text(
+                                      '$n',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: active ? AppTheme.metroColor : textColor),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                            InkWell(
+                              onTap: () => setState(() => _passengers = (_passengers >= 6 && _passengers < 12) ? _passengers + 1 : 6),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: _passengers >= 6 ? AppTheme.metroColor.withValues(alpha: 0.2) : AppTheme.getSurface(isDark),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: _passengers >= 6 ? AppTheme.metroColor : AppTheme.getBorder(isDark)),
+                                ),
+                                child: Text(
+                                  _passengers >= 6 ? '$_passengers' : '6+',
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _passengers >= 6 ? AppTheme.metroColor : textColor),
+                                ),
+                              ),
                             ),
-                            onPressed: _isLoading ? null : _doSearch,
-                            icon: _isLoading
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                                  )
-                                : const Icon(Icons.search_rounded, size: 20),
-                            label: Text(
-                              _isLoading ? 'FINDING ROUTES...' : 'SEARCH ROUTES',
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 0.5),
+                          ],
+                        ),
+                        if (_passengers > 1)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 4),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                '1-seater Bike/Moto automatically excluded for group travel',
+                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFFF59E0B)),
+                              ),
                             ),
                           ),
-                        ),
-
-                        // User Vehicle Selector
                         if (_userVehicles.isNotEmpty) ...[
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 6),
                           Row(
                             children: [
-                              const Icon(Icons.garage_rounded, size: 16, color: AppTheme.carColor),
+                              const Icon(Icons.garage_rounded, size: 14, color: AppTheme.carColor),
                               const SizedBox(width: 6),
-                              Text('Personal Vehicle:', style: TextStyle(fontSize: 11, color: mutedColor)),
-                              const SizedBox(width: 8),
                               Expanded(
                                 child: DropdownButton<String>(
+                                  isDense: true,
                                   isExpanded: true,
                                   value: _selectedVehicle ?? (_userVehicles.isNotEmpty ? _userVehicles.first['name']?.toString() : null),
                                   underline: const SizedBox.shrink(),
-                                  items: [
-                                    ..._userVehicles.map((v) => DropdownMenuItem(
-                                          value: v['name']?.toString(),
-                                          child: Text('${v['name']} (${v['fuel_type']})', style: const TextStyle(fontSize: 12)),
-                                        )),
-                                  ],
-                                  onChanged: (val) {
-                                    setState(() => _selectedVehicle = val);
-                                    _doSearch();
-                                  },
+                                  items: _userVehicles
+                                      .map((v) => DropdownMenuItem(
+                                            value: v['name']?.toString(),
+                                            child: Text('${v['name']} (${v['fuel_type']})', style: const TextStyle(fontSize: 11.5)),
+                                          ))
+                                      .toList(),
+                                  onChanged: (val) => setState(() => _selectedVehicle = val),
                                 ),
                               ),
                             ],
                           ),
                         ],
-                      ],
-                    ),
-                  ),
-                ),
+                        const SizedBox(height: 8),
 
-                const SizedBox(height: 14),
-
-                // 2. Interactive Google Route Map Display (Always Visible - Scaled to fill space down to bottom tabs)
-                if (_showMap) ...[
-                  GoogleMapView(
-                    points: _mapPolylinePoints,
-                    segmentPolylines: _mapSegmentPolylines,
-                    srcPoint: _srcCoord,
-                    dstPoint: _dstCoord,
-                    liveGpsPoint: _liveUserGps,
-                    liveBuses: _selectedMode == 'bmtc' ? _liveBuses : const [],
-                    nearestLiveBus: _selectedMode == 'bmtc' ? _nearestLiveBus : null,
-                    routeColor: modeColor,
-                    height: dynamicMapHeight,
-                  ),
-                  if (hasResults) const SizedBox(height: 14),
-                ],
-
-            // 3. Proactive Smart Offers (< 1.5km Walk & < 3.0km Bicycle)
-            if (_showWalkOffer)
-              _buildProactiveOffer(
-                'Distance is short (${_walkOfferData?['dist']} km). Want to walk?',
-                'Zero emissions, 100% healthy pedestrian route directly to destination',
-                Icons.directions_walk_rounded,
-                AppTheme.walkColor,
-                buttonText: 'YES, WALK! 🚶',
-                onAccept: () {
-                  showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    backgroundColor: Colors.transparent,
-                    builder: (context) => WalkNavigationModal(
-                      instruction: 'Walk to ${_destController.text.trim()}',
-                      fromLocation: _sourceController.text.trim(),
-                      toLocation: _destController.text.trim(),
-                      fromCoord: _srcCoord,
-                      toCoord: _dstCoord,
-                    ),
-                  );
-                },
-              ),
-            if (_showBicycleOffer)
-              _buildProactiveOffer(
-                'Distance is short (${_bicycleOfferData?['dist']} km). Want to travel in bicycle?',
-                'Your bicycle in garage is ready for quick cycling navigation!',
-                Icons.pedal_bike_rounded,
-                AppTheme.bicycleColor,
-                buttonText: 'YES, CYCLE! 🚲',
-                onAccept: () {
-                  showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    backgroundColor: Colors.transparent,
-                    builder: (context) => WalkNavigationModal(
-                      instruction: 'Cycle to ${_destController.text.trim()}',
-                      fromLocation: _sourceController.text.trim(),
-                      toLocation: _destController.text.trim(),
-                      fromCoord: _srcCoord,
-                      toCoord: _dstCoord,
-                    ),
-                  );
-                },
-              ),
-            if (_showDelayOffer)
-              _buildProactiveOffer(
-                'Transit Headway (~${_delayOfferData?['wait']} min)',
-                'Consider Auto or Cab for faster departure today.',
-                Icons.electric_rickshaw_rounded,
-                AppTheme.cabColor,
-              ),
-
-            // Results Toolbar & JourneyContextBanner
-            if (_results != null) ...[
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    // See All Buses button
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isDark ? const Color(0xFF1E2235) : const Color(0xFFEFF6FF),
-                        foregroundColor: AppTheme.bmtcColor,
-                        elevation: 0,
-                        side: BorderSide(color: AppTheme.bmtcColor.withValues(alpha: 0.3)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      ),
-                      icon: const Icon(Icons.directions_bus_rounded, size: 15),
-                      label: const Text('See All Buses', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                      onPressed: () {
-                        final cleanSrc = _sourceController.text.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
-                        final cleanDst = _destController.text.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
-                        showModalBottomSheet(
-                          context: context,
-                          isScrollControlled: true,
-                          backgroundColor: Colors.transparent,
-                          builder: (context) => AllBusesModal(
-                            source: cleanSrc,
-                            destination: cleanDst,
-                            time: _timeController.text.trim(),
-                            onSelectBus: (busNo) {
-                              setState(() {
-                                _selectedBusNo = busNo;
-                                _results?['bmtc']?['bus_number'] = busNo;
-                                _results?['bmtc']?['route'] = busNo;
-                                _selectedMode = 'bmtc';
-                              });
-                              _updateMapPoints();
-                              _startLiveBusPolling();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Selected BMTC bus $busNo! Route updated.'),
-                                  backgroundColor: AppTheme.bmtcColor,
-                                  duration: const Duration(seconds: 2),
+                        // Primary CTA Row
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: SizedBox(
+                                height: 42,
+                                child: ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppTheme.bmtcColor,
+                                    foregroundColor: Colors.white,
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                                  ),
+                                  onPressed: _isLoading ? null : _doSearch,
+                                  icon: const Icon(Icons.search_rounded, size: 18),
+                                  label: Text(
+                                    _isLoading ? 'SEARCHING...' : 'SEARCH ROUTES',
+                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, letterSpacing: 0.4),
+                                  ),
                                 ),
-                              );
-                            },
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 8),
-
-                    // Route Lookup button
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isDark ? const Color(0xFF1E2235) : const Color(0xFFEFF6FF),
-                        foregroundColor: AppTheme.blue,
-                        elevation: 0,
-                        side: BorderSide(color: AppTheme.blue.withValues(alpha: 0.3)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      ),
-                      icon: const Icon(Icons.search_rounded, size: 15),
-                      label: const Text('Route Lookup', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                      onPressed: () {
-                        showModalBottomSheet(
-                          context: context,
-                          isScrollControlled: true,
-                          backgroundColor: Colors.transparent,
-                          builder: (context) => const RouteLookupModal(),
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 8),
-
-                    // Timetable button
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isDark ? const Color(0xFF1E2235) : const Color(0xFFEFF6FF),
-                        foregroundColor: AppTheme.metroPurple,
-                        elevation: 0,
-                        side: BorderSide(color: AppTheme.metroPurple.withValues(alpha: 0.3)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      ),
-                      icon: const Icon(Icons.access_time_rounded, size: 15),
-                      label: const Text('Timetable', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                      onPressed: () {
-                        final cleanSrc = _sourceController.text.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
-                        final cleanDst = _destController.text.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
-                        showModalBottomSheet(
-                          context: context,
-                          isScrollControlled: true,
-                          backgroundColor: Colors.transparent,
-                          builder: (context) => TimetableModal(
-                            initialSource: cleanSrc,
-                            initialDestination: cleanDst,
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 8),
-
-                    // Cards vs Table switcher
-                    SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(value: 'cards', icon: Icon(Icons.grid_view_rounded, size: 13), label: Text('Cards', style: TextStyle(fontSize: 11))),
-                        ButtonSegment(value: 'table', icon: Icon(Icons.table_rows_rounded, size: 13), label: Text('Table', style: TextStyle(fontSize: 11))),
-                      ],
-                      selected: {_viewType},
-                      onSelectionChanged: (set) => setState(() => _viewType = set.first),
-                      style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Journey Context Banner (matching website)
-              if (_viewType == 'cards') ...[
-                JourneyContextBanner(
-                  journey: _journeyMeta,
-                  traffic: _trafficMeta,
-                  weather: _weatherMeta,
-                ),
-                const SizedBox(height: 12),
-              ],
-            ],
-
-            // 4. Explainable AI & Top-K Routing Smart Ranker (Matching Website)
-            if (_results != null && _recommendations.isNotEmpty) ...[
-              ExplainableAiRankerCard(
-                recommendations: _recommendations,
-                results: _results!,
-                selectedMode: _selectedMode,
-                onSelectMode: (m) {
-                  setState(() => _selectedMode = m);
-                  _updateMapPoints();
-                },
-              ),
-            ],
-
-            // 6. Results Content
-            if (_isLoading)
-              const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()))
-            else if (_errorMessage != null)
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppTheme.red.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.red.withValues(alpha: 0.3)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.error_outline_rounded, color: AppTheme.red),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text(_errorMessage!, style: TextStyle(fontSize: 13, color: textColor))),
-                  ],
-                ),
-              )
-            else if (_results != null) ...[
-              if (_viewType == 'table')
-                CompareTable(
-                  results: _results!,
-                  selectedMode: _selectedMode,
-                  onSelectMode: (m) {
-                    setState(() {
-                      _selectedMode = m;
-                      _viewType = 'cards';
-                    });
-                    _updateMapPoints();
-                  },
-                )
-              else ...[
-                ..._getSortedModes().map((m) {
-                  final d = _results![m] as Map<String, dynamic>?;
-                  if (d == null || d['available'] != true) return const SizedBox.shrink();
-
-                  return ResultCard(
-                    modeKey: m,
-                    data: d,
-                    isSelected: _selectedMode == m,
-                    selectedBusNo: m == 'bmtc' ? _selectedBusNo : null,
-                    source: _sourceController.text.trim(),
-                    destination: _destController.text.trim(),
-                    onSelect: () {
-                      setState(() => _selectedMode = m);
-                      _updateMapPoints();
-                    },
-                    selectedCabVehicle: _selectedCabVehicle,
-                    onSelectCabVehicle: (v) {
-                      setState(() => _selectedCabVehicle = v);
-                      if (_selectedMode == 'cab') _updateMapPoints();
-                    },
-                    selectedMultimodalOption: _selectedMultimodalOption,
-                    onSelectMultimodalOption: (opt) {
-                      setState(() => _selectedMultimodalOption = opt);
-                      if (_selectedMode == 'multimodal') _updateMapPoints();
-                    },
-                    onSaveJourney: () => _saveCurrentJourney(m, d),
-                    onNavigate: () => _openDetailsScreen(d, m),
-                    onViewTimeline: () => _openTimelineModal(d, m),
-                    onSelectBus: (busNo) {
-                      setState(() {
-                        _selectedBusNo = busNo;
-                        _results?['bmtc']?['bus_number'] = busNo;
-                        _results?['bmtc']?['route'] = busNo;
-                        _selectedMode = 'bmtc';
-                      });
-                      _updateMapPoints();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Selected BMTC bus $busNo! Route updated.'),
-                          backgroundColor: AppTheme.bmtcColor,
-                          duration: const Duration(seconds: 2),
+                              ),
+                            ),
+                            if (_results != null) ...[
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 2,
+                                child: SizedBox(
+                                  height: 42,
+                                  child: OutlinedButton(
+                                    onPressed: _openResultsPage,
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppTheme.bmtcColor,
+                                      side: const BorderSide(color: AppTheme.bmtcColor),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                                    ),
+                                    child: const Text('Open Results →', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                      );
-                    },
-                  );
-                }),
+                      ],
+                    ),
+                  ),
+                ),
+
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppTheme.red.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppTheme.red.withValues(alpha: 0.35)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.error_outline_rounded, color: AppTheme.red, size: 16),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(_errorMessage!, style: TextStyle(fontSize: 11, color: textColor), maxLines: 2, overflow: TextOverflow.ellipsis)),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+
+                // 2. Preview Switcher Buttons (Live Map vs Corridor Scenes)
+                Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => setState(() => _plannerPreviewTab = 0),
+                        borderRadius: BorderRadius.circular(11),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          decoration: BoxDecoration(
+                            color: _plannerPreviewTab == 0 ? AppTheme.green.withValues(alpha: 0.16) : cardBg,
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(color: _plannerPreviewTab == 0 ? AppTheme.green : AppTheme.getBorder(isDark)),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.map_rounded, size: 14, color: _plannerPreviewTab == 0 ? AppTheme.green : mutedColor),
+                              const SizedBox(width: 5),
+                              Text(
+                                'Live Map Preview',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: _plannerPreviewTab == 0 ? FontWeight.w900 : FontWeight.w600,
+                                  color: _plannerPreviewTab == 0 ? AppTheme.green : textColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => setState(() => _plannerPreviewTab = 1),
+                        borderRadius: BorderRadius.circular(11),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          decoration: BoxDecoration(
+                            color: _plannerPreviewTab == 1 ? const Color(0xFF7C3AED).withValues(alpha: 0.16) : cardBg,
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(color: _plannerPreviewTab == 1 ? const Color(0xFF7C3AED) : AppTheme.getBorder(isDark)),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.photo_library_rounded, size: 14, color: _plannerPreviewTab == 1 ? const Color(0xFF7C3AED) : mutedColor),
+                              const SizedBox(width: 5),
+                              Text(
+                                'Corridor Scenes',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: _plannerPreviewTab == 1 ? FontWeight.w900 : FontWeight.w600,
+                                  color: _plannerPreviewTab == 1 ? const Color(0xFF7C3AED) : textColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+
+                // 3. Expanded Viewport (Zero vertical scrolling)
+                Expanded(
+                  child: _plannerPreviewTab == 0
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) => GoogleMapView(
+                              points: _mapPolylinePoints,
+                              segmentPolylines: _mapSegmentPolylines,
+                              srcPoint: _srcCoord,
+                              dstPoint: _dstCoord,
+                              liveGpsPoint: _liveUserGps,
+                              liveBuses: _selectedMode == 'bmtc' ? _liveBuses : const [],
+                              nearestLiveBus: _selectedMode == 'bmtc' ? _nearestLiveBus : null,
+                              routeColor: modeColor,
+                              height: constraints.maxHeight,
+                            ),
+                          ),
+                        )
+                      : TravelGalleryQuoteSlider(
+                          expandImage: true,
+                          onSelectCorridor: (cor) {
+                            setState(() {
+                              _sourceController.text = cor['source'] ?? '';
+                              _destController.text = cor['destination'] ?? '';
+                            });
+                            _doSearch();
+                          },
+                        ),
+                ),
               ],
-            ],
-          ],
-        );
-      },
-    ),
-  ),
-  floatingActionButton: FloatingActionButton.extended(
-    backgroundColor: const Color(0xFF7C3AED),
-    foregroundColor: Colors.white,
-    elevation: 4,
-    icon: const Icon(Icons.smart_toy_rounded, size: 20),
-    label: const Text('AI Assistant', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-    onPressed: () {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => ChatScreen(
-            onPlanJourney: (route) {
-              Navigator.pop(context);
-              _sourceController.text = route['source'] ?? '';
-              _destController.text = route['destination'] ?? '';
-              _doSearch();
+            ),
+          ),
+          floatingActionButton: FloatingActionButton.small(
+            backgroundColor: const Color(0xFF7C3AED),
+            foregroundColor: Colors.white,
+            elevation: 4,
+            tooltip: 'AI Copilot',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => ChatScreen(
+                    onPlanJourney: (route) {
+                      Navigator.pop(context);
+                      _sourceController.text = route['source'] ?? '';
+                      _destController.text = route['destination'] ?? '';
+                      _doSearch();
+                    },
+                  ),
+                ),
+              );
             },
+            child: const Icon(Icons.smart_toy_rounded, size: 19),
           ),
         ),
-      );
-    },
-  ),
-);
-  }
-
-  List<String> _getSortedModes() {
-    final standard = ['bmtc', 'metro', 'cab', 'namma_yatri', 'uber', 'ola', 'rapido', 'car', 'multimodal', 'bicycle', 'walk'];
-    if (_results != null) {
-      for (final k in _results!.keys) {
-        if (!standard.contains(k) && _results![k]?['available'] == true) {
-          standard.add(k);
-        }
-      }
-    }
-    if (_recommendations.isEmpty) return standard;
-
-    final sorted = <String>[];
-    for (final r in _recommendations) {
-      if (r is Map<String, dynamic> && r['mode'] != null) {
-        sorted.add(r['mode'].toString());
-      }
-    }
-    for (final s in standard) {
-      if (!sorted.contains(s)) sorted.add(s);
-    }
-    return sorted;
-  }
-
-  Widget _buildProactiveOffer(String title, String subtitle, IconData icon, Color color, {String? buttonText, VoidCallback? onAccept}) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: color, size: 24),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: color)),
-                const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.grey)),
-              ],
-            ),
-          ),
-          if (buttonText != null && onAccept != null) ...[
-            const SizedBox(width: 8),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: color,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                elevation: 0,
-              ),
-              onPressed: onAccept,
-              child: Text(
-                buttonText,
-                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900),
-              ),
-            ),
-          ],
-        ],
-      ),
+        JourneyBufferingOverlay(
+          visible: _isLoading,
+          title: 'Finding Smart Bengaluru Routes',
+          subtitle: cleanSrcDisplay.isNotEmpty && cleanDstDisplay.isNotEmpty
+              ? '$cleanSrcDisplay → $cleanDstDisplay'
+              : 'Analyzing BMTC, Namma Metro, Cab & Multi-Modal telemetry...',
+        ),
+      ],
     );
   }
 }

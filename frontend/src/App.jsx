@@ -6,6 +6,8 @@ import PremiumJourneyHub from "./components/PremiumJourneyHub";
 import { SmartSuggestionToast, SmartSuggestionsModal } from "./components/SmartSuggestionToast";
 import RideCalendarView from "./components/RideCalendarView";
 import PartnerSimulationStudio from "./components/PartnerSimulationStudio";
+import LandingPageShowcase from "./components/LandingPageShowcase";
+import { DashboardPageNav, TravelGalleryQuoteDeck, QuickActionsFullWorkspace } from "./components/TravelShowcaseBanners";
 import { formatPlaceName } from "./utils/placeFormat";
 
 import { API_BASE_URL } from "./config";
@@ -7603,7 +7605,8 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
           1-PAGE NON-SCROLLABLE HOME DASHBOARD
       ───────────────────────────────────────────────────────────── */}
       {activeView === "home" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: isMobile ? 12 : 18, width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: isMobile ? 12 : 16, width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
+          <DashboardPageNav activeView={activeView} setActiveView={setActiveView} themeColors={C} onPlan={onPlan} isMobile={isMobile} />
           {/* Visual Welcome Banner */}
           <div style={{
             background: currentTheme === 'light' 
@@ -7956,6 +7959,8 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
               </button>
             ))}
           </div>
+
+          <TravelGalleryQuoteDeck themeColors={C} onSelectRoute={onSelectRoute} isMobile={isMobile} compact={true} />
         </div>
       )}
 
@@ -7964,6 +7969,7 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
       ───────────────────────────────────────────────────────────── */}
       {activeView === "recent_searches" && (
         <div>
+          <DashboardPageNav activeView={activeView} setActiveView={setActiveView} themeColors={C} onPlan={onPlan} isMobile={isMobile} />
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
               <button
@@ -8085,6 +8091,7 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
               </button>
             </div>
           )}
+          <TravelGalleryQuoteDeck themeColors={C} onSelectRoute={onSelectRoute} isMobile={isMobile} compact={true} />
         </div>
       )}
 
@@ -8093,6 +8100,7 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
       ───────────────────────────────────────────────────────────── */}
       {activeView === "saved_places" && (
         <div>
+          <DashboardPageNav activeView={activeView} setActiveView={setActiveView} themeColors={C} onPlan={onPlan} isMobile={isMobile} />
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
               <button
@@ -8240,6 +8248,7 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
               </button>
             </div>
           )}
+          <TravelGalleryQuoteDeck themeColors={C} onSelectRoute={onSelectRoute} isMobile={isMobile} compact={true} />
         </div>
       )}
 
@@ -8248,6 +8257,7 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
       ───────────────────────────────────────────────────────────── */}
       {activeView === "my_garage" && (
         <div>
+          <DashboardPageNav activeView={activeView} setActiveView={setActiveView} themeColors={C} onPlan={onPlan} isMobile={isMobile} />
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
               <button
@@ -8533,6 +8543,7 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
               </div>
             )}
           </div>
+          <TravelGalleryQuoteDeck themeColors={C} onSelectRoute={onSelectRoute} isMobile={isMobile} compact={true} />
         </div>
       )}
 
@@ -8541,6 +8552,7 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
       ───────────────────────────────────────────────────────────── */}
       {activeView === "digital_glovebox" && (
         <div>
+          <DashboardPageNav activeView={activeView} setActiveView={setActiveView} themeColors={C} onPlan={onPlan} isMobile={isMobile} />
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
               <button
@@ -8760,6 +8772,7 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
               </div>
             )}
           </div>
+          <TravelGalleryQuoteDeck themeColors={C} onSelectRoute={onSelectRoute} isMobile={isMobile} compact={true} />
         </div>
       )}
 
@@ -8767,99 +8780,21 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
           FRESH PAGE 5: QUICK ACTIONS & LIVE TOOLS
       ───────────────────────────────────────────────────────────── */}
       {activeView === "quick_actions" && (
-        <div>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <button
-                onClick={handleBackToHome}
-                style={{
-                  background: C.dim,
-                  border: `1.5px solid ${C.border2}`,
-                  borderRadius: 12,
-                  padding: "8px 14px",
-                  color: C.text,
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  fontFamily: "inherit"
-                }}
-              >
-                <span>←</span> Back to Home
-              </button>
-              <div>
-                <h2 style={{ fontSize: isMobile ? 18 : 24, fontWeight: 900, color: C.text, margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
-                  <Ic n="now" s={20} c="#ec4899" sw={2.2} /> Quick Actions & Transit Tools
-                </h2>
-                <p style={{ fontSize: 12, color: C.muted, margin: "2px 0 0 0" }}>
-                  Live map, fare charts, weather, traffic alerts and route lookup
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Tools Grid */}
-          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2, 1fr)" : "repeat(3, 1fr)", gap: 14 }}>
-            {[
-              { id: "live_map", label: "Live Map", sub: "Track live transit", icon: "gps", color: "#10b981", bg: "rgba(16, 185, 129, 0.08)" },
-              { id: "fare_guide", label: "Fare Guide", sub: "BMTC & Metro fares", icon: "table", color: "#3b82f6", bg: "rgba(59, 130, 246, 0.08)" },
-              { id: "alerts", label: "Alerts & Weather", sub: "Rain & road updates", icon: "bell", color: "#f59e0b", bg: "rgba(245, 158, 11, 0.08)" },
-              { id: "search_saved_routes", label: "Search Saved Routes", sub: "Filter saved trips", icon: "search", color: "#8b5cf6", bg: "rgba(139, 92, 246, 0.08)" },
-              { id: "search_place", label: "Search a Place", sub: "Bus stops & stations", icon: "gps", color: "#ec4899", bg: "rgba(236, 72, 153, 0.08)" },
-              { id: "route_lookup_journey", label: "Route Lookup", sub: "Point-to-point journey", icon: "route", color: "#f59e0b", bg: "rgba(245, 158, 11, 0.08)" },
-            ].map(act => (
-              <div 
-                key={act.label}
-                onClick={() => {
-                  if (act.id === "live_map") {
-                    setShowLiveMapModal(true);
-                  } else if (act.id === "fare_guide") {
-                    setShowFareGuideModal(true);
-                  } else if (act.id === "alerts") {
-                    setShowWeatherModal(true);
-                  } else if (act.id === "search_saved_routes") {
-                    setShowSearchSavedRoutesModal(true);
-                  } else if (act.id === "search_place") {
-                    setShowStopsInfo(true);
-                  } else if (act.id === "route_lookup_journey") {
-                    setShowRouteLookupJourneyModal(true);
-                  }
-                }}
-                style={{ 
-                  border: `1.5px solid ${C.border}`,
-                  borderRadius: 16, 
-                  padding: "16px", 
-                  display: "flex", 
-                  flexDirection: "column", 
-                  gap: 10,
-                  background: C.card,
-                  cursor: "pointer",
-                  transition: "all 0.2s ease"
-                }}
-                onMouseEnter={e => {
-                  e.currentTarget.style.transform = "translateY(-3px)";
-                  e.currentTarget.style.borderColor = act.color + "55";
-                  e.currentTarget.style.boxShadow = `0 8px 20px ${act.color}15`;
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.transform = "none";
-                  e.currentTarget.style.borderColor = C.border;
-                  e.currentTarget.style.boxShadow = "none";
-                }}
-              >
-                <div style={{ width: 36, height: 36, borderRadius: "50%", background: act.bg, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <Ic n={act.icon} s={16} c={act.color} sw={2.2} />
-                </div>
-                <div>
-                  <div style={{ fontSize: 13.5, fontWeight: 800, color: C.text }}>{act.label}</div>
-                  <div style={{ fontSize: 11, color: C.muted, marginTop: 2, fontWeight: 500 }}>{act.sub}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <QuickActionsFullWorkspace
+          Ic={Ic}
+          themeColors={C}
+          onBackToHome={handleBackToHome}
+          setActiveView={setActiveView}
+          onPlan={onPlan}
+          onSelectRoute={onSelectRoute}
+          onOpenLiveMap={() => setShowLiveMapModal(true)}
+          onOpenFareGuide={() => setShowFareGuideModal(true)}
+          onOpenWeather={() => setShowWeatherModal(true)}
+          onOpenSearchSaved={() => setShowSearchSavedRoutesModal(true)}
+          onOpenStopsInfo={() => setShowStopsInfo(true)}
+          onOpenRouteLookup={() => setShowRouteLookupJourneyModal(true)}
+          isMobile={isMobile}
+        />
       )}
 
         {/* Bicycle Register Modal Popup */}
@@ -9116,17 +9051,37 @@ function AuthScreen({ onLoginSuccess, onBackToHome, initialMode = "login", isMob
   };
 
   return (
-    <div style={{
-      minHeight: "100vh",
-      background: `linear-gradient(135deg, ${C.bg} 0%, #eef0f6 100%)`,
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: isMobile ? "20px 14px" : 20,
-      boxSizing: "border-box",
-      fontFamily: "'Plus Jakarta Sans', 'Outfit', 'Segoe UI', sans-serif"
-    }}>
+    <div
+      className="page-stage-enter"
+      style={{
+        minHeight: "100vh",
+        background:
+          "radial-gradient(circle at 20% 20%, rgba(124,58,237,0.28), transparent 52%), radial-gradient(circle at 80% 80%, rgba(236,72,153,0.18), transparent 50%), #070913",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: isMobile ? "20px 14px" : 20,
+        boxSizing: "border-box",
+        position: "relative",
+        overflow: "hidden",
+        fontFamily: "'Plus Jakarta Sans', 'Outfit', 'Segoe UI', sans-serif",
+      }}
+    >
+      <div
+        style={{
+          position: "absolute",
+          width: 420,
+          height: 420,
+          borderRadius: "50%",
+          background: "radial-gradient(circle, rgba(16,185,129,0.18), transparent 70%)",
+          top: "-10%",
+          right: "-8%",
+          filter: "blur(36px)",
+          animation: "floatSlow 9s ease-in-out infinite",
+          pointerEvents: "none",
+        }}
+      />
       {onBackToHome && (
         <button
           onClick={onBackToHome}
@@ -9154,14 +9109,15 @@ function AuthScreen({ onLoginSuccess, onBackToHome, initialMode = "login", isMob
       )}
       <div style={{
         background: C.surface,
-        border: `1px solid ${C.border2}`,
-        borderRadius: isMobile ? 20 : 24,
+        border: "1.5px solid rgba(168, 85, 247, 0.38)",
+        borderRadius: isMobile ? 20 : 26,
         width: "100%",
-        maxWidth: 400,
+        maxWidth: 416,
         boxSizing: "border-box",
-        padding: isMobile ? "24px 20px" : 36,
-        boxShadow: "0 20px 50px rgba(26, 22, 37, 0.05), 0 1px 3px rgba(0, 0, 0, 0.02)",
-        position: "relative"
+        padding: isMobile ? "26px 20px" : 38,
+        boxShadow: "0 26px 70px rgba(0, 0, 0, 0.55), 0 0 42px rgba(124, 58, 237, 0.28)",
+        position: "relative",
+        animation: "scaleInSpring 0.45s cubic-bezier(0.22, 1, 0.36, 1) both",
       }}>
 
         {/* Header */}
@@ -11247,593 +11203,26 @@ function AIRecommendationsPanel({
   );
 }
 
-function LandingPage({ onLoginClick, onSignUpClick, isMobile = false }) {
-  const scrollToSection = (id) => {
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: "smooth" });
-  };
-
-  const services = [
-    { name: "Bus", desc: "Best coverage", price: "₹ 25 - 50", icon: "bus", color: "#3b82f6", bg: "rgba(59, 130, 246, 0.08)" },
-    { name: "Metro", desc: "Fast & reliable", price: "₹ 30 - 60", icon: "metro", color: "#8b5cf6", bg: "rgba(139, 92, 246, 0.08)" },
-    { name: "Cabs", desc: "Door to door", price: "₹ 200 - 450", icon: "cab", color: "#f59e0b", bg: "rgba(245, 158, 11, 0.08)" },
-    { name: "Personal Vehicle", desc: "Drive your way", price: "₹ 120 - 250*", note: "Toll & Fuel", icon: "car", color: "#10b981", bg: "rgba(16, 185, 129, 0.08)" },
-    { name: "Multi-Modal", desc: "Best of all", price: "Save time & money", icon: "transfer", color: "#ec4899", bg: "rgba(236, 72, 153, 0.08)" },
-  ];
-
-  const whyChooseUs = [
-    { title: "Real-time Updates", desc: "Live tracking of buses, metros and traffic conditions.", icon: "clock", color: "#8b5cf6", bg: "#f5f3ff" },
-    { title: "Smart Suggestions", desc: "AI-powered route suggestions for time & cost savings.", icon: "sparkles", color: "#ec4899", bg: "#fdf2f8" },
-    { title: "Multi-Modal Options", desc: "Compare and choose the best from multiple transport modes.", icon: "transfer", color: "#10b981", bg: "#ecfdf5" },
-    { title: "Fare Estimation", desc: "Get accurate fare estimates across all transport options.", icon: "now", color: "#f59e0b", bg: "#fffbeb" },
-    { title: "Easy & Accessible", desc: "User-friendly interface for a seamless travel experience.", icon: "user", color: "#3b82f6", bg: "#eff6ff" },
-  ];
-
-  const stats = [
-    { val: "10M+", label: "Happy Travelers", icon: "users" },
-    { val: "5000+", label: "BMTC Buses", icon: "bus" },
-    { val: "2", label: "Metro Lines", icon: "metro" },
-    { val: "1000+", label: "Daily Routes", icon: "route" },
-    { val: "24/7", label: "AI Support", icon: "chat" },
-  ];
-
+function LandingPage({
+  onLoginClick,
+  onSignUpClick,
+  onTriggerTransition = null,
+  initialView = "home",
+  isLoggedIn = false,
+  onBackToApp = null,
+  isMobile = false,
+}) {
   return (
-    <div style={{ background: "#f8fafc", color: "#1e293b", fontFamily: "'Plus Jakarta Sans', 'Outfit', sans-serif", minHeight: "100vh", display: "flex", flexDirection: "column", overflowX: "hidden", maxWidth: "100vw" }}>
-      
-      {/* Header */}
-      <header style={{
-        background: "#ffffff",
-        borderBottom: "1px solid #f1f5f9",
-        padding: isMobile ? "0 16px" : "0 40px",
-        height: isMobile ? 64 : 76,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        position: "sticky",
-        top: 0,
-        zIndex: 100,
-        boxShadow: "0 1px 3px rgba(0,0,0,0.02)"
-      }}>
-        {/* Logo */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }} onClick={() => scrollToSection("home")}>
-          <div style={{
-            width: isMobile ? 38 : 44,
-            height: isMobile ? 38 : 44,
-            borderRadius: isMobile ? 12 : 14,
-            background: "linear-gradient(135deg, #7c3aed, #ec4899)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            boxShadow: "rgba(124, 58, 237, 0.25) 0 8px 16px"
-          }}>
-            <Ic n="bus" s={isMobile ? 18 : 20} c="white" sw={2.2} />
-          </div>
-          <div>
-            <div style={{ fontWeight: 800, fontSize: isMobile ? 14 : 16, color: "#1e1b24", letterSpacing: "-0.02em", lineHeight: "1.2" }}>Bengaluru</div>
-            <div style={{ fontSize: isMobile ? 10 : 11, color: "#64748b", fontWeight: 600 }}>Transport Navigator</div>
-            <div style={{ fontSize: 9, color: "#7c3aed", fontWeight: 700, letterSpacing: "0.05em", marginTop: 2 }}>SMART. CONNECTED.</div>
-          </div>
-        </div>
-
-        {/* Navigation Links (Desktop only) */}
-        {!isMobile && (
-          <nav style={{ display: "flex", alignItems: "center", gap: 28, marginLeft: "auto", marginRight: 40 }}>
-            {["Home", "Features", "Routes", "Services", "About Us", "Contact"].map((item) => {
-              const sectionMap = {
-                "Home": "home",
-                "Features": "features",
-                "Routes": "services",
-                "Services": "services",
-                "About Us": "about",
-                "Contact": "footer"
-              };
-              const id = sectionMap[item];
-              return (
-                <button
-                  key={item}
-                  onClick={() => scrollToSection(id)}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    fontSize: 14,
-                    fontWeight: 600,
-                    color: item === "Home" ? "#7c3aed" : "#64748b",
-                    cursor: "pointer",
-                    padding: "8px 4px",
-                    borderBottom: item === "Home" ? "2px solid #7c3aed" : "2px solid transparent",
-                    transition: "all 0.2s"
-                  }}
-                  onMouseEnter={e => { e.currentTarget.style.color = "#7c3aed"; }}
-                  onMouseLeave={e => { if (item !== "Home") e.currentTarget.style.color = "#64748b"; }}
-                >
-                  {item}
-                </button>
-              );
-            })}
-          </nav>
-        )}
-
-        {/* Authentication Buttons */}
-        <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 8 : 12, marginLeft: isMobile ? "auto" : 0 }}>
-          <button
-            onClick={onLoginClick}
-            style={{
-              background: "none",
-              border: "1.5px solid #e2e8f0",
-              borderRadius: isMobile ? 10 : 12,
-              padding: isMobile ? "8px 12px" : "10px 20px",
-              color: "#1e293b",
-              fontWeight: 700,
-              fontSize: isMobile ? 12 : 13,
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              transition: "all 0.2s"
-            }}
-            onMouseEnter={e => { e.currentTarget.style.borderColor = "#7c3aed"; e.currentTarget.style.color = "#7c3aed"; }}
-            onMouseLeave={e => { e.currentTarget.style.borderColor = "#e2e8f0"; e.currentTarget.style.color = "#1e293b"; }}
-          >
-            <Ic n="user" s={13} c="currentColor" /> Login
-          </button>
-          <button
-            onClick={onSignUpClick}
-            style={{
-              background: "#7c3aed",
-              border: "none",
-              borderRadius: isMobile ? 10 : 12,
-              padding: isMobile ? "8px 14px" : "11px 22px",
-              color: "#ffffff",
-              fontWeight: 700,
-              fontSize: isMobile ? 12 : 13,
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              boxShadow: "rgba(124, 58, 237, 0.25) 0 4px 12px",
-              transition: "all 0.2s"
-            }}
-            onMouseEnter={e => { e.currentTarget.style.opacity = 0.95; e.currentTarget.style.transform = "translateY(-1px)"; }}
-            onMouseLeave={e => { e.currentTarget.style.opacity = 1; e.currentTarget.style.transform = "none"; }}
-          >
-            <Ic n="users" s={13} c="#ffffff" /> Sign Up
-          </button>
-        </div>
-      </header>
-
-      {/* Hero Section */}
-      <section id="home" style={{
-        background: "linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%)",
-        padding: isMobile ? "32px 16px" : "60px 40px",
-        position: "relative",
-        overflow: "hidden",
-        borderBottom: "1px solid #f1f5f9"
-      }}>
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.1fr 1.2fr", gap: isMobile ? 24 : 40, maxWidth: 1300, margin: "0 auto", alignItems: "center" }}>
-          
-          {/* Left Text and Buttons */}
-          <div style={{ zIndex: 2 }}>
-            <h1 style={{
-              fontSize: isMobile ? 30 : 48,
-              fontWeight: 900,
-              color: "#1e1b24",
-              lineHeight: 1.15,
-              margin: 0,
-              letterSpacing: "-0.04em",
-              fontFamily: "'Outfit', sans-serif"
-            }}>
-              Smart Routes.<br />
-              <span style={{ color: "#7c3aed", background: "linear-gradient(135deg, #7c3aed 0%, #ec4899 100%)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Better Journeys.</span>
-            </h1>
-            <p style={{
-              color: "#64748b",
-              fontSize: isMobile ? 13.5 : 16,
-              lineHeight: 1.6,
-              margin: isMobile ? "16px 0 20px 0" : "24px 0 32px 0",
-              fontWeight: 500
-            }}>
-              Your all-in-one solution for navigating Bengaluru.<br />
-              Find the best routes across bus, metro, cabs and more.
-            </p>
-            <div style={{ display: "flex", gap: isMobile ? 10 : 16, flexWrap: "wrap" }}>
-              <button
-                onClick={onSignUpClick}
-                style={{
-                  background: "#7c3aed",
-                  border: "none",
-                  color: "#ffffff",
-                  borderRadius: 14,
-                  padding: isMobile ? "12px 20px" : "16px 28px",
-                  fontSize: isMobile ? 13 : 14,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  boxShadow: "rgba(124, 58, 237, 0.35) 0 10px 20px",
-                  transition: "all 0.2s"
-                }}
-                onMouseEnter={e => { e.currentTarget.style.opacity = 0.95; e.currentTarget.style.transform = "translateY(-2px)"; }}
-                onMouseLeave={e => { e.currentTarget.style.opacity = 1; e.currentTarget.style.transform = "none"; }}
-              >
-                Explore Services <Ic n="grid" s={14} c="#ffffff" />
-              </button>
-              <button
-                onClick={onLoginClick}
-                style={{
-                  background: "#ffffff",
-                  border: "2px solid #7c3aed",
-                  color: "#7c3aed",
-                  borderRadius: 14,
-                  padding: isMobile ? "12px 20px" : "14px 28px",
-                  fontSize: isMobile ? 13 : 14,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  transition: "all 0.2s"
-                }}
-                onMouseEnter={e => { e.currentTarget.style.background = "rgba(124, 58, 237, 0.04)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
-                onMouseLeave={e => { e.currentTarget.style.background = "#ffffff"; e.currentTarget.style.transform = "none"; }}
-              >
-                View All Routes <Ic n="route" s={14} c="#7c3aed" />
-              </button>
-            </div>
-          </div>
-
-          {/* Right Image Graphic & Overlay Card */}
-          <div style={{ position: "relative", height: isMobile ? 220 : 420, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            {/* The Cityscape Hero Image */}
-            <div style={{
-              width: "100%",
-              height: "100%",
-              borderRadius: 24,
-              overflow: "hidden",
-              position: "relative",
-              boxShadow: "0 20px 40px rgba(0,0,0,0.06)",
-              border: "1px solid #ede9fe"
-            }}>
-              <img src={heroImg} alt="Bengaluru Cityscape" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-            </div>
-
-            {/* Floating Info Card (Desktop only) */}
-            {!isMobile && (
-              <div style={{
-                position: "absolute",
-                right: -30,
-                top: "50%",
-                transform: "translateY(-50%)",
-                background: "#ffffff",
-                borderRadius: 20,
-                width: 240,
-                padding: "24px 20px",
-                boxShadow: "0 20px 50px rgba(26,22,37,0.1), 0 1px 3px rgba(0,0,0,0.02)",
-                border: "1px solid #ede9fe",
-                display: "flex",
-                flexDirection: "column",
-                gap: 16,
-                zIndex: 3
-              }}>
-                {[
-                  { label: "Live Tracking", sub: "Real-time vehicle updates", icon: "gps", color: "#3b82f6", bg: "#eff6ff" },
-                  { label: "Best Routes", sub: "Fastest & economical", icon: "route", color: "#8b5cf6", bg: "#f5f3ff" },
-                  { label: "Multiple Modes", sub: "All transport in one place", icon: "grid", color: "#ec4899", bg: "#fdf2f8" },
-                  { label: "AI Assistant", sub: "24/7 travel support", icon: "chat", color: "#10b981", bg: "#ecfdf5" },
-                ].map(item => (
-                  <div key={item.label} style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                    <div style={{ width: 36, height: 36, borderRadius: 10, background: item.bg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                      <Ic n={item.icon} s={15} c={item.color} sw={2.2} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 12, fontWeight: 800, color: "#1e293b" }}>{item.label}</div>
-                      <div style={{ fontSize: 10, color: "#64748b", marginTop: 2, fontWeight: 500 }}>{item.sub}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Transit Services Section */}
-      <section id="services" style={{ padding: isMobile ? "40px 16px" : "80px 40px", background: "#ffffff" }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-          
-          <h2 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 900, color: "#1e1b24", textAlign: "center", marginBottom: isMobile ? 24 : 40, fontFamily: "'Outfit', sans-serif", letterSpacing: "-0.02em" }}>
-            Explore Transit Options
-          </h2>
-
-          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2, 1fr)" : "repeat(5, 1fr)", gap: isMobile ? 12 : 20 }}>
-            {services.map(s => (
-              <div
-                key={s.name}
-                onClick={onLoginClick}
-                style={{
-                  background: "#ffffff",
-                  border: "1px solid #f1f5f9",
-                  borderRadius: 20,
-                  padding: "24px 20px",
-                  boxShadow: "rgba(0, 0, 0, 0.01) 0 10px 30px",
-                  transition: "all 0.25s ease",
-                  cursor: "pointer",
-                  position: "relative",
-                  display: "flex",
-                  flexDirection: "column"
-                }}
-                onMouseEnter={e => {
-                  e.currentTarget.style.transform = "translateY(-4px)";
-                  e.currentTarget.style.borderColor = s.color + "40";
-                  e.currentTarget.style.boxShadow = "rgba(0, 0, 0, 0.05) 0 15px 35px";
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.transform = "none";
-                  e.currentTarget.style.borderColor = "#f1f5f9";
-                  e.currentTarget.style.boxShadow = "rgba(0, 0, 0, 0.01) 0 10px 30px";
-                }}
-              >
-                <div style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  background: s.bg,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  marginBottom: 16
-                }}>
-                  <Ic n={s.icon} s={20} c={s.color} sw={2.2} />
-                </div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: "#1e1b24" }}>{s.name}</div>
-                <div style={{ fontSize: 12, color: "#64748b", marginTop: 4, fontWeight: 500 }}>{s.desc}</div>
-                
-                <div style={{ marginTop: 24, fontSize: 13, fontWeight: 800, color: "#1e1b24" }}>
-                  {s.price}
-                  {s.note && <span style={{ fontSize: 10, color: "#64748b", fontWeight: 500, display: "block", marginTop: 2 }}>{s.note}</span>}
-                </div>
-
-                <div style={{
-                  position: "absolute",
-                  bottom: 20,
-                  right: 20,
-                  width: 24,
-                  height: 24,
-                  borderRadius: "50%",
-                  background: "#f8fafc",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center"
-                }}>
-                  <Ic n="arrow" s={10} c={s.color} sw={2.5} />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Stats Bar Ribbon */}
-          <div style={{
-            marginTop: isMobile ? 32 : 60,
-            background: "linear-gradient(135deg, rgba(124, 58, 237, 0.03) 0%, rgba(236, 72, 153, 0.03) 100%)",
-            border: "1px solid rgba(124, 58, 237, 0.08)",
-            borderRadius: 24,
-            padding: isMobile ? "16px 14px" : "24px 40px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: isMobile ? "center" : "space-between",
-            flexWrap: "wrap",
-            gap: isMobile ? 12 : 20
-          }}>
-            {stats.map(item => (
-              <div key={item.label} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <Ic n={item.icon} s={15} c="#7c3aed" sw={2.2} />
-                <span style={{ fontSize: isMobile ? 12 : 14, fontWeight: 500, color: "#475569" }}>
-                  <strong style={{ fontSize: isMobile ? 13.5 : 16, fontWeight: 800, color: "#1e1b24", marginRight: 4 }}>{item.val}</strong> {item.label}
-                </span>
-              </div>
-            ))}
-          </div>
-
-        </div>
-      </section>
-
-      {/* Why Choose Us Features Section */}
-      <section id="features" style={{ padding: isMobile ? "40px 16px" : "80px 40px", background: "#f8fafc", borderTop: "1px solid #f1f5f9" }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-          
-          <h2 style={{ fontSize: isMobile ? 20 : 24, fontWeight: 900, color: "#1e1b24", textAlign: "center", marginBottom: isMobile ? 24 : 40, fontFamily: "'Outfit', sans-serif", letterSpacing: "-0.02em" }}>
-            Why Choose Us?
-          </h2>
-
-          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2, 1fr)" : "repeat(5, 1fr)", gap: isMobile ? 12 : 20 }}>
-            {whyChooseUs.map(f => (
-              <div key={f.title} style={{
-                background: "#ffffff",
-                border: "1px solid #ede9fe",
-                borderRadius: 20,
-                padding: "24px 20px",
-                boxShadow: "rgba(0,0,0,0.01) 0 10px 30px",
-                display: "flex",
-                flexDirection: "column",
-                gap: 12
-              }}>
-                <div style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 12,
-                  background: f.bg,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center"
-                }}>
-                  <Ic n={f.icon} s={18} c={f.color} sw={2.2} />
-                </div>
-                <div style={{ fontSize: 14, fontWeight: 800, color: "#1e1b24" }}>{f.title}</div>
-                <div style={{ fontSize: 11, color: "#64748b", lineHeight: 1.5, fontWeight: 500 }}>{f.desc}</div>
-              </div>
-            ))}
-          </div>
-
-        </div>
-      </section>
-
-      {/* About Us & Move Bengaluru Forward Section */}
-      <section id="about" style={{ padding: isMobile ? "40px 16px" : "80px 40px", background: "#ffffff", borderTop: "1px solid #f1f5f9" }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto", display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1.1fr 1fr", gap: isMobile ? 16 : 30 }}>
-          
-          {/* Card 1: About Us */}
-          <div style={{
-            background: "#ffffff",
-            border: "1px solid #ede9fe",
-            borderRadius: 24,
-            padding: isMobile ? "22px 18px" : "36px",
-            boxShadow: "0 10px 30px rgba(0,0,0,0.01)",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between"
-          }}>
-            <div>
-              <h2 style={{ fontSize: isMobile ? 16 : 18, fontWeight: 800, color: "#1e1b24", margin: "0 0 12px 0" }}>About Us</h2>
-              <p style={{ fontSize: isMobile ? 12 : 13, color: "#64748b", lineHeight: 1.6, fontWeight: 500, margin: 0 }}>
-                Bengaluru Transport Navigator is an initiative to make public transportation simple, smart and accessible for everyone.
-                Our mission is to connect Bengaluru, one journey at a time.
-              </p>
-            </div>
-            <button
-              onClick={onSignUpClick}
-              style={{
-                marginTop: isMobile ? 16 : 28,
-                background: "none",
-                border: "1.5px solid #7c3aed",
-                borderRadius: 12,
-                padding: "8px 16px",
-                color: "#7c3aed",
-                fontWeight: 700,
-                fontSize: 12,
-                cursor: "pointer",
-                fontFamily: "inherit",
-                alignSelf: "start",
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                transition: "all 0.2s"
-              }}
-              onMouseEnter={e => { e.currentTarget.style.background = "rgba(124, 58, 237, 0.04)"; }}
-              onMouseLeave={e => { e.currentTarget.style.background = "none"; }}
-            >
-              Learn More About Us <Ic n="arrow" s={12} c="#7c3aed" sw={2.5} />
-            </button>
-          </div>
-
-          {/* Card 2: Move Bengaluru Forward */}
-          <div style={{
-            background: "linear-gradient(135deg, #7c3aed 0%, #ec4899 100%)",
-            borderRadius: 24,
-            padding: isMobile ? "22px 18px" : "36px",
-            color: "#ffffff",
-            position: "relative",
-            overflow: "hidden",
-            boxShadow: "rgba(124, 58, 237, 0.2) 0 10px 30px",
-            minHeight: isMobile ? 130 : "auto"
-          }}>
-            <div style={{ maxWidth: isMobile ? "70%" : "60%", zIndex: 2, position: "relative" }}>
-              <h2 style={{ fontSize: isMobile ? 16 : 18, fontWeight: 800, color: "#ffffff", margin: "0 0 8px 0" }}>Move Bengaluru Forward</h2>
-              <p style={{ fontSize: isMobile ? 11.5 : 12, opacity: 0.9, lineHeight: 1.5, fontWeight: 500, margin: 0 }}>
-                Smart choices. Better cities. Join us in making commutes efficient.
-              </p>
-            </div>
-            {/* Landscape background clip */}
-            <div style={{
-              position: "absolute",
-              bottom: 0,
-              right: 0,
-              width: "50%",
-              height: "70%",
-              opacity: 0.8,
-              pointerEvents: "none",
-              overflow: "hidden",
-              borderBottomRightRadius: 24
-            }}>
-              <img src={heroImg} alt="Bengaluru" style={{ width: "100%", height: "100%", objectFit: "contain", transform: "scale(1.3)", transformOrigin: "bottom right" }} />
-            </div>
-          </div>
-
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer id="footer" style={{
-        background: "#0f172a",
-        color: "#94a3b8",
-        padding: "48px 40px 32px 40px",
-        borderTop: "1px solid #1e293b",
-        marginTop: "auto"
-      }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-          
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 24, paddingBottom: 28, borderBottom: "1px solid #1e293b" }}>
-            
-            {/* Logo */}
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <div style={{
-                width: 38,
-                height: 38,
-                borderRadius: 10,
-                background: "linear-gradient(135deg, #7c3aed, #ec4899)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center"
-              }}>
-                <Ic n="bus" s={18} c="white" sw={2.2} />
-              </div>
-              <div>
-                <div style={{ fontWeight: 800, fontSize: 14, color: "#ffffff", letterSpacing: "-0.01em", lineHeight: "1.2" }}>Bengaluru</div>
-                <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>Transport Navigator</div>
-              </div>
-            </div>
-
-            {/* Links */}
-            <div style={{ display: "flex", gap: 24 }}>
-              {["Privacy Policy", "Terms of Use", "FAQs", "Help Center"].map(link => (
-                <a key={link} href="#" onClick={e => e.preventDefault()} style={{ fontSize: 12, color: "#94a3b8", textDecoration: "none", fontWeight: 600, transition: "color 0.2s" }} onMouseEnter={e => { e.currentTarget.style.color = "#ffffff"; }} onMouseLeave={e => { e.currentTarget.style.color = "#94a3b8"; }}>
-                  {link}
-                </a>
-              ))}
-            </div>
-
-            {/* Social Links */}
-            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: "#475569" }}>Follow Us</span>
-              {["facebook", "twitter", "instagram", "youtube"].map(s => (
-                <a key={s} href="#" onClick={e => e.preventDefault()} style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: "50%",
-                  background: "#1e293b",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  transition: "all 0.2s"
-                }}
-                onMouseEnter={e => { e.currentTarget.style.background = "#7c3aed"; e.currentTarget.style.transform = "translateY(-2px)"; }}
-                onMouseLeave={e => { e.currentTarget.style.background = "#1e293b"; e.currentTarget.style.transform = "none"; }}
-                >
-                  <Ic n={s} s={13} c="#ffffff" sw={2.2} />
-                </a>
-              ))}
-            </div>
-
-          </div>
-
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 24, fontSize: 11, color: "#475569", fontWeight: 600 }}>
-            <span>© {new Date().getFullYear()} Bengaluru Transport Navigator. All rights reserved.</span>
-            <span>Made with ❤️ for Bengaluru</span>
-          </div>
-
-        </div>
-      </footer>
-
-    </div>
+    <LandingPageShowcase
+      Ic={Ic}
+      onLoginClick={onLoginClick}
+      onSignUpClick={onSignUpClick}
+      onTriggerTransition={onTriggerTransition}
+      initialView={initialView}
+      isLoggedIn={isLoggedIn}
+      onBackToApp={onBackToApp}
+      isMobile={isMobile}
+    />
   );
 }
 
@@ -12065,7 +11454,21 @@ function AppContent() {
   const [calendarLoading, setCalendarLoading] = useState(false);
   const [dismissedReminderIds, setDismissedReminderIds] = useState([]);
   const [bootBuffering, setBootBuffering] = useState(true);
+  const [navBuffering, setNavBuffering] = useState(false);
+  const [navBufferingTitle, setNavBufferingTitle] = useState("Transitioning View");
+  const [showcaseMode, setShowcaseMode] = useState(null);
   const [activeSegmentIndex, setActiveSegmentIndex] = useState(null);
+
+  const triggerViewTransition = useCallback((label, actionCb) => {
+    setNavBufferingTitle(label || "Preparing BengaluruGo Experience");
+    setNavBuffering(true);
+    setTimeout(() => {
+      actionCb?.();
+      setTimeout(() => {
+        setNavBuffering(false);
+      }, 280);
+    }, 360);
+  }, []);
 
   const activePopupInsights = useMemo(
     () => (partnerInsights || []).filter((item) => !dismissedInsightIds.includes(item.id)),
@@ -12783,13 +12186,13 @@ function AppContent() {
       return (
         <>
           <JourneyLoadingOverlay
-            visible={bootBuffering}
-            title="Launching BengaluruGo Transit"
+            visible={bootBuffering || navBuffering}
+            title={navBuffering ? navBufferingTitle : "Launching BengaluruGo Transit"}
             subtitle="Loading live BMTC & Namma Metro network…"
           />
           <AuthScreen
-            onLoginSuccess={onLoginSuccess}
-            onBackToHome={() => setShowAuth(false)}
+            onLoginSuccess={(u, tok) => triggerViewTransition("Signing Into Your Hub", () => onLoginSuccess(u, tok))}
+            onBackToHome={() => triggerViewTransition("Returning to Home Showcase", () => setShowAuth(false))}
             initialMode={authMode}
             isMobile={isMobile}
           />
@@ -12799,13 +12202,35 @@ function AppContent() {
     return (
       <>
         <JourneyLoadingOverlay
-          visible={bootBuffering}
-          title="Launching BengaluruGo Transit"
+          visible={bootBuffering || navBuffering}
+          title={navBuffering ? navBufferingTitle : "Launching BengaluruGo Transit"}
           subtitle="Loading live BMTC & Namma Metro network…"
         />
         <LandingPage
           onLoginClick={() => { setAuthMode("login"); setShowAuth(true); }}
           onSignUpClick={() => { setAuthMode("signup"); setShowAuth(true); }}
+          onTriggerTransition={(cb) => triggerViewTransition("Opening Portal", cb)}
+          initialView="home"
+          isMobile={isMobile}
+        />
+      </>
+    );
+  }
+
+  if (showcaseMode) {
+    return (
+      <>
+        <JourneyLoadingOverlay
+          visible={navBuffering}
+          title={navBufferingTitle}
+          subtitle="Switching BengaluruGo experience…"
+        />
+        <LandingPage
+          initialView={showcaseMode}
+          isLoggedIn={true}
+          onBackToApp={() => triggerViewTransition("Entering Live Dashboard", () => setShowcaseMode(null))}
+          onLoginClick={() => { setShowcaseMode(null); }}
+          onSignUpClick={() => { setShowcaseMode(null); }}
           isMobile={isMobile}
         />
       </>
@@ -12815,8 +12240,8 @@ function AppContent() {
   return (
     <div style={{ minHeight: "100vh", background: C.bg, fontFamily: "'Plus Jakarta Sans', 'Outfit', sans-serif", color: C.text, display: "flex" }}>
       <JourneyLoadingOverlay
-        visible={bootBuffering || loading}
-        title={loading ? "Planning Your Smart Journey" : "Refreshing BengaluruGo Hub"}
+        visible={bootBuffering || loading || navBuffering}
+        title={loading ? "Planning Your Smart Journey" : navBuffering ? navBufferingTitle : "Refreshing BengaluruGo Hub"}
         subtitle={loading && src && dst ? `${formatPlaceName(src, "Current Origin")} → ${formatPlaceName(dst, "Destination")}` : ""}
       />
       {/* Mobile Drawer Backdrop */}
@@ -13446,6 +12871,31 @@ function AppContent() {
               )}
             </button>
             
+            {/* Home & About Showcase Button */}
+            {!isMobile && (
+              <button
+                onClick={() => triggerViewTransition("Opening Home & About Showcase", () => setShowcaseMode("about"))}
+                style={{
+                  background: "rgba(124, 58, 237, 0.1)",
+                  border: "1px solid rgba(124, 58, 237, 0.28)",
+                  borderRadius: 12,
+                  padding: "7px 12px",
+                  color: C.accent,
+                  fontSize: 12,
+                  fontWeight: 800,
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  fontFamily: "inherit",
+                  transition: "all 0.2s",
+                }}
+                title="Preview Home & About Showcase"
+              >
+                <Ic n="sparkles" s={13} c={C.accent} /> About
+              </button>
+            )}
+
             {/* Logout Button */}
             <button
               onClick={onLogout}
@@ -13471,7 +12921,7 @@ function AppContent() {
         </header>
 
         {/* MAIN BODY AREA */}
-        <main style={{ padding: isMobile ? "14px 12px 84px" : "24px 28px", flex: 1, minHeight: "calc(100vh - 64px)", boxSizing: "border-box", maxWidth: "100%", overflowX: "hidden" }}>
+        <main key={page} className="page-stage-enter" style={{ padding: isMobile ? "14px 12px 84px" : "24px 28px", flex: 1, minHeight: "calc(100vh - 64px)", boxSizing: "border-box", maxWidth: "100%", overflowX: "hidden" }}>
 
         {/* DASHBOARD */}
         {page === "dashboard" && (
@@ -13669,8 +13119,20 @@ function AppContent() {
               {showStopsInfo && <StopsInfoPanel onClose={() => setShowStopsInfo(false)} stops={stops} />}
             </div>
 
-            <div style={{ height: isMobile ? 280 : "calc(100vh - 120px)", position: isMobile ? "static" : "sticky", top: 72, marginTop: isMobile ? 16 : 0, borderRadius: 16, overflow: "hidden" }}>
-              <GoogleMap key="dashboard-map" src={src} dst={dst} segments={null} activeMode={null} activeSegmentIndex={null} setActiveSegmentIndex={() => { }} useOsm={useOsm} setUseOsm={setUseOsm} mapStyle={mapStyle} />
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div style={{ height: isMobile ? 280 : "calc(100vh - 340px)", minHeight: isMobile ? 260 : 380, borderRadius: 18, overflow: "hidden", border: `1.5px solid ${C.border}`, boxShadow: "0 12px 32px rgba(0,0,0,0.16)" }}>
+                <GoogleMap key="dashboard-map" src={src} dst={dst} segments={null} activeMode={null} activeSegmentIndex={null} setActiveSegmentIndex={() => { }} useOsm={useOsm} setUseOsm={setUseOsm} mapStyle={mapStyle} />
+              </div>
+              <TravelGalleryQuoteDeck
+                themeColors={C}
+                onSelectRoute={(s, d) => {
+                  setSrc(s);
+                  setDst(d);
+                  triggerSearch(s, d, time || null, pref, passengers);
+                }}
+                isMobile={isMobile}
+                compact={true}
+              />
             </div>
           </div>
         )}
@@ -14438,112 +13900,128 @@ function AppContent() {
             }}>
               {selectedData?.available && (
                 <div style={{
-                  display: "flex",
+                  display: "grid",
+                  gridTemplateColumns: "repeat(3, 1fr)",
                   background: C.surface,
-                  border: `1px solid ${C.border}`,
-                  borderRadius: 12,
-                  padding: 3,
-                  gap: 4,
+                  border: `1.5px solid ${C.border}`,
+                  borderRadius: 14,
+                  padding: 4,
+                  gap: 6,
                   flexShrink: 0
                 }}>
-                  <button onClick={() => setMapView("gmap")} style={{
-                    flex: 1, background: mapView === "gmap" ? C.card : "transparent",
-                    border: "none", borderRadius: 9, color: mapView === "gmap" ? C.accent : C.muted,
-                    padding: "7px 0", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
-                    boxShadow: mapView === "gmap" ? "0 2px 8px rgba(0,0,0,0.06)" : "none",
-                    transition: "all 0.2s"
-                  }}>🗺️ Google Map</button>
-                  <button onClick={() => setMapView("linear")} style={{
-                    flex: 1, background: mapView === "linear" ? C.card : "transparent",
-                    border: "none", borderRadius: 9, color: mapView === "linear" ? C.accent : C.muted,
-                    padding: "7px 0", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
-                    boxShadow: mapView === "linear" ? "0 2px 8px rgba(0,0,0,0.06)" : "none",
-                    transition: "all 0.2s"
-                  }}>🛤️ Linear Route Map</button>
+                  {[
+                    { k: "gmap", label: "🗺️ Live Map" },
+                    { k: "hub", label: "🧭 Guide & Radar" },
+                    { k: "linear", label: "🛤️ Linear Route" },
+                  ].map((tabBtn) => {
+                    const active = mapView === tabBtn.k;
+                    return (
+                      <button
+                        key={tabBtn.k}
+                        onClick={() => setMapView(tabBtn.k)}
+                        style={{
+                          background: active ? `linear-gradient(135deg, ${MC[selected]?.color || C.accent}, #7c3aed)` : "transparent",
+                          border: "none",
+                          borderRadius: 10,
+                          color: active ? "#ffffff" : C.muted,
+                          padding: "9px 6px",
+                          fontSize: 12,
+                          fontWeight: 800,
+                          cursor: "pointer",
+                          fontFamily: "inherit",
+                          boxShadow: active ? "0 4px 12px rgba(124,58,237,0.28)" : "none",
+                          transition: "all 0.2s",
+                        }}
+                      >
+                        {tabBtn.label}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
-              {/* Map View Box (Top 46% on desktop, 280px on mobile) */}
-              <div className="journey-glow-card" style={{
-                flex: isMobile ? "none" : (selectedData?.available ? "1 1 46%" : "1"),
-                height: isMobile ? 280 : (selectedData?.available ? "calc(46% - 14px)" : "calc(100vh - 150px)"),
-                minHeight: isMobile ? 240 : 0,
-                borderRadius: 18,
-                overflow: "hidden",
-                border: `1.5px solid ${(MC[selected]?.color || C.accent)}44`,
-                boxShadow: `0 8px 28px ${(MC[selected]?.color || C.accent)}14, 0 4px 20px rgba(0,0,0,0.06)`,
-                position: "relative"
-              }}>
-                {mapView === "linear" && selectedData ? (
-                  <div style={{ height: "100%", overflowY: "auto", background: C.card, padding: 14 }}>
-                    <LinearRouteMap segments={selectedData?.segments} activeMode={selected} />
-                  </div>
-                ) : (
-                  <GoogleMap
-                    key="compare-map"
+              {/* Dedicated Full-Height Workspace Page (zero squishing!) */}
+              {mapView === "hub" && selectedData?.available ? (
+                <div key="right-hub" className="page-stage-enter" style={{ flex: 1, minHeight: isMobile ? 420 : 0, height: isMobile ? "auto" : "calc(100vh - 155px)", overflowY: "auto", paddingRight: 2 }}>
+                  <PremiumJourneyHub
+                    activeTab={hubTab}
+                    setActiveTab={setHubTab}
+                    selectedMode={selected}
+                    selectedData={selectedData}
                     src={src}
                     dst={dst}
-                    segments={selectedData?.segments}
-                    activeMode={selected}
-                    guide={selectedData?.guide}
-                    activeSegmentIndex={isNavigating ? activeStepIndex : activeSegmentIndex}
-                    setActiveSegmentIndex={setActiveSegmentIndex}
-                    useOsm={useOsm}
-                    setUseOsm={setUseOsm}
+                    liveBusData={liveBusData}
                     isNavigating={isNavigating}
-                    currentGpsCoords={currentGpsCoords}
+                    activeSegmentIndex={activeSegmentIndex}
+                    setActiveSegmentIndex={setActiveSegmentIndex}
+                    activeStepIndex={activeStepIndex}
+                    setActiveStepIndex={setActiveStepIndex}
+                    turnStepsBySeg={turnStepsBySeg}
+                    activeTurnIdx={activeTurnIdx}
+                    setActiveTurnIdx={setActiveTurnIdx}
+                    distToNextTurnM={distToNextTurnM}
+                    gpsAccuracy={gpsAccuracy}
+                    onStartNavigation={handleStartNavigation}
+                    onStopNavigation={handleStopNavigation}
+                    onOpenRideMode={handleOpenRideMode}
+                    onQuickSwitchBus={handleSelectBus}
+                    setMapView={setMapView}
+                    gpsSpeed={gpsSpeed}
                     gpsHeading={gpsHeading}
-                    mapStyle={mapStyle}
-                    liveBuses={selected === "bmtc" ? (liveBusData?.live_buses || selectedData?.live_tracking?.live_buses || []) : []}
-                    nearestBus={selected === "bmtc" ? (liveBusData?.nearest_approaching_bus || selectedData?.live_tracking?.nearest_approaching_bus || null) : null}
-                    showLiveBuses={showLiveBusesOnMap}
-                    onToggleLiveBuses={() => setShowLiveBusesOnMap(v => !v)}
-                    onTurnStepsLoaded={handleTurnStepsLoaded}
+                    themeColors={C}
+                    modeColors={MC}
+                    isMobile={isMobile}
+                    renderTravelGuide={() => (
+                      <TravelGuide
+                        guide={selectedData.guide}
+                        color={MC[selected]?.color || C.accent}
+                        activeSegmentIndex={activeSegmentIndex}
+                        setActiveSegmentIndex={setActiveSegmentIndex}
+                        segments={selectedData?.segments}
+                        setMapView={setMapView}
+                      />
+                    )}
                   />
-                )}
-              </div>
-
-              {/* Systematic Separated UI Hub: Travel Guide | Live Navigation | Bus Tracking | Walking Directions */}
-              {selectedData?.available && (
-                <PremiumJourneyHub
-                  activeTab={hubTab}
-                  setActiveTab={setHubTab}
-                  selectedMode={selected}
-                  selectedData={selectedData}
-                  src={src}
-                  dst={dst}
-                  liveBusData={liveBusData}
-                  isNavigating={isNavigating}
-                  activeSegmentIndex={activeSegmentIndex}
-                  setActiveSegmentIndex={setActiveSegmentIndex}
-                  activeStepIndex={activeStepIndex}
-                  setActiveStepIndex={setActiveStepIndex}
-                  turnStepsBySeg={turnStepsBySeg}
-                  activeTurnIdx={activeTurnIdx}
-                  setActiveTurnIdx={setActiveTurnIdx}
-                  distToNextTurnM={distToNextTurnM}
-                  gpsAccuracy={gpsAccuracy}
-                  onStartNavigation={handleStartNavigation}
-                  onStopNavigation={handleStopNavigation}
-                  onOpenRideMode={handleOpenRideMode}
-                  onQuickSwitchBus={handleSelectBus}
-                  setMapView={setMapView}
-                  gpsSpeed={gpsSpeed}
-                  gpsHeading={gpsHeading}
-                  themeColors={C}
-                  modeColors={MC}
-                  isMobile={isMobile}
-                  renderTravelGuide={() => (
-                    <TravelGuide
-                      guide={selectedData.guide}
-                      color={MC[selected]?.color || C.accent}
-                      activeSegmentIndex={activeSegmentIndex}
-                      setActiveSegmentIndex={setActiveSegmentIndex}
+                </div>
+              ) : (
+                <div key="right-map" className="journey-glow-card page-stage-enter" style={{
+                  flex: 1,
+                  height: isMobile ? 320 : "calc(100vh - 155px)",
+                  minHeight: isMobile ? 280 : 420,
+                  borderRadius: 18,
+                  overflow: "hidden",
+                  border: `1.5px solid ${(MC[selected]?.color || C.accent)}44`,
+                  boxShadow: `0 8px 28px ${(MC[selected]?.color || C.accent)}14, 0 4px 20px rgba(0,0,0,0.06)`,
+                  position: "relative"
+                }}>
+                  {mapView === "linear" && selectedData ? (
+                    <div style={{ height: "100%", overflowY: "auto", background: C.card, padding: 18 }}>
+                      <LinearRouteMap segments={selectedData?.segments} activeMode={selected} />
+                    </div>
+                  ) : (
+                    <GoogleMap
+                      key="compare-map"
+                      src={src}
+                      dst={dst}
                       segments={selectedData?.segments}
-                      setMapView={setMapView}
+                      activeMode={selected}
+                      guide={selectedData?.guide}
+                      activeSegmentIndex={isNavigating ? activeStepIndex : activeSegmentIndex}
+                      setActiveSegmentIndex={setActiveSegmentIndex}
+                      useOsm={useOsm}
+                      setUseOsm={setUseOsm}
+                      isNavigating={isNavigating}
+                      currentGpsCoords={currentGpsCoords}
+                      gpsHeading={gpsHeading}
+                      mapStyle={mapStyle}
+                      liveBuses={selected === "bmtc" ? (liveBusData?.live_buses || selectedData?.live_tracking?.live_buses || []) : []}
+                      nearestBus={selected === "bmtc" ? (liveBusData?.nearest_approaching_bus || selectedData?.live_tracking?.nearest_approaching_bus || null) : null}
+                      showLiveBuses={showLiveBusesOnMap}
+                      onToggleLiveBuses={() => setShowLiveBusesOnMap(v => !v)}
+                      onTurnStepsLoaded={handleTurnStepsLoaded}
                     />
                   )}
-                />
+                </div>
               )}
             </div>
           </div>

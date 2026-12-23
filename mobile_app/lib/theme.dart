@@ -130,16 +130,16 @@ class AppTheme {
       case 'namma_yatri':
       case 'nammayatri':
       case 'nammamove':
-        return 'NammaMove';
+        return 'Namma Yatri';
       case 'uber':
       case 'swiftcab':
-        return 'SwiftCab';
+        return 'Uber';
       case 'ola':
       case 'goride':
-        return 'GoRide';
+        return 'Ola';
       case 'rapido':
       case 'swiftgo':
-        return 'SwiftGo';
+        return 'Rapido';
       case 'car':
       case 'vehicle':
         return 'Personal Vehicle';

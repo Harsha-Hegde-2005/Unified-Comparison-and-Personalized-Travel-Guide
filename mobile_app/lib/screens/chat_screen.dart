@@ -3,7 +3,9 @@ import '../services/api_service.dart';
 import '../theme.dart';
 import '../widgets/app_settings_modal.dart';
 import '../utils/geolocation_helper.dart';
+import '../utils/tts_helper.dart';
 import '../widgets/chat_embedded_widgets.dart';
+import '../widgets/playstore_ui.dart';
 
 class ChatScreen extends StatefulWidget {
   final ValueChanged<Map<String, String>>? onPlanJourney;
@@ -19,18 +21,18 @@ class _ChatScreenState extends State<ChatScreen> {
   final ScrollController _scrollCtrl = ScrollController();
   final List<_ChatMessage> _messages = [];
   bool _isLoading = false;
+  bool _voiceReplyEnabled = false;
   String? _sessionId;
 
   final List<String> _initialPromptChips = [
-    'What time does the metro open on Sunday?',
-    'When does my driving license expire?',
+    "What's the next yellow line metro train?",
+    'i am bored . suggest me some places to roam around',
+    'Pink Line stations',
+    'Ola fare from Majestic to Indiranagar',
     'Give me the schedule for route 356',
-    'GoRide fare from Majestic to Indiranagar',
+    'Show my Ride Calendar',
+    'When does my driving license expire?',
     'Nearest restaurants',
-    'Hotels near Majestic',
-    'Tourist places in Bangalore',
-    'Nearest bus stop to Bangalore Palace',
-    'Fuel cost: Whitefield to Electronic City by car',
     'Will it rain at 5 PM today?',
     'Traffic from MG Road to Hebbal?',
   ];
@@ -164,6 +166,9 @@ class _ChatScreenState extends State<ChatScreen> {
     });
 
     _scrollToBottom();
+    if (_voiceReplyEnabled && reply.isNotEmpty) {
+      TtsHelper.speak(reply);
+    }
   }
 
   void _scrollToBottom() {
@@ -202,25 +207,25 @@ class _ChatScreenState extends State<ChatScreen> {
         title: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(7),
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFF97316), Color(0xFF8B5CF6)],
-                ),
                 borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFA855F7).withValues(alpha: 0.6)),
               ),
-              child: const Text('🤖', style: TextStyle(fontSize: 16)),
+              clipBehavior: Clip.antiAlias,
+              child: Image.asset('assets/images/card_ai_copilot.jpg', fit: BoxFit.cover),
             ),
             const SizedBox(width: 10),
             const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('BengaluruGo Assistant', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                Text('BengaluruGo AI Copilot', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
                 Row(
                   children: [
-                    Icon(Icons.circle, color: Color(0xFF10B981), size: 8),
+                    Icon(Icons.circle, color: Color(0xFF10B981), size: 7),
                     SizedBox(width: 4),
-                    Text('All modes • Online', style: TextStyle(fontSize: 10, color: Color(0xFF10B981), fontWeight: FontWeight.bold)),
+                    Text('RIAR Engine • Context-Aware', style: TextStyle(fontSize: 10, color: Color(0xFF10B981), fontWeight: FontWeight.bold)),
                   ],
                 ),
               ],
@@ -228,6 +233,17 @@ class _ChatScreenState extends State<ChatScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            icon: Icon(
+              _voiceReplyEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+              color: _voiceReplyEnabled ? AppTheme.green : mutedColor,
+            ),
+            tooltip: _voiceReplyEnabled ? 'Voice Reply On (tap to mute)' : 'Text Only (tap to enable voice)',
+            onPressed: () {
+              setState(() => _voiceReplyEnabled = !_voiceReplyEnabled);
+              if (!_voiceReplyEnabled) TtsHelper.stop();
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
             tooltip: 'App Settings',
@@ -237,6 +253,22 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
       body: Column(
         children: [
+          if (_messages.length <= 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+              child: SizedBox(
+                height: 102,
+                child: PlayStoreImageFeatureCard(
+                  imageAsset: 'assets/images/card_ai_copilot.jpg',
+                  badge: 'RIAR VERIFIED INTELLIGENCE',
+                  trailingTag: 'ASK ANYTHING',
+                  title: 'Plan Trips, Live Schedules & Fares',
+                  subtitle: 'BMTC radar · Namma Metro 4 lines · Ola · Uber · Namma Yatri · Rapido',
+                  accent: const Color(0xFFA855F7),
+                  onTap: () => _sendMessage("What's the next yellow line metro train?"),
+                ),
+              ),
+            ),
           // Prompt suggestion chips bar
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -375,13 +407,33 @@ class _ChatScreenState extends State<ChatScreen> {
                     ? [BoxShadow(color: const Color(0xFFF97316).withValues(alpha: 0.25), blurRadius: 6, offset: const Offset(0, 2))]
                     : null,
               ),
-              child: Text(
-                msg.text,
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.45,
-                  color: msg.isUser ? Colors.white : textColor,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    msg.text,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.45,
+                      color: msg.isUser ? Colors.white : textColor,
+                    ),
+                  ),
+                  if (!msg.isUser)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: GestureDetector(
+                        onTap: () => TtsHelper.speak(msg.text),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.volume_up_outlined, size: 13, color: mutedColor),
+                            const SizedBox(width: 4),
+                            Text('Listen', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: mutedColor)),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -526,13 +578,13 @@ class _ChatScreenState extends State<ChatScreen> {
               runSpacing: 8,
               children: [
                 if (providers['ola'] != null || providers['goride'] != null)
-                  _buildProviderPill('GoRide', '🚕', '#84cc16', providers['ola'] ?? providers['goride'], textColor),
+                  _buildProviderPill('Ola', '🚕', '#84cc16', providers['ola'] ?? providers['goride'], textColor),
                 if (providers['uber'] != null || providers['swiftcab'] != null)
-                  _buildProviderPill('SwiftCab', '🚗', '#94a3b8', providers['uber'] ?? providers['swiftcab'], textColor),
+                  _buildProviderPill('Uber', '🚗', '#94a3b8', providers['uber'] ?? providers['swiftcab'], textColor),
                 if (providers['namma_yatri'] != null || providers['nammamove'] != null)
-                  _buildProviderPill('NammaMove', '🛺', '#eab308', providers['namma_yatri'] ?? providers['nammamove'], textColor),
+                  _buildProviderPill('Namma Yatri', '🛺', '#eab308', providers['namma_yatri'] ?? providers['nammamove'], textColor),
                 if (providers['rapido'] != null || providers['swiftgo'] != null)
-                  _buildProviderPill('SwiftGo', '🏍️', '#ea580c', providers['rapido'] ?? providers['swiftgo'], textColor),
+                  _buildProviderPill('Rapido', '🏍️', '#ea580c', providers['rapido'] ?? providers['swiftgo'], textColor),
               ],
             ),
             if (embed['distance_km'] != null) ...[
@@ -634,149 +686,6 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildNearbyPlacesCard(Map<String, dynamic> embed, bool isDark, Color textColor, Color mutedColor) {
-    final rawPlaces = embed['places'] as List<dynamic>? ?? [];
-    final category = embed['category']?.toString().toLowerCase() ?? 'restaurant';
-    final location = embed['location']?.toString() ?? 'Bengaluru';
-
-    IconData headerIcon = Icons.restaurant_rounded;
-    String titleText = 'RESTAURANTS & EATERIES';
-    Color themeColor = const Color(0xFF10B981);
-
-    if (category.contains('hotel') || category.contains('lodging')) {
-      headerIcon = Icons.hotel_rounded;
-      titleText = 'HOTELS & STAYS';
-      themeColor = const Color(0xFF3B82F6);
-    } else if (category.contains('attraction') || category.contains('tourist') || category.contains('place')) {
-      headerIcon = Icons.landscape_rounded;
-      titleText = 'TOURIST ATTRACTIONS';
-      themeColor = const Color(0xFFF59E0B);
-    } else if (category.contains('cafe')) {
-      headerIcon = Icons.local_cafe_rounded;
-      titleText = 'CAFES & COFFEE';
-      themeColor = const Color(0xFFEC4899);
-    }
-
-    return Container(
-      width: MediaQuery.of(context).size.width * 0.85,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF151922) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: themeColor.withValues(alpha: 0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(headerIcon, color: themeColor, size: 16),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  '$titleText NEAR ${location.toUpperCase()}',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: themeColor),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ...rawPlaces.take(4).map((item) {
-            final place = item as Map<String, dynamic>;
-            final name = place['name']?.toString() ?? 'Place';
-            final dist = place['distance_km'] != null ? '${place['distance_km']} km' : null;
-            final rating = place['rating']?.toString();
-            final address = place['address']?.toString() ?? 'Bengaluru';
-            final specialty = place['specialty']?.toString() ?? place['cuisine']?.toString();
-
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1F2432) : Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppTheme.getBorder(isDark)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          name,
-                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: textColor),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (rating != null && rating != 'null')
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFEF3C7),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            '⭐ $rating',
-                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      if (dist != null) ...[
-                        Text('📍 ~$dist', style: TextStyle(fontSize: 10.5, color: mutedColor, fontWeight: FontWeight.bold)),
-                        const SizedBox(width: 8),
-                      ],
-                      if (specialty != null)
-                        Expanded(
-                          child: Text('• $specialty', style: TextStyle(fontSize: 10.5, color: mutedColor), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          address,
-                          style: TextStyle(fontSize: 10, color: mutedColor),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      InkWell(
-                        onTap: () => _triggerPlanRoute('Majestic', name, 'bmtc'),
-                        borderRadius: BorderRadius.circular(6),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('Plan Route', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: themeColor)),
-                              Icon(Icons.arrow_forward_rounded, size: 10, color: themeColor),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
       ),
     );
   }

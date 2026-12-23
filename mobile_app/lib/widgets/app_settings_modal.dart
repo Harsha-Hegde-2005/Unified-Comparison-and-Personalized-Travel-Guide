@@ -323,29 +323,32 @@ void showAppSettingsModal(
                     children: [
                       ActionChip(
                         avatar: const Icon(Icons.cloud_done_rounded, size: 14, color: Color(0xFF10B981)),
-                        label: const Text('Render Cloud 24/7', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
+                        label: const Text('Shared Cloud API', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
                         backgroundColor: const Color(0xFF064E3B),
                         side: const BorderSide(color: Color(0xFF10B981)),
                         onPressed: () {
                           urlCtrl.text = 'https://personalized-travel-guide-api.onrender.com';
+                          setModalState(() {});
                         },
                       ),
                       ActionChip(
-                        avatar: const Icon(Icons.public_rounded, size: 14, color: Color(0xFFA855F7)),
-                        label: const Text('Global HTTPS (Cloudflare)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
+                        avatar: const Icon(Icons.laptop_mac_rounded, size: 14, color: Color(0xFFA855F7)),
+                        label: const Text('Same-PC Local (:8000)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
                         backgroundColor: const Color(0xFF22163B),
                         side: const BorderSide(color: Color(0xFFA855F7)),
                         onPressed: () {
-                          urlCtrl.text = 'https://grant-applying-draft-strings.trycloudflare.com';
+                          urlCtrl.text = 'http://localhost:8000';
+                          setModalState(() {});
                         },
                       ),
                       ActionChip(
-                        avatar: const Icon(Icons.wifi_rounded, size: 14, color: Color(0xFF94A3B8)),
-                        label: const Text('Local Wi-Fi (192.168.1.4)', style: TextStyle(fontSize: 11, color: Color(0xFFCBD5E1))),
-                        backgroundColor: const Color(0xFF161824),
-                        side: const BorderSide(color: Color(0xFF2A2D40)),
+                        avatar: const Icon(Icons.android_rounded, size: 14, color: Color(0xFF38BDF8)),
+                        label: const Text('Emulator Host (10.0.2.2)', style: TextStyle(fontSize: 11, color: Color(0xFFCBD5E1))),
+                        backgroundColor: const Color(0xFF0F2537),
+                        side: const BorderSide(color: Color(0xFF38BDF8)),
                         onPressed: () {
-                          urlCtrl.text = 'http://192.168.1.4:8000';
+                          urlCtrl.text = 'http://10.0.2.2:8000';
+                          setModalState(() {});
                         },
                       ),
                     ],

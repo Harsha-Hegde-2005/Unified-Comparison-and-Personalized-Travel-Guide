@@ -8,6 +8,11 @@ import '../services/recent_searches_store.dart';
 import '../theme.dart';
 import '../widgets/modals.dart';
 import '../widgets/app_settings_modal.dart';
+import '../widgets/travel_showcase_widgets.dart';
+import '../widgets/playstore_ui.dart';
+import 'partner_simulation_screen.dart';
+import 'ride_calendar_screen.dart';
+import 'landing_showcase_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final ValueNotifier<ThemeMode> themeNotifier;
@@ -48,6 +53,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<dynamic>? _vehicles;
   List<dynamic>? _documents;
   Map<String, dynamic>? _docQuota;
+  int _dashPage = 0; // 0: Overview, 1: Tools, 2: Trips, 3: Vault, 4: Explore
+  int _tripsSubTab = 0; // 0: Recent, 1: Saved
+  int _vaultSubTab = 0; // 0: Garage, 1: Cloud Glovebox
 
   @override
   void initState() {
@@ -189,7 +197,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: fuelType,
+                      initialValue: fuelType,
                       decoration: const InputDecoration(labelText: 'Fuel Type', border: OutlineInputBorder()),
                       items: const [
                         DropdownMenuItem(value: 'Petrol', child: Text('Petrol')),
@@ -465,754 +473,828 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _loadData,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
-          children: [
-            // 0. Account Profile Bar (Database Sync)
-            Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppTheme.getBorder(isDark)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 14,
-                        backgroundColor: widget.username != 'Guest'
-                            ? AppTheme.green.withValues(alpha: 0.2)
-                            : Colors.grey.withValues(alpha: 0.2),
-                        child: Icon(
-                          widget.username != 'Guest' ? Icons.person_rounded : Icons.person_outline_rounded,
-                          size: 16,
-                          color: widget.username != 'Guest' ? AppTheme.green : mutedColor,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.username != 'Guest' ? widget.username : 'Guest User',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: textColor),
-                          ),
-                          Text(
-                            widget.username != 'Guest' ? 'Synced with Transit DB' : 'Not signed in',
-                            style: TextStyle(fontSize: 10, color: mutedColor),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onPressed: widget.onOpenLogin,
-                    icon: Icon(
-                      widget.username != 'Guest' ? Icons.logout_rounded : Icons.login_rounded,
-                      size: 14,
-                      color: widget.username != 'Guest' ? AppTheme.red : AppTheme.bmtcColor,
-                    ),
-                    label: Text(
-                      widget.username != 'Guest' ? 'Log Out' : 'Sign In / Register',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: widget.username != 'Guest' ? AppTheme.red : AppTheme.bmtcColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+      body: Column(
+        children: [
+          // Pinned Compact Profile & Sync Strip
+          Container(
+            margin: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppTheme.getBorder(isDark)),
             ),
-
-            // 1. Hero Greeting Banner
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF7C3AED), Color(0xFF5B21B6)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF7C3AED).withValues(alpha: 0.35),
-                    blurRadius: 12,
-                    offset: const Offset(0, 5),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 13,
+                  backgroundColor: widget.username != 'Guest'
+                      ? AppTheme.green.withValues(alpha: 0.2)
+                      : Colors.grey.withValues(alpha: 0.2),
+                  child: Icon(
+                    widget.username != 'Guest' ? Icons.person_rounded : Icons.person_outline_rounded,
+                    size: 15,
+                    color: widget.username != 'Guest' ? AppTheme.green : mutedColor,
                   ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _getGreeting(),
-                        style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+                        widget.username != 'Guest' ? '${_getGreeting()}, ${widget.username}' : 'Guest Commuter',
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: textColor),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          _timeString,
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
-                        ),
+                      Text(
+                        '$_timeString · $_dateString',
+                        style: TextStyle(fontSize: 10, color: mutedColor),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(_dateString, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                  const SizedBox(height: 14),
-
-                  // Quick search action
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xFF7C3AED),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      elevation: 0,
-                    ),
-                    onPressed: () {
-                      widget.onNavigateToPlanWithRoute({});
-                    },
-                    icon: const Icon(Icons.directions_rounded, size: 18),
-                    label: const Text('Plan New Journey', style: TextStyle(fontWeight: FontWeight.w800)),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // 1.5 Prominent Feature Action Cards: Ride Mode & AI Chatbot
-            Row(
-              children: [
-                // Ride Mode Action Card
-                Expanded(
-                  child: InkWell(
-                    onTap: () {
-                      showModalBottomSheet(
-                        context: context,
-                        isScrollControlled: true,
-                        backgroundColor: Colors.transparent,
-                        builder: (context) => const RideModeModal(),
-                      );
-                    },
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF059669), Color(0xFF10B981)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF10B981).withValues(alpha: 0.3),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Icon(Icons.rocket_launch_rounded, color: Colors.white, size: 18),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Text('LIVE GPS', style: TextStyle(color: Color(0xFF059669), fontSize: 9, fontWeight: FontWeight.w900)),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          const Text(
-                            'Ride Mode 🚀',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14),
-                          ),
-                          const SizedBox(height: 2),
-                          const Text(
-                            'In bus or metro? Live stop alarms & tracker',
-                            style: TextStyle(color: Colors.white70, fontSize: 10.5),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                 ),
-                const SizedBox(width: 10),
-
-                // AI Transit Assistant Card
-                Expanded(
-                  child: InkWell(
-                    onTap: widget.onNavigateToChat,
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF7C3AED), Color(0xFF9333EA)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF7C3AED).withValues(alpha: 0.3),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Icon(Icons.smart_toy_rounded, color: Colors.white, size: 18),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Text('GEMINI AI', style: TextStyle(color: Color(0xFF7C3AED), fontSize: 9, fontWeight: FontWeight.w900)),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          const Text(
-                            'AI Assistant 💬',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14),
-                          ),
-                          const SizedBox(height: 2),
-                          const Text(
-                            'Ask routes, fares, stops & delays',
-                            style: TextStyle(color: Colors.white70, fontSize: 10.5),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
+                IconButton(
+                  tooltip: 'Refresh Data',
+                  icon: Icon(Icons.refresh_rounded, size: 18, color: mutedColor),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _loadData,
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: widget.onOpenLogin,
+                  icon: Icon(
+                    widget.username != 'Guest' ? Icons.logout_rounded : Icons.login_rounded,
+                    size: 14,
+                    color: widget.username != 'Guest' ? AppTheme.red : AppTheme.bmtcColor,
+                  ),
+                  label: Text(
+                    widget.username != 'Guest' ? 'Log Out' : 'Sign In',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: widget.username != 'Guest' ? AppTheme.red : AppTheme.bmtcColor,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
+          ),
 
-            // 2. GPS-Completed Journeys & Mode Spend + Eco Impact Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppTheme.getBorder(isDark)),
+          // 5-Page Button Switcher (Overview · Tools · Trips · Vault · Explore)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: Row(
+              children: [
+                _dashNavPill(0, 'Overview', Icons.dashboard_rounded, const Color(0xFF7C3AED), isDark, textColor),
+                const SizedBox(width: 5),
+                _dashNavPill(1, 'Tools', Icons.apps_rounded, AppTheme.bmtcColor, isDark, textColor),
+                const SizedBox(width: 5),
+                _dashNavPill(2, 'Trips', Icons.route_rounded, AppTheme.blue, isDark, textColor),
+                const SizedBox(width: 5),
+                _dashNavPill(3, 'Vault', Icons.folder_special_rounded, AppTheme.metroColor, isDark, textColor),
+                const SizedBox(width: 5),
+                _dashNavPill(4, 'Explore', Icons.auto_awesome_rounded, const Color(0xFFEC4899), isDark, textColor),
+              ],
+            ),
+          ),
+
+          // Active Single-Screen Viewport (Zero endless vertical scrolling)
+          Expanded(
+            child: IndexedStack(
+              index: _dashPage,
+              children: [
+                // PAGE 0: OVERVIEW (Single-viewport layout)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+                  child: Column(
+                    children: [
+                      // Hero Card with Bengaluru Imagery + Plan CTA
+                      Expanded(
+                        flex: 5,
+                        child: Container(
+                          width: double.infinity,
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF7C3AED).withValues(alpha: 0.25),
+                                blurRadius: 12,
+                                offset: const Offset(0, 5),
+                              ),
+                            ],
+                          ),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.asset('assets/images/hero.jpg', fit: BoxFit.cover),
+                              Container(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      const Color(0xFF0A0D18).withValues(alpha: 0.88),
+                                      const Color(0xFF4C1D95).withValues(alpha: 0.65),
+                                      const Color(0xFF0A0D18).withValues(alpha: 0.72),
+                                    ],
+                                    begin: Alignment.bottomLeft,
+                                    end: Alignment.topRight,
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white.withValues(alpha: 0.16),
+                                            borderRadius: BorderRadius.circular(12),
+                                          ),
+                                          child: const Text(
+                                            'LIVE GTFS-RT TELEMETRY',
+                                            style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.5),
+                                          ),
+                                        ),
+                                        InkWell(
+                                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PartnerSimulationScreen())),
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFF38BDF8).withValues(alpha: 0.25),
+                                              borderRadius: BorderRadius.circular(12),
+                                              border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.5)),
+                                            ),
+                                            child: const Text(
+                                              'Partner Sim →',
+                                              style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'Smarter Daily Commutes Across Bengaluru',
+                                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15.5, height: 1.15),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          child: ElevatedButton.icon(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: Colors.white,
+                                              foregroundColor: const Color(0xFF4C1D95),
+                                              elevation: 0,
+                                              padding: const EdgeInsets.symmetric(vertical: 10),
+                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                            ),
+                                            onPressed: () => widget.onNavigateToPlanWithRoute({}),
+                                            icon: const Icon(Icons.explore_rounded, size: 17),
+                                            label: const Text('Plan New Journey →', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5)),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+
+                      // KPI Grid (2x2 compact non-scrolling telemetry cards)
+                      Row(
+                        children: [
+                          _kpiTile('GPS Rides', '$totalCompleted', Icons.verified_rounded, AppTheme.green, cardBg, isDark, textColor, mutedColor),
+                          const SizedBox(width: 8),
+                          _kpiTile('Total Spent', '₹$totalSpent', Icons.payments_rounded, AppTheme.bmtcColor, cardBg, isDark, textColor, mutedColor),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          _kpiTile('CO₂ Saved', '${totalCO2.toStringAsFixed(1)} kg', Icons.eco_rounded, const Color(0xFF10B981), cardBg, isDark, textColor, mutedColor),
+                          const SizedBox(width: 8),
+                          _kpiTile('Trees Equiv.', trees, Icons.park_rounded, AppTheme.metroPurple, cardBg, isDark, textColor, mutedColor),
+                        ],
+                      ),
+
+                      if (spentByMode.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: 26,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: spentByMode.entries.map((e) => Container(
+                              margin: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppTheme.getModeColor(e.key).withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: AppTheme.getModeColor(e.key).withValues(alpha: 0.4)),
+                              ),
+                              child: Text(
+                                '${e.key.toUpperCase()}: ₹${e.value}',
+                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppTheme.getModeColor(e.key)),
+                              ),
+                            )).toList(),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+
+                      // Twin Spotlight Artwork Cards (Ride Mode Radar & AI Copilot)
+                      Expanded(
+                        flex: 4,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: PlayStoreImageFeatureCard(
+                                imageAsset: 'assets/images/card_ride_mode.jpg',
+                                badge: 'GPS RADAR',
+                                trailingTag: 'LIVE',
+                                title: 'Ride Mode',
+                                subtitle: 'Bus & Metro wake-up alarm',
+                                accent: AppTheme.green,
+                                onTap: () => showModalBottomSheet(
+                                  context: context,
+                                  isScrollControlled: true,
+                                  backgroundColor: Colors.transparent,
+                                  builder: (context) => const RideModeModal(),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: PlayStoreImageFeatureCard(
+                                imageAsset: 'assets/images/card_ai_copilot.jpg',
+                                badge: 'RIAR ENGINE',
+                                trailingTag: 'AI',
+                                title: 'AI Copilot',
+                                subtitle: 'Plans, fares & schedules',
+                                accent: const Color(0xFFA855F7),
+                                onTap: widget.onNavigateToChat,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // PAGE 1: TOOLS (Flagship Play Store Bento Layout — Zero simple flat icon boxes!)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'TRANSIT SUITE & FLEET TELEMETRY',
+                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: mutedColor, letterSpacing: 0.7),
+                      ),
+                      const SizedBox(height: 8),
+                      // Top Feature Artwork Row
+                      Expanded(
+                        flex: 3,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: PlayStoreImageFeatureCard(
+                                imageAsset: 'assets/images/card_partner_fleet.jpg',
+                                badge: 'PARTNER FLEET',
+                                title: 'Live Simulation',
+                                subtitle: 'Ola · Uber · Namma Yatri · Rapido',
+                                accent: const Color(0xFF38BDF8),
+                                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PartnerSimulationScreen())),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: PlayStoreImageFeatureCard(
+                                imageAsset: 'assets/images/travel_metro_skyline.jpg',
+                                badge: '4 CORRIDORS',
+                                title: 'Timetables',
+                                subtitle: 'Outbound & Inbound GTFS',
+                                accent: AppTheme.metroColor,
+                                onTap: () {
+                                  if (widget.onNavigateToTransitWithTab != null) {
+                                    widget.onNavigateToTransitWithTab!(1);
+                                  } else {
+                                    widget.onNavigateToTransit();
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      // Artwork Utility Grid (4x2)
+                      Expanded(
+                        flex: 5,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            const cols = 4;
+                            const rows = 2;
+                            const spacing = 7.0;
+                            final cellW = (constraints.maxWidth - spacing * (cols - 1)) / cols;
+                            final cellH = (constraints.maxHeight - spacing * (rows - 1)) / rows;
+                            final ratio = (cellW / cellH).clamp(0.68, 1.45);
+                            return GridView.count(
+                              crossAxisCount: cols,
+                              crossAxisSpacing: spacing,
+                              mainAxisSpacing: spacing,
+                              childAspectRatio: ratio,
+                              physics: const NeverScrollableScrollPhysics(),
+                              children: [
+                                PlayStoreArtworkToolTile(
+                                  title: 'Bus Routes',
+                                  subtitle: '4,000+ lines',
+                                  imageAsset: 'assets/images/travel_bmtc_boulevard.jpg',
+                                  accent: AppTheme.bmtcColor,
+                                  badgeIcon: Icons.alt_route_rounded,
+                                  onTap: () {
+                                    if (widget.onNavigateToTransitWithTab != null) {
+                                      widget.onNavigateToTransitWithTab!(0);
+                                    } else {
+                                      widget.onNavigateToTransit();
+                                    }
+                                  },
+                                ),
+                                PlayStoreArtworkToolTile(
+                                  title: 'Stops Info',
+                                  subtitle: 'Nearest hubs',
+                                  imageAsset: 'assets/images/hero.jpg',
+                                  accent: AppTheme.blue,
+                                  badgeIcon: Icons.pin_drop_rounded,
+                                  onTap: () {
+                                    if (widget.onNavigateToTransitWithTab != null) {
+                                      widget.onNavigateToTransitWithTab!(3);
+                                    } else {
+                                      widget.onNavigateToTransit();
+                                    }
+                                  },
+                                ),
+                                PlayStoreArtworkToolTile(
+                                  title: 'Fare Calc',
+                                  subtitle: '₹6+ slabs',
+                                  imageAsset: 'assets/images/card_partner_fleet.jpg',
+                                  accent: AppTheme.carColor,
+                                  badgeIcon: Icons.calculate_rounded,
+                                  onTap: () => showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.transparent, builder: (context) => const FareCalculatorModal()),
+                                ),
+                                PlayStoreArtworkToolTile(
+                                  title: 'Weather',
+                                  subtitle: 'City forecast',
+                                  imageAsset: 'assets/images/travel_bengaluru_landmarks.jpg',
+                                  accent: Colors.amber,
+                                  badgeIcon: Icons.wb_sunny_rounded,
+                                  onTap: () => showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.transparent, builder: (context) => const WeatherReportModal()),
+                                ),
+                                PlayStoreArtworkToolTile(
+                                  title: 'Calendar',
+                                  subtitle: 'GPS rides',
+                                  imageAsset: 'assets/images/card_vault_garage.jpg',
+                                  accent: const Color(0xFFF59E0B),
+                                  badgeIcon: Icons.calendar_month_rounded,
+                                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RideCalendarScreen(onPlanRoute: widget.onNavigateToPlanWithRoute))),
+                                ),
+                                PlayStoreArtworkToolTile(
+                                  title: 'Live Radar',
+                                  subtitle: 'BMTC map',
+                                  imageAsset: 'assets/images/card_ride_mode.jpg',
+                                  accent: AppTheme.green,
+                                  badgeIcon: Icons.radar_rounded,
+                                  onTap: widget.onNavigateToMap,
+                                ),
+                                PlayStoreArtworkToolTile(
+                                  title: 'Fare Guide',
+                                  subtitle: 'Tariff card',
+                                  imageAsset: 'assets/images/travel_bmtc_boulevard.jpg',
+                                  accent: AppTheme.multimodalColor,
+                                  badgeIcon: Icons.menu_book_rounded,
+                                  onTap: () => showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.transparent, builder: (context) => const FareGuideModal()),
+                                ),
+                                PlayStoreArtworkToolTile(
+                                  title: 'About App',
+                                  subtitle: 'Story & map',
+                                  imageAsset: 'assets/images/card_ai_copilot.jpg',
+                                  accent: const Color(0xFFA855F7),
+                                  badgeIcon: Icons.auto_awesome_rounded,
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (ctx) => LandingShowcaseScreen(
+                                        initialView: 'about',
+                                        isLoggedIn: true,
+                                        onBackToApp: () => Navigator.pop(ctx),
+                                        onSignInClick: () => Navigator.pop(ctx),
+                                        onSignUpClick: () => Navigator.pop(ctx),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // PAGE 2: TRIPS (Recent / Saved Sub-Button Toggle)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _subTabBtn(
+                              active: _tripsSubTab == 0,
+                              label: 'Recent (${displayRecent.length})',
+                              color: AppTheme.blue,
+                              onTap: () => setState(() => _tripsSubTab = 0),
+                              isDark: isDark,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _subTabBtn(
+                              active: _tripsSubTab == 1,
+                              label: 'Saved (${savedJourneys.length})',
+                              color: AppTheme.bmtcColor,
+                              onTap: () => setState(() => _tripsSubTab = 1),
+                              isDark: isDark,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Expanded(
+                        child: _tripsSubTab == 0
+                            ? (displayRecent.isEmpty
+                                ? _emptyBox('No recent journeys searched yet.', Icons.history_rounded, cardBg, isDark, mutedColor)
+                                : ListView.builder(
+                                    itemCount: displayRecent.length,
+                                    itemBuilder: (_, idx) {
+                                      final item = displayRecent[idx];
+                                      final s = item['source'] ?? '';
+                                      final d = item['destination'] ?? '';
+                                      return Card(
+                                        color: cardBg,
+                                        margin: const EdgeInsets.only(bottom: 8),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(14),
+                                          side: BorderSide(color: AppTheme.getBorder(isDark)),
+                                        ),
+                                        child: ListTile(
+                                          leading: const Icon(Icons.history_rounded, color: AppTheme.blue, size: 20),
+                                          title: Text('$s ➔ $d', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: textColor), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                          subtitle: Text('Tap to re-compare routes', style: TextStyle(fontSize: 10.5, color: mutedColor)),
+                                          trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                                          onTap: () => widget.onNavigateToPlanWithRoute({'source': s, 'destination': d}),
+                                        ),
+                                      );
+                                    },
+                                  ))
+                            : (savedJourneys.isEmpty
+                                ? _emptyBox('No saved journeys yet. Bookmark any search result!', Icons.bookmark_border_rounded, cardBg, isDark, mutedColor)
+                                : ListView.builder(
+                                    itemCount: savedJourneys.length,
+                                    itemBuilder: (_, idx) {
+                                      final j = savedJourneys[idx] as Map<String, dynamic>;
+                                      final from = (j['from_stop'] ?? j['from'] ?? '').toString();
+                                      final to = (j['to_stop'] ?? j['to'] ?? '').toString();
+                                      final customName = j['custom_name'];
+                                      final titleText = (customName != null && customName.toString().isNotEmpty) ? customName.toString() : '$from ➔ $to';
+                                      final cost = j['cost'] ?? 0;
+                                      final dur = j['duration'] ?? 0;
+                                      return Card(
+                                        color: cardBg,
+                                        margin: const EdgeInsets.only(bottom: 8),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(14),
+                                          side: BorderSide(color: AppTheme.getBorder(isDark)),
+                                        ),
+                                        child: ListTile(
+                                          leading: const Icon(Icons.bookmark_rounded, color: AppTheme.bmtcColor, size: 20),
+                                          title: Text(titleText, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: textColor), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                          subtitle: Text('${j['mode']?.toString().toUpperCase() ?? 'TRANSIT'} · $dur min · ₹$cost', style: TextStyle(fontSize: 10.5, color: mutedColor)),
+                                          trailing: IconButton(
+                                            icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppTheme.red),
+                                            onPressed: () async {
+                                              if (j['id'] != null) {
+                                                await ApiService.deleteJourney(j['id'] as int);
+                                                _loadData();
+                                              }
+                                            },
+                                          ),
+                                          onTap: () => widget.onNavigateToPlanWithRoute({'source': from, 'destination': to}),
+                                        ),
+                                      );
+                                    },
+                                  )),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // PAGE 3: VAULT (My Garage & Cloud Glovebox Sub-Button Toggle)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 92,
+                        child: PlayStoreImageFeatureCard(
+                          imageAsset: 'assets/images/card_vault_garage.jpg',
+                          badge: 'ENCRYPTED CLOUD',
+                          trailingTag: _vaultSubTab == 0 ? 'GARAGE' : '10 MB VAULT',
+                          title: _vaultSubTab == 0 ? 'My Personal Garage' : 'Digital Glovebox Vault',
+                          subtitle: _vaultSubTab == 0
+                              ? 'Fuel & EV efficiency synced to journey comparisons'
+                              : 'Driving License, RC & insurance synced web + app',
+                          accent: const Color(0xFFA855F7),
+                          onTap: _vaultSubTab == 0 ? _showAddVehicleDialog : _showAddDocumentDialog,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _subTabBtn(
+                              active: _vaultSubTab == 0,
+                              label: 'My Garage (${_vehicles?.length ?? 0})',
+                              color: AppTheme.carColor,
+                              onTap: () => setState(() => _vaultSubTab = 0),
+                              isDark: isDark,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _subTabBtn(
+                              active: _vaultSubTab == 1,
+                              label: 'Cloud Glovebox (${_documents?.length ?? 0})',
+                              color: const Color(0xFF7C3AED),
+                              onTap: () => setState(() => _vaultSubTab = 1),
+                              isDark: isDark,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            _vaultSubTab == 0
+                                ? 'PERSONAL VEHICLES FOR MILEAGE CALCULATION'
+                                : '10 MB ENCRYPTED CLOUD STORAGE',
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: mutedColor),
+                          ),
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _vaultSubTab == 0 ? AppTheme.carColor : const Color(0xFF7C3AED),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              minimumSize: const Size(0, 30),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            onPressed: _vaultSubTab == 0 ? _showAddVehicleDialog : _showAddDocumentDialog,
+                            icon: const Icon(Icons.add_rounded, size: 14),
+                            label: Text(_vaultSubTab == 0 ? 'Add Vehicle' : 'Add Doc', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: _vaultSubTab == 0
+                            ? ((_vehicles == null || _vehicles!.isEmpty)
+                                ? _emptyBox('No personal vehicles registered yet.', Icons.directions_car_outlined, cardBg, isDark, mutedColor)
+                                : ListView.builder(
+                                    itemCount: _vehicles!.length,
+                                    itemBuilder: (_, idx) {
+                                      final v = _vehicles![idx] as Map<String, dynamic>;
+                                      return Card(
+                                        color: cardBg,
+                                        margin: const EdgeInsets.only(bottom: 8),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(14),
+                                          side: BorderSide(color: AppTheme.getBorder(isDark)),
+                                        ),
+                                        child: ListTile(
+                                          leading: const Icon(Icons.directions_car_rounded, color: AppTheme.carColor),
+                                          title: Text(v['name']?.toString() ?? 'Vehicle', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: textColor)),
+                                          subtitle: Text('${v['fuel_type']} · ${v['efficiency']} km/l', style: TextStyle(fontSize: 11, color: mutedColor)),
+                                          trailing: IconButton(
+                                            icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppTheme.red),
+                                            onPressed: () async {
+                                              if (v['id'] != null) {
+                                                await ApiService.deleteVehicle(v['id'] as int);
+                                                _loadData();
+                                              }
+                                            },
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ))
+                            : Column(
+                                children: [
+                                  if (_docQuota != null) ...[
+                                    Container(
+                                      margin: const EdgeInsets.only(bottom: 8),
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: cardBg,
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(color: AppTheme.getBorder(isDark)),
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Text('Cloud Storage (Web & App)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: textColor)),
+                                              Text('${_docQuota!['used_mb'] ?? 0} / ${_docQuota!['reserved_mb'] ?? 10} MB', style: TextStyle(fontSize: 11, color: mutedColor)),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 5),
+                                          LinearProgressIndicator(
+                                            value: (((_docQuota!['used_percent'] as num?)?.toDouble() ?? 0.0) / 100.0).clamp(0.0, 1.0),
+                                            backgroundColor: Colors.grey.withValues(alpha: 0.2),
+                                            valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF7C3AED)),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                  Expanded(
+                                    child: (_documents == null || _documents!.isEmpty)
+                                        ? _emptyBox('No documents uploaded to Cloud Glovebox.', Icons.folder_open_rounded, cardBg, isDark, mutedColor)
+                                        : ListView.builder(
+                                            itemCount: _documents!.length,
+                                            itemBuilder: (_, idx) {
+                                              final d = _documents![idx] as Map<String, dynamic>;
+                                              final status = _getDocExpiryStatus(d['expiry_date']?.toString());
+                                              return Card(
+                                                color: cardBg,
+                                                margin: const EdgeInsets.only(bottom: 8),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius: BorderRadius.circular(14),
+                                                  side: BorderSide(color: AppTheme.getBorder(isDark)),
+                                                ),
+                                                child: ListTile(
+                                                  leading: const Icon(Icons.description_rounded, color: Color(0xFF7C3AED)),
+                                                  title: Text((d['doc_type'] ?? d['name'] ?? 'Document').toString(), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: textColor)),
+                                                  subtitle: Text('${d['doc_number'] ?? ''} · ${status['label']}', style: TextStyle(fontSize: 10.5, color: status['color'] as Color)),
+                                                  onTap: () => _openDocumentFile(d),
+                                                  trailing: IconButton(
+                                                    icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppTheme.red),
+                                                    onPressed: () async {
+                                                      if (d['id'] != null) {
+                                                        await ApiService.deleteDocument(d['id'] as int);
+                                                        _loadData();
+                                                      }
+                                                    },
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // PAGE 4: EXPLORE (Full-Viewport Bengaluru Photography + Quotes + Hub Pills)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TravelGalleryQuoteSlider(
+                          expandImage: true,
+                          onSelectCorridor: widget.onNavigateToPlanWithRoute,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text('POPULAR BENGALURU HUBS', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: mutedColor, letterSpacing: 0.5)),
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        height: 36,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            _buildHubChip('Majestic (KBS)', 'Majestic', textColor, cardBg, isDark),
+                            const SizedBox(width: 6),
+                            _buildHubChip('Indiranagar', 'Indiranagar', textColor, cardBg, isDark),
+                            const SizedBox(width: 6),
+                            _buildHubChip('Whitefield ITPL', 'Whitefield', textColor, cardBg, isDark),
+                            const SizedBox(width: 6),
+                            _buildHubChip('Electronic City', 'Electronic City', textColor, cardBg, isDark),
+                            const SizedBox(width: 6),
+                            _buildHubChip('Silk Board', 'Silk Board', textColor, cardBg, isDark),
+                            const SizedBox(width: 6),
+                            _buildHubChip('Airport', 'Kempegowda International Airport', textColor, cardBg, isDark),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dashNavPill(int idx, String label, IconData icon, Color accent, bool isDark, Color textColor) {
+    final active = _dashPage == idx;
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _dashPage = idx),
+        borderRadius: BorderRadius.circular(11),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
+          decoration: BoxDecoration(
+            color: active ? accent.withValues(alpha: 0.16) : AppTheme.getCard(isDark),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: active ? accent : AppTheme.getBorder(isDark)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: active ? accent : AppTheme.getMuted(isDark)),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: active ? FontWeight.w900 : FontWeight.w600,
+                  color: active ? accent : textColor,
+                ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _kpiTile(String label, String value, IconData icon, Color color, Color cardBg, bool isDark, Color textColor, Color mutedColor) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: AppTheme.getBorder(isDark)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(9)),
+              child: Icon(icon, size: 15, color: color),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.green.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(Icons.verified_rounded, color: AppTheme.green, size: 24),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'GPS Completed: $totalCompleted rides · ₹$totalSpent spent',
-                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: textColor),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'Saved ${totalCO2.toStringAsFixed(1)} kg CO2 (~$trees trees equiv.) on completed trips',
-                              style: TextStyle(fontSize: 11.5, color: mutedColor),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (spentByMode.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: spentByMode.entries.map((e) => Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppTheme.getModeColor(e.key).withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppTheme.getModeColor(e.key).withValues(alpha: 0.35)),
-                        ),
-                        child: Text(
-                          '${e.key.toUpperCase()}: ₹${e.value}',
-                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppTheme.getModeColor(e.key)),
-                        ),
-                      )).toList(),
-                    ),
-                  ],
+                  Text(value, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: textColor), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(label, style: TextStyle(fontSize: 9.5, color: mutedColor), maxLines: 1, overflow: TextOverflow.ellipsis),
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
-
-            // 3. Quick Transit Tools Grid (Expanded with Ride Mode & AI Chatbot)
-            Text('QUICK TRANSIT TOOLS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: mutedColor, letterSpacing: 0.5)),
-            const SizedBox(height: 10),
-            GridView.count(
-              crossAxisCount: 4,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-              childAspectRatio: 0.95,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                _buildToolTile('Route Lookup', Icons.alt_route_rounded, AppTheme.bmtcColor, isDark, () {
-                  if (widget.onNavigateToTransitWithTab != null) {
-                    widget.onNavigateToTransitWithTab!(0);
-                  } else {
-                    widget.onNavigateToTransit();
-                  }
-                }),
-                _buildToolTile('Timetables', Icons.schedule_rounded, AppTheme.metroColor, isDark, () {
-                  if (widget.onNavigateToTransitWithTab != null) {
-                    widget.onNavigateToTransitWithTab!(1);
-                  } else {
-                    widget.onNavigateToTransit();
-                  }
-                }),
-                _buildToolTile('Ride Mode', Icons.rocket_launch_rounded, AppTheme.green, isDark, () {
-                  showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.transparent, builder: (context) => const RideModeModal());
-                }),
-                _buildToolTile('AI Chat', Icons.smart_toy_rounded, const Color(0xFF7C3AED), isDark, () {
-                  widget.onNavigateToChat();
-                }),
-                _buildToolTile('Stops Info', Icons.pin_drop_rounded, AppTheme.blue, isDark, () {
-                  if (widget.onNavigateToTransitWithTab != null) {
-                    widget.onNavigateToTransitWithTab!(3);
-                  } else {
-                    widget.onNavigateToTransit();
-                  }
-                }),
-                _buildToolTile('Fare Calc', Icons.calculate_outlined, AppTheme.carColor, isDark, () {
-                  showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.transparent, builder: (context) => const FareCalculatorModal());
-                }),
-                _buildToolTile('Weather', Icons.wb_sunny_outlined, Colors.amber, isDark, () {
-                  showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.transparent, builder: (context) => const WeatherReportModal());
-                }),
-                _buildToolTile('Fare Guide', Icons.menu_book_rounded, AppTheme.multimodalColor, isDark, () {
-                  showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.transparent, builder: (context) => const FareGuideModal());
-                }),
-              ],
-            ),
-            const SizedBox(height: 18),
-
-            // 3.5 Recent Journeys (Recent 5)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('RECENT JOURNEYS (RECENT 5)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: mutedColor, letterSpacing: 0.5)),
-                if (displayRecent.isNotEmpty)
-                  Text('${displayRecent.length} Recent', style: TextStyle(fontSize: 11, color: mutedColor)),
-              ],
-            ),
-            const SizedBox(height: 10),
-            if (displayRecent.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.getBorder(isDark)),
-                ),
-                child: Center(
-                  child: Text('No recent search journeys found.', style: TextStyle(fontSize: 12, color: mutedColor)),
-                ),
-              )
-            else
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: displayRecent.map((rs) {
-                  final src = rs['source'] ?? '';
-                  final dst = rs['destination'] ?? '';
-                  if (src.isEmpty || dst.isEmpty) return const SizedBox.shrink();
-
-                  return InkWell(
-                    onTap: () {
-                      widget.onNavigateToPlanWithRoute({'source': src, 'destination': dst});
-                    },
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppTheme.getBorder(isDark)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.history_rounded, size: 14, color: AppTheme.bmtcColor),
-                          const SizedBox(width: 6),
-                          Text(
-                            '$src ➔ $dst',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: textColor),
-                          ),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.chevron_right_rounded, size: 14, color: AppTheme.bmtcColor),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            const SizedBox(height: 20),
-
-            // 4. Saved Journeys
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('SAVED JOURNEYS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: mutedColor, letterSpacing: 0.5)),
-                if (savedJourneys.isNotEmpty)
-                  Text('${savedJourneys.length} Saved', style: TextStyle(fontSize: 11, color: mutedColor)),
-              ],
-            ),
-            const SizedBox(height: 10),
-
-            if (savedJourneys.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.getBorder(isDark)),
-                ),
-                child: Center(
-                  child: Text('No saved journeys yet. Save your favorite routes from search!', style: TextStyle(fontSize: 12, color: mutedColor)),
-                ),
-              )
-            else
-              ...savedJourneys.map((j) {
-                final from = j['from_stop'] ?? j['from'] ?? 'Majestic';
-                final to = j['to_stop'] ?? j['to'] ?? 'Indiranagar';
-                final mode = j['mode'] ?? 'bmtc';
-                final customName = j['custom_name'] ?? '$from ➔ $to';
-                final cost = j['cost'] ?? 0;
-                final dur = j['duration'] ?? 0;
-
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: cardBg,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppTheme.getBorder(isDark)),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppTheme.getModeColor(mode).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(AppTheme.getModeIcon(mode), color: AppTheme.getModeColor(mode), size: 18),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(customName.toString(), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: textColor)),
-                            Text('$from ➔ $to · ₹$cost · $dur min', style: TextStyle(fontSize: 11, color: mutedColor)),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                        color: AppTheme.getAccent(isDark),
-                        tooltip: 'Plan This Journey',
-                        onPressed: () {
-                          widget.onNavigateToPlanWithRoute({'source': from.toString(), 'destination': to.toString()});
-                        },
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Colors.grey),
-                        tooltip: 'Delete Saved Journey',
-                        onPressed: () async {
-                          final jId = j['id'];
-                          if (jId != null) {
-                            await ApiService.deleteJourney(jId as int);
-                            _loadData();
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                );
-              }),
-            const SizedBox(height: 20),
-
-            // 5. User Garage (Personal Vehicles)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('MY GARAGE (VEHICLES)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: mutedColor, letterSpacing: 0.5)),
-                TextButton.icon(
-                  onPressed: _showAddVehicleDialog,
-                  icon: const Icon(Icons.add, size: 14),
-                  label: const Text('Add Vehicle', style: TextStyle(fontSize: 11)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-
-            if (_vehicles == null || _vehicles!.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.getBorder(isDark)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.directions_car_filled_rounded, color: AppTheme.carColor),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text('Add your car or two-wheeler to get exact fuel & parking estimates in journey comparisons.',
-                          style: TextStyle(fontSize: 12, color: mutedColor)),
-                    ),
-                  ],
-                ),
-              )
-            else
-              ..._vehicles!.map((v) {
-                final vId = v['id'];
-                final vName = v['name'] ?? 'Car';
-                final vFuel = v['fuel_type'] ?? 'Petrol';
-                final vEff = v['efficiency'] ?? 15.0;
-
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: cardBg,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppTheme.getBorder(isDark)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.directions_car_rounded, color: AppTheme.carColor),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(vName.toString(), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: textColor)),
-                            Text('$vFuel · $vEff km/l', style: TextStyle(fontSize: 11, color: mutedColor)),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 18, color: Colors.grey),
-                        onPressed: () async {
-                          if (vId != null) {
-                            await ApiService.deleteVehicle(vId as int);
-                            _loadData();
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                );
-              }),
-            // 6. Glovebox (Cloud Document Vault with Reserved User Quota)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('MY GLOVEBOX (CLOUD VAULT)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: mutedColor, letterSpacing: 0.5)),
-                TextButton.icon(
-                  onPressed: _showAddDocumentDialog,
-                  icon: const Icon(Icons.add, size: 14),
-                  label: const Text('Add Document', style: TextStyle(fontSize: 11)),
-                ),
-              ],
-            ),
-            if (_docQuota != null)
-              Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF3B82F6).withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFF3B82F6).withValues(alpha: 0.3)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('☁️ Cloud Synced (Web & App)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF3B82F6))),
-                        Text(
-                          '${_docQuota!['used_mb'] ?? 0} / ${_docQuota!['reserved_mb'] ?? 10} MB Used',
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: textColor),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    LinearProgressIndicator(
-                      value: (((_docQuota!['used_percent'] as num?)?.toDouble() ?? 0.0) / 100.0).clamp(0.0, 1.0),
-                      minHeight: 5,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 6),
-
-            if (_documents == null || _documents!.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.getBorder(isDark)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.folder_shared_outlined, color: Color(0xFF7C3AED)),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text('Digital document vault ready for DL, RC, bus passes, and vehicle insurance.',
-                          style: TextStyle(fontSize: 12, color: mutedColor)),
-                    ),
-                  ],
-                ),
-              )
-            else
-              ..._documents!.map((d) {
-                final dId = d['id'];
-                final dType = d['doc_type'] ?? d['name'] ?? d['document_type'] ?? 'Document';
-                final dNum = d['doc_number'] ?? d['number'] ?? '';
-                final dExpiry = d['expiry_date']?.toString();
-                final status = _getDocExpiryStatus(dExpiry);
-
-                return InkWell(
-                  onTap: () => _openDocumentFile(d as Map<String, dynamic>),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.getBorder(isDark)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.description_rounded, size: 18, color: Color(0xFF7C3AED)),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(dType.toString(), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: textColor)),
-                              if (dNum.isNotEmpty || dExpiry != null)
-                                Text('${dNum.isNotEmpty ? "No: $dNum" : ""} ${dExpiry != null ? "· Exp: $dExpiry" : ""}',
-                                    style: TextStyle(fontSize: 10, color: mutedColor)),
-                            ],
-                          ),
-                        ),
-                        PillBadge(text: status['label'] as String, color: status['color'] as Color, isSmall: true),
-                        IconButton(
-                          icon: const Icon(Icons.open_in_new_rounded, size: 18, color: Color(0xFF7C3AED)),
-                          tooltip: 'Open / View Document',
-                          onPressed: () => _openDocumentFile(d as Map<String, dynamic>),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline, size: 18, color: Colors.grey),
-                          tooltip: 'Delete Document',
-                          onPressed: () async {
-                            if (dId != null) {
-                              await ApiService.deleteDocument(dId as int);
-                              _loadData();
-                            }
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
-            const SizedBox(height: 20),
-
-            // 7. Popular Transit Hubs in Bengaluru
-            Text('POPULAR BENGALURU HUBS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: mutedColor, letterSpacing: 0.5)),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _buildHubChip('Majestic (KBS)', 'Majestic', textColor, cardBg, isDark),
-                _buildHubChip('Indiranagar 100ft', 'Indiranagar', textColor, cardBg, isDark),
-                _buildHubChip('Whitefield ITPL', 'Whitefield', textColor, cardBg, isDark),
-                _buildHubChip('Electronic City Phase 1', 'Electronic City', textColor, cardBg, isDark),
-                _buildHubChip('Silk Board Junction', 'Silk Board', textColor, cardBg, isDark),
-                _buildHubChip('Kempegowda Airport', 'Kempegowda International Airport', textColor, cardBg, isDark),
-              ],
             ),
           ],
         ),
@@ -1220,31 +1302,48 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildToolTile(String title, IconData icon, Color color, bool isDark, VoidCallback onTap) {
+  Widget _subTabBtn({
+    required bool active,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+    required bool isDark,
+  }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: isDark ? 0.12 : 0.08),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.25)),
+          color: active ? color.withValues(alpha: 0.16) : AppTheme.getCard(isDark),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: active ? color : AppTheme.getBorder(isDark)),
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(height: 4),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: color),
-            ),
-          ],
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12, fontWeight: active ? FontWeight.w900 : FontWeight.w600, color: active ? color : AppTheme.getText(isDark)),
         ),
+      ),
+    );
+  }
+
+  Widget _emptyBox(String msg, IconData icon, Color cardBg, bool isDark, Color mutedColor) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.getBorder(isDark)),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 32, color: mutedColor.withValues(alpha: 0.6)),
+          const SizedBox(height: 8),
+          Text(msg, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: mutedColor)),
+        ],
       ),
     );
   }

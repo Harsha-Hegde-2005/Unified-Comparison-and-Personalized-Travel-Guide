@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'modals.dart';
+import 'playstore_ui.dart';
 
 /// Rich Transit Result Card matching ResultCard in App.jsx
 class ResultCard extends StatelessWidget {
@@ -119,17 +120,35 @@ class ResultCard extends StatelessWidget {
                 // 1. Header with Icon, Title, and Badges
                 Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: modeColor.withValues(alpha: isDark ? 0.2 : 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: modeColor.withValues(alpha: 0.3)),
-                      ),
-                      child: Icon(
-                        AppTheme.getModeIcon(modeKey),
-                        color: modeColor,
-                        size: 22,
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(13),
+                      child: Stack(
+                        children: [
+                          Image.asset(
+                            PlayStoreUI.artworkForMode(modeKey),
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.cover,
+                          ),
+                          Positioned.fill(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(13),
+                                border: Border.all(color: modeColor.withValues(alpha: 0.55), width: 1.4),
+                                gradient: LinearGradient(
+                                  colors: [Colors.transparent, Colors.black.withValues(alpha: 0.45)],
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            right: 3,
+                            bottom: 3,
+                            child: Icon(AppTheme.getModeIcon(modeKey), color: Colors.white, size: 14),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 12),

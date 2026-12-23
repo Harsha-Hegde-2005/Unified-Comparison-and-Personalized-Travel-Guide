@@ -77,9 +77,6 @@ class ApiService {
       final savedUrl = prefs.getString('api_custom_base_url');
       if (savedUrl != null && savedUrl.isNotEmpty) {
         final isDead = savedUrl.contains('trycloudflare.com') ||
-            savedUrl.contains('localhost') ||
-            savedUrl.contains('10.0.2.2') ||
-            savedUrl.contains('127.0.0.1') ||
             savedUrl.contains('unified-comparison-and-personalized');
         if (isDead) {
           await prefs.remove('api_custom_base_url');
@@ -187,6 +184,20 @@ class ApiService {
 
   static Future<Map<String, dynamic>?> _postAuth(String path, Map<String, dynamic> body) async {
     return _post(path, body);
+  }
+
+  static Future<Map<String, dynamic>?> _patchAuth(String path, Map<String, dynamic> body) async {
+    try {
+      final res = await http
+          .patch(Uri.parse('$baseUrl$path'), headers: authHeaders, body: json.encode(body))
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 200) {
+        return json.decode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('[ApiService] PATCH $path error: $e');
+    }
+    return null;
   }
 
   static Future<bool> _deleteAuth(String path) async {
@@ -326,11 +337,13 @@ class ApiService {
     String? time,
     String preference = 'cost',
     String? vehicle,
+    int passengers = 1,
   }) async {
     final Map<String, dynamic> body = {
       'source': source,
       'destination': destination,
       'preference': preference,
+      'passengers': passengers < 1 ? 1 : passengers,
     };
     if (time != null && time.isNotEmpty) body['time'] = time;
     if (vehicle != null && vehicle.isNotEmpty) body['vehicle'] = vehicle;
@@ -343,6 +356,60 @@ class ApiService {
     }
     return res;
   }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // PARTNER SIMULATION & OFFICIAL PRICING CATALOG
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  static Future<Map<String, dynamic>?> fetchPricingCatalog() async =>
+      _get('/api/cab/pricing-catalog');
+
+  static Future<Map<String, dynamic>?> fetchPartnerSimulation({
+    required String promotedPartner,
+    required String source,
+    required String destination,
+    int passengers = 1,
+  }) async {
+    return _post('/api/partner/simulation', {
+      'promoted_partner': promotedPartner,
+      'source': source,
+      'destination': destination,
+      'passengers': passengers < 1 ? 1 : passengers,
+    });
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // RIDE CALENDAR & SCHEDULED REMINDERS (/api/user/calendar*)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  static Future<Map<String, dynamic>?> fetchCalendar() async =>
+      _getAuth('/api/user/calendar');
+
+  static Future<Map<String, dynamic>?> addCalendarReminder({
+    required String rideDate,
+    String rideTime = '09:00',
+    String fromStop = '',
+    String toStop = '',
+    String mode = 'bmtc',
+    required String note,
+  }) async {
+    return _postAuth('/api/user/calendar/reminders', {
+      'ride_date': rideDate,
+      'ride_time': rideTime,
+      'from_stop': fromStop,
+      'to_stop': toStop,
+      'mode': mode,
+      'note': note,
+    });
+  }
+
+  static Future<bool> completeCalendarReminder(int reminderId, {bool completed = true}) async {
+    final res = await _patchAuth('/api/user/calendar/reminders/$reminderId', {'completed': completed});
+    return res != null;
+  }
+
+  static Future<bool> deleteCalendarReminder(int reminderId) async =>
+      _deleteAuth('/api/user/calendar/reminders/$reminderId');
 
   // ═══════════════════════════════════════════════════════════════════════════
   // BMTC JOURNEY  (/api/bmtc/plan)
@@ -380,9 +447,10 @@ class ApiService {
     return _post('/api/bmtc/all-buses', body);
   }
 
-  static Future<Map<String, dynamic>?> fetchBmtcRouteTimetable(String route, {String? stop}) async {
+  static Future<Map<String, dynamic>?> fetchBmtcRouteTimetable(String route, {String? stop, String? direction}) async {
     final params = ['route=${Uri.encodeComponent(route)}'];
     if (stop != null && stop.isNotEmpty) params.add('stop=${Uri.encodeComponent(stop)}');
+    if (direction != null && direction.isNotEmpty) params.add('direction=${Uri.encodeComponent(direction)}');
     return _get('/api/bmtc/route-timetable?${params.join('&')}');
   }
 
@@ -393,10 +461,14 @@ class ApiService {
   static Future<Map<String, dynamic>?> metroTimetable({
     String source = '',
     String time = '',
+    String line = '',
+    String direction = '',
   }) async {
     final params = <String>[];
     if (source.isNotEmpty) params.add('source=${Uri.encodeComponent(source)}');
     if (time.isNotEmpty) params.add('time=${Uri.encodeComponent(time)}');
+    if (line.isNotEmpty) params.add('line=${Uri.encodeComponent(line)}');
+    if (direction.isNotEmpty) params.add('direction=${Uri.encodeComponent(direction)}');
     final qs = params.isEmpty ? '' : '?${params.join('&')}';
     return _get('/api/timetable/metro$qs');
   }
@@ -454,10 +526,8 @@ class ApiService {
   static Future<Map<String, dynamic>?> fetchRouteDetails(String route) async =>
       _get('/api/bmtc/route-search?route=${Uri.encodeComponent(route)}');
 
-  static Future<Map<String, dynamic>?> fetchRouteTimetable(String route, [String? stop]) async {
-    final sp = stop != null ? '&stop=${Uri.encodeComponent(stop)}' : '';
-    return _get('/api/bmtc/route-timetable?route=${Uri.encodeComponent(route)}$sp');
-  }
+  static Future<Map<String, dynamic>?> fetchRouteTimetable(String route, [String? stop, String? direction]) async =>
+      fetchBmtcRouteTimetable(route, stop: stop, direction: direction);
 
   static Future<Map<String, dynamic>?> fetchBmtcStops() async =>
       _get('/api/bmtc/stops');

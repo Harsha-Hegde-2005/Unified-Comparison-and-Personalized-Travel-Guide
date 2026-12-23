@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
+import 'playstore_ui.dart';
 
 /// U-Transit AI Smart Ranker & Explainable AI (XAI) Component
 /// Mirrors App.jsx lines 8280-8485:
@@ -69,15 +70,11 @@ class _ExplainableAiRankerCardState extends State<ExplainableAiRankerCard> {
                 child: Row(
                   children: [
                     Container(
-                      width: 36,
-                      height: 36,
+                      width: 40,
+                      height: 40,
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF7C3AED), Color(0xFFEC4899)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(color: const Color(0xFFA855F7).withValues(alpha: 0.65), width: 1.4),
                         boxShadow: [
                           BoxShadow(
                             color: const Color(0xFF7C3AED).withValues(alpha: 0.35),
@@ -86,8 +83,10 @@ class _ExplainableAiRankerCardState extends State<ExplainableAiRankerCard> {
                           ),
                         ],
                       ),
-                      child: const Center(
-                        child: Text('🤖', style: TextStyle(fontSize: 18)),
+                      clipBehavior: Clip.antiAlias,
+                      child: Image.asset(
+                        PlayStoreUI.artworkForMode('ai'),
+                        fit: BoxFit.cover,
                       ),
                     ),
                     const SizedBox(width: 10),

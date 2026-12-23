@@ -5,10 +5,12 @@ import '../theme.dart';
 
 class LoginScreen extends StatefulWidget {
   final Function(String username) onLoginSuccess;
+  final VoidCallback? onBackToHome;
 
   const LoginScreen({
     super.key,
     required this.onLoginSuccess,
+    this.onBackToHome,
   });
 
   @override
@@ -117,6 +119,15 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              if (widget.onBackToHome != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: widget.onBackToHome,
+                    icon: const Icon(Icons.arrow_back_rounded, size: 16),
+                    label: const Text('Back to Home', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                ),
               // Glowing Brand Icon Header
               Container(
                 width: 72,
