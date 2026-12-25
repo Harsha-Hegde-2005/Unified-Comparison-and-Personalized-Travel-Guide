@@ -478,7 +478,9 @@ class ResultCard extends StatelessWidget {
         return 'SwiftGo Bike Taxi · SwiftGo Auto · SwiftGo Cab';
       case 'car':
         final carRoute = d['route'] ?? (d['segments'] is List && (d['segments'] as List).isNotEmpty ? d['segments'][0]['route'] : null);
-        return carRoute != null ? 'Via $carRoute' : 'Fuel + Estimated Parking';
+        if (carRoute == null) return 'Fuel + Estimated Parking';
+        final rawR = carRoute.toString().trim();
+        return rawR.toLowerCase().startsWith('via ') ? rawR : 'Via $rawR';
       case 'multimodal':
         final firstOpt = d['all_options'] is List && (d['all_options'] as List).isNotEmpty ? d['all_options'][0] : null;
         final label = firstOpt?['combination_label'] ?? firstOpt?['route_summary'] ?? 'Auto ➔ Bus ➔ Metro ➔ Walk';
@@ -1137,14 +1139,19 @@ class ResultCard extends StatelessWidget {
     );
   }
 
-  // ── Car details ────────────────────────────────────────────────────────────
+  // ── Car / Two-Wheeler details ──────────────────────────────────────────────
   Widget _buildCarDetails(bool isDark, Color textColor, Color mutedColor) {
-    final fuel = data['fuel_cost'] ?? ((data['cost'] ?? 100) * 0.7).toInt();
-    final parking = data['parking_cost'] ?? 30;
+    final fuel = data['fuel_cost'] ?? data['cost'] ?? 0;
+    final parking = data['parking_cost'] ?? 0;
     final vehicleName = data['vehicle']?.toString();
+    final vtype = (data['vtype'] ?? '').toString().toLowerCase();
+    final routingProfile = (data['routing_profile'] ?? '').toString().toLowerCase();
+    final isTwoWheeler = vtype == 'bike' || vtype == 'scooter' || routingProfile == 'two_wheeler';
+    final routeLabel = data['route_label']?.toString() ??
+        (isTwoWheeler ? '2-Wheeler Shortcut Route' : '4-Wheeler Arterial Route');
     final mileage = (data['mileage'] as num?)?.toDouble();
     final fuelNeeded = (data['fuel_needed'] as num?)?.toDouble() ??
-        (data['fuel_breakdown']?['fuel_needed_litres'] as num?)?.toDouble();
+        (data['fuel_breakdown']?['litres'] as num?)?.toDouble();
     final costPerKm = (data['cost_per_km'] as num?)?.toDouble();
 
     return Container(
@@ -1160,7 +1167,11 @@ class ResultCard extends StatelessWidget {
           if (vehicleName != null && vehicleName.isNotEmpty) ...[
             Row(
               children: [
-                const Icon(Icons.directions_car_rounded, size: 15, color: AppTheme.carColor),
+                Icon(
+                  isTwoWheeler ? Icons.two_wheeler_rounded : Icons.directions_car_rounded,
+                  size: 16,
+                  color: AppTheme.carColor,
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -1176,8 +1187,24 @@ class ResultCard extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
           ],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: (isTwoWheeler ? AppTheme.green : AppTheme.blue).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              routeLabel,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                color: isTwoWheeler ? AppTheme.green : AppTheme.blue,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             runAlignment: WrapAlignment.center,
@@ -1196,7 +1223,7 @@ class ResultCard extends StatelessWidget {
                   ),
                   if (fuelNeeded != null) ...[
                     const SizedBox(width: 6),
-                    Text('(${fuelNeeded.toStringAsFixed(1)}L)', style: TextStyle(fontSize: 11, color: mutedColor)),
+                    Text('(${fuelNeeded.toStringAsFixed(2)}L)', style: TextStyle(fontSize: 11, color: mutedColor)),
                   ],
                 ],
               ),
@@ -1206,7 +1233,7 @@ class ResultCard extends StatelessWidget {
                   const Icon(Icons.local_parking_rounded, size: 15, color: AppTheme.blue),
                   const SizedBox(width: 4),
                   Text(
-                    'Parking: ~₹$parking',
+                    'Parking: ₹$parking',
                     style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: mutedColor),
                   ),
                 ],

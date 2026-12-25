@@ -69,6 +69,7 @@ export const BENGALURU_QUOTES = [
 export function DashboardPageNav({ activeView, setActiveView, themeColors, onPlan, isMobile = false }) {
   const pages = [
     { id: "home", label: "Overview", icon: "🏠" },
+    { id: "explore", label: "Explore", icon: "🌆" },
     { id: "quick_actions", label: "Quick Actions", icon: "⚡" },
     { id: "recent_searches", label: "Recent Trips", icon: "🕒" },
     { id: "saved_places", label: "Saved Places", icon: "⭐" },

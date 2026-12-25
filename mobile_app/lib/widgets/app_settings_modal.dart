@@ -306,17 +306,19 @@ void showAppSettingsModal(
                   ),
                   const SizedBox(height: 24),
 
-                  // 4. BACKEND SERVER CONFIGURATION
-                  const Text(
-                    'BACKEND SERVER CONFIGURATION',
-                    style: TextStyle(
-                      color: Color(0xFF94A3B8),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
+                  // 4. BACKEND SERVER CONFIGURATION (STRICTLY ADMIN ONLY)
+                  if (ApiService.isAdmin) ...[
+                    const SizedBox(height: 24),
+                    const Text(
+                      'BACKEND SERVER CONFIGURATION (ADMIN ONLY)',
+                      style: TextStyle(
+                        color: Color(0xFF94A3B8),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
+                    const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -481,6 +483,7 @@ void showAppSettingsModal(
                         ),
                       ),
                     ),
+                  ],
                   ],
                 ],
               ),

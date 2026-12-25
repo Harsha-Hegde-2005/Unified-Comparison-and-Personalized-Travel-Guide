@@ -57,7 +57,8 @@ class JourneyPlanner:
                 c1 = self._station_coords.get(s1)
                 c2 = self._station_coords.get(s2)
                 if c1 and c2:
-                    total_km += _haversine_km(c1[0], c1[1], c2[0], c2[1])
+                    # Apply 1.06 rail alignment factor on straight-line station chords
+                    total_km += _haversine_km(c1[0], c1[1], c2[0], c2[1]) * 1.06
                 else:
                     # fallback: ~1.2 km per station gap
                     total_km += 1.2

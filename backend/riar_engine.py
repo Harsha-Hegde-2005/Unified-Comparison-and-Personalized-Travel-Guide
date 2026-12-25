@@ -1138,10 +1138,14 @@ class RIARChatbotPipeline:
         tt_data = None
         if requested_line:
             try:
-                from backend.main import metro_timetable
+                from main import metro_timetable
                 tt_data = metro_timetable(line=requested_line)
             except Exception:
-                tt_data = None
+                try:
+                    from backend.main import metro_timetable
+                    tt_data = metro_timetable(line=requested_line)
+                except Exception:
+                    tt_data = None
 
         if requested_line == "Yellow" and tt_data:
             dirs = tt_data.get("directions") or []
@@ -1154,17 +1158,18 @@ class RIARChatbotPipeline:
                 f"• Current frequency: **{tt_data.get('frequency', '15–20 min')}** ({'Peak hours' if tt_data.get('is_peak') else 'Off-peak'})\n"
                 f"• **{out_dir.get('label', 'Outbound (→ Bommasandra)')}**: Next trains at **{out_next}**\n"
                 f"• **{in_dir.get('label', 'Inbound (→ Rashtriya Vidyalaya Road)')}**: Next trains at **{in_next}**\n"
-                "Trains operate 5:00 AM–11:00 PM Mon–Sat (7:00 AM start on Sundays). Exact station times depend on your boarding station — pick one in Timetable!"
+                "Operating hours: 5:00 AM–11:00 PM Mon–Sat (7:00 AM start on Sundays)."
             )
             facts = [f"namma_metro:yellow_line:{tt_data.get('frequency')}"]
-        elif requested_line in ("Purple", "Green") and tt_data:
+        elif requested_line in ("Purple", "Green", "Pink") and tt_data:
             dirs = tt_data.get("directions") or []
             out_dir = dirs[0] if len(dirs) > 0 else {}
             in_dir = dirs[1] if len(dirs) > 1 else {}
             out_next = ", ".join((out_dir.get("departures") or [])[:3]) or "05:00–23:00"
             in_next = ", ".join((in_dir.get("departures") or [])[:3]) or "05:00–23:00"
+            pink_note = " (Elevated corridor: 6 operational stations)" if requested_line == "Pink" else ""
             text = (
-                f"**{requested_line} Line Namma Metro ({tt_data.get('terminals', '')})**\n"
+                f"**{requested_line} Line Namma Metro ({tt_data.get('terminals', '')})**{pink_note}\n"
                 f"• Current frequency: **{tt_data.get('frequency', '8–10 min')}** ({'Peak hours' if tt_data.get('is_peak') else 'Off-peak'})\n"
                 f"• **Outbound ({out_dir.get('label', '')})**: Next departures around **{out_next}**\n"
                 f"• **Inbound ({in_dir.get('label', '')})**: Next departures around **{in_next}**\n"
@@ -1172,29 +1177,22 @@ class RIARChatbotPipeline:
             )
             facts = [f"namma_metro:{requested_line.lower()}_line"]
         elif "pink" in t_low:
-            extra = ""
-            if tt_data and tt_data.get("directions"):
-                dirs = tt_data["directions"]
-                out_next = ", ".join((dirs[0].get("departures") or [])[:3])
-                in_next = ", ".join((dirs[1].get("departures") or [])[:3]) if len(dirs) > 1 else ""
-                extra = f"\n• Outbound (→ Tavarekere): **{out_next}** | Inbound (→ Kalena Agrahara): **{in_next}**"
             text = (
-                f"Namma Metro Pink Line currently has 6 operational elevated stations: {stations_csv}. "
+                "Namma Metro Pink Line operates on its elevated Kalena Agrahara ↔ Tavarekere corridor (6 stations). "
                 "The underground Nagawara–Dairy Circle section is not open for passenger service yet."
-                + extra
             )
-            facts = ["namma_metro:pink_line_6_operational_stations"]
+            facts = ["namma_metro:pink_line_operational"]
         elif "sunday" in t_low or "first train" in t_low or "last train" in t_low or "open" in t_low or "timing" in t_low or "next train" in t_low or "next metro" in t_low:
             text = (
                 "Namma Metro trains run from 5:00 AM to 11:00 PM on Monday–Saturday, and 7:00 AM to 11:00 PM on Sundays. "
                 "Frequency is 8 min peak / 10 min off-peak on Purple & Green Lines, and 15 min peak / 20 min off-peak on Yellow & Pink Lines. "
-                f"Pink Line currently operates on its 6 elevated stations ({stations_csv}). Ask for a specific station or line (e.g. 'next Yellow Line train') for Inbound & Outbound departures!"
+                "Ask for a specific line (e.g. 'next Yellow Line train') for Inbound & Outbound departures."
             )
             facts = ["namma_metro:official_timings_and_lines"]
         else:
             text = (
-                "Namma Metro operates Purple, Green, Yellow, and the 6-station elevated Pink Line "
-                f"({stations_csv}). Trains run 5:00 AM–11:00 PM Mon–Sat (7:00 AM start on Sundays), with 5% Smart Card discount and ₹10–₹90 fares."
+                "Namma Metro operates Purple, Green, Yellow, and Pink Lines across Bengaluru. "
+                "Trains run 5:00 AM–11:00 PM Mon–Sat (7:00 AM start on Sundays), with 5% Smart Card discount and ₹10–₹90 fares."
             )
             facts = ["namma_metro:network_summary"]
 
@@ -1204,10 +1202,11 @@ class RIARChatbotPipeline:
             text=text,
             embedded_data={
                 "type": "metro_info",
-                "line": f"{requested_line} Line" if requested_line else None,
-                "pink_line_operational_stations": PINK_LINE_OPERATIONAL_STATIONS,
+                "line": f"{requested_line} Line" if requested_line else "All Namma Metro Lines",
+                "terminals": (tt_data or {}).get("terminals"),
+                "frequency": (tt_data or {}).get("frequency"),
                 "directions": (tt_data or {}).get("directions"),
-                "lines": ["Purple Line", "Green Line", "Yellow Line", "Pink Line (6 stations)"],
+                "lines": ["Purple Line", "Green Line", "Yellow Line", "Pink Line"],
             },
             grounded_sources=facts,
             suggested_followups=[

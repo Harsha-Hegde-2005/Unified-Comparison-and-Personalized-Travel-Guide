@@ -37,7 +37,7 @@ LOOKUP_CACHE_PATH = os.path.join(
     _REPO_ROOT, "database", "bmtc", "processed", "reclaim_rt_lookup.json.gz"
 )
 
-_RT_TTL_SEC = 4.0   # 4s cache for responsive live bus telemetry without hammering upstream
+_RT_TTL_SEC = 12.0  # 12s cache keeps compare/radar sub-second without hammering upstream
 _MAX_STALE_SEC = 300.0
 _MAX_VEHICLE_AGE_SEC = 420  # Deprioritize / ignore stale pings older than 7 minutes
 _FAIL_COOLDOWN_SEC = 20.0
@@ -406,8 +406,8 @@ def refresh_live_feeds(force: bool = False) -> dict[str, Any]:
 
         try:
             with ThreadPoolExecutor(max_workers=2) as pool:
-                f_vp = pool.submit(requests.get, RT_VEHICLE_POSITIONS_URL, timeout=(2.0, 5.0))
-                f_tu = pool.submit(requests.get, RT_TRIP_UPDATES_URL, timeout=(2.0, 5.0))
+                f_vp = pool.submit(requests.get, RT_VEHICLE_POSITIONS_URL, timeout=(1.5, 3.0))
+                f_tu = pool.submit(requests.get, RT_TRIP_UPDATES_URL, timeout=(1.5, 3.0))
                 r_vp = f_vp.result()
                 r_vp.raise_for_status()
                 r_tu = None

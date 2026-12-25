@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../widgets/travel_showcase_widgets.dart';
 import '../widgets/playstore_ui.dart';
-import '../widgets/app_settings_modal.dart';
 
 /// Production non-scrollable Pre-Login Home & About Experience with button-based pages
 /// ('home' | 'gallery' | 'modes' | 'about') matching the website showcase.
@@ -30,8 +29,6 @@ class _LandingShowcaseScreenState extends State<LandingShowcaseScreen> {
   late String _viewMode;
   int _tickerIdx = 0;
   int _chapterIdx = 0;
-  String _selectedMetroLine = 'Pink';
-  int _aboutSubTab = 0; // 0 = Chapters, 1 = Metro Topology
   Timer? _tickerTimer;
 
   static const _tickers = [
@@ -44,48 +41,40 @@ class _LandingShowcaseScreenState extends State<LandingShowcaseScreen> {
   static const _chapters = [
     (
       '01',
-      'THE MISSION',
-      'One honest dashboard instead of 5 apps.',
-      'Commuters juggle BMTC timetables, 4 Metro corridors, and ride-hailing apps without seeing door-to-door totals or real fares.',
+      'UNIFIED PLANNER',
+      'One app instead of 5 transit apps.',
+      'Compare BMTC buses, 4 Metro lines, Ola, Uber, Namma Yatri & Rapido door-to-door by cost, speed, and passenger count.',
+      'assets/images/hero.jpg',
+      ['Door-to-door multi-modal', 'Walk & bike-safety rules', 'Live time & fare matrix'],
       Color(0xFFA855F7),
     ),
     (
       '02',
-      'ROUTING ENGINE',
-      'Frequent corridors beat rare one-bus traps.',
-      'Scores trip count and headway alongside cost, prioritizing reliable frequent transfers across Outbound and Inbound routes.',
+      'LIVE BUS RADAR',
+      'Frequent routes beat rare bus traps.',
+      'Prioritizes high-frequency transfers and tracks live approaching buses with turn-by-turn walk and metro guidance.',
+      'assets/images/travel_bmtc_boulevard.jpg',
+      ['Live approaching bus ETA', 'Inbound & Outbound stops', 'Walkable route detection'],
       Color(0xFF38BDF8),
     ),
     (
       '03',
-      'ECONOMICS & SIM',
-      'Official ₹6+ BMTC & 4-partner tariffs.',
-      'Bengaluru Ordinary & Vajra slabs, 5% Smart Card Metro discount, plus Ola, Uber, Namma Yatri & Rapido Fleet Simulation.',
+      'TRUE FARES & SIM',
+      '₹6+ BMTC stages & 4 cab partners.',
+      'Applies official ₹6+ Ordinary & Vajra slabs, 5% Metro Smart Card discount, plus live Ola/Uber/Namma Yatri/Rapido Fleet Simulation.',
+      'assets/images/card_partner_fleet.jpg',
+      ['BMTC ₹6+ & Metro 5% off', 'Partner Fleet Simulator', 'Personal Car EV/Fuel cost'],
       Color(0xFF10B981),
     ),
     (
       '04',
-      'RIAR AI & VAULT',
-      'Zero-hallucination AI & Cloud Glovebox.',
-      'Clarify-first RIAR assistant checks venue timings & deadlines, logs GPS calendar rides, and secures DL/RC/PUC docs.',
+      'AI, CALENDAR & EXPLORE',
+      'Daily Explore, GPS Calendar & Vault.',
+      'Ask RIAR AI for trip timing checks, log GPS-verified rides on your Calendar, store DL/RC docs in Cloud Glovebox, and discover live Bengaluru events.',
+      'assets/images/card_ai_copilot.jpg',
+      ['Live Events/Movies/Concerts', 'GPS-verified Ride Calendar', '10 MB Cloud Glovebox'],
       Color(0xFFEC4899),
     ),
-  ];
-
-  static const _metroLines = {
-    'Purple': (Color(0xFF9333EA), 'Challaghatta ↔ Whitefield (Kadugodi)', '8 min Peak · 10 min Off-Peak'),
-    'Green': (Color(0xFF16A34A), 'Madavara ↔ Silk Institute', '8 min Peak · 10 min Off-Peak'),
-    'Yellow': (Color(0xFFEAB308), 'Rashtriya Vidyalaya Road ↔ Bommasandra', '15 min Peak · 20 min Off-Peak'),
-    'Pink': (Color(0xFFEC4899), 'Kalena Agrahara ↔ Tavarekere (6 Elevated Open)', '15 min Peak · 20 min Off-Peak'),
-  };
-
-  static const _pinkStations = [
-    'Kalena Agrahara',
-    'Hulimavu',
-    'IIM Bangalore',
-    'JP Nagar 4th Phase',
-    'Jayadeva Hospital',
-    'Tavarekere',
   ];
 
   @override
@@ -139,11 +128,6 @@ class _LandingShowcaseScreenState extends State<LandingShowcaseScreen> {
                             Text('Smart Unified Mobility', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w600)),
                           ],
                         ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.dns_rounded, color: Color(0xFFA855F7), size: 20),
-                        tooltip: 'Server Settings',
-                        onPressed: () => showAppSettingsModal(context),
                       ),
                     ],
                   ),
@@ -452,158 +436,161 @@ class _LandingShowcaseScreenState extends State<LandingShowcaseScreen> {
 
   Widget _buildAboutPage() {
     final ch = _chapters[_chapterIdx];
-    final metro = _metroLines[_selectedMetroLine]!;
+    final accent = ch.$7;
     return Column(
       key: const ValueKey('page-about'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // About Sub-Page Switch Buttons
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => setState(() => _aboutSubTab = 0),
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: _aboutSubTab == 0 ? const Color(0xFF7C3AED).withValues(alpha: 0.25) : Colors.transparent,
-                  side: BorderSide(color: _aboutSubTab == 0 ? const Color(0xFFA855F7) : Colors.white.withValues(alpha: 0.18)),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-                child: const Text('Story (01–04)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => setState(() => _aboutSubTab = 1),
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: _aboutSubTab == 1 ? const Color(0xFFEC4899).withValues(alpha: 0.25) : Colors.transparent,
-                  side: BorderSide(color: _aboutSubTab == 1 ? const Color(0xFFEC4899) : Colors.white.withValues(alpha: 0.18)),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-                child: const Text('Metro Network', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-              ),
-            ),
-          ],
+        const Text(
+          'WHAT BENGALURUGO DOES',
+          style: TextStyle(color: Color(0xFFA855F7), fontSize: 10.5, fontWeight: FontWeight.w900, letterSpacing: 1.0),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
 
-        Expanded(
-          child: _aboutSubTab == 0
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: List.generate(_chapters.length, (i) {
-                        final item = _chapters[i];
-                        final active = i == _chapterIdx;
-                        return Expanded(
-                          child: GestureDetector(
-                            onTap: () => setState(() => _chapterIdx = i),
-                            child: Container(
-                              margin: EdgeInsets.only(right: i < 3 ? 6 : 0),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              decoration: BoxDecoration(
-                                color: active ? item.$5.withValues(alpha: 0.24) : const Color(0xFF11162A),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: active ? item.$5 : Colors.white.withValues(alpha: 0.08)),
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(item.$1, style: TextStyle(color: item.$5, fontWeight: FontWeight.w900, fontSize: 12)),
-                                  Text(item.$2.split(' ').first, style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700)),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      }),
-                    ),
-                    const SizedBox(height: 12),
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF10162C),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: ch.$5.withValues(alpha: 0.5)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text('CHAPTER ${ch.$1} · ${ch.$2}', style: TextStyle(color: ch.$5, fontSize: 11, fontWeight: FontWeight.w800)),
-                            const SizedBox(height: 10),
-                            Text(ch.$3, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
-                            const SizedBox(height: 10),
-                            Text(ch.$4, style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 13.5, height: 1.55)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              : Container(
-                  padding: const EdgeInsets.all(16),
+        // Chapter selector pills (01 .. 04)
+        Row(
+          children: List.generate(_chapters.length, (i) {
+            final item = _chapters[i];
+            final active = i == _chapterIdx;
+            return Expanded(
+              child: GestureDetector(
+                onTap: () => setState(() => _chapterIdx = i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  margin: EdgeInsets.only(right: i < 3 ? 6 : 0),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0E1325),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: metro.$1.withValues(alpha: 0.5)),
+                    color: active ? item.$7.withValues(alpha: 0.24) : const Color(0xFF11162A),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: active ? item.$7 : Colors.white.withValues(alpha: 0.08)),
                   ),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('NAMMA METRO 4-LINE TOPOLOGY', style: TextStyle(color: Color(0xFFEC4899), fontSize: 11, fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: _metroLines.keys.map((ln) {
-                          final active = ln == _selectedMetroLine;
-                          final info = _metroLines[ln]!;
-                          return Expanded(
-                            child: GestureDetector(
-                              onTap: () => setState(() => _selectedMetroLine = ln),
-                              child: Container(
-                                margin: const EdgeInsets.symmetric(horizontal: 3),
-                                padding: const EdgeInsets.symmetric(vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: active ? info.$1 : const Color(0xFF171C30),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(ln, textAlign: TextAlign.center, style: TextStyle(color: active ? Colors.white : const Color(0xFFCBD5E1), fontSize: 11.5, fontWeight: FontWeight.w800)),
-                              ),
-                            ),
-                          );
-                        }).toList(),
+                      Text(item.$1, style: TextStyle(color: item.$7, fontWeight: FontWeight.w900, fontSize: 12)),
+                      Text(
+                        item.$2.split(' ').first,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700),
                       ),
-                      const SizedBox(height: 14),
-                      Text('$_selectedMetroLine Line', style: TextStyle(color: metro.$1, fontSize: 18, fontWeight: FontWeight.w900)),
-                      const SizedBox(height: 4),
-                      Text(metro.$2, style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700)),
-                      Text('Inbound & Outbound · ${metro.$3}', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
-                      if (_selectedMetroLine == 'Pink') ...[
-                        const SizedBox(height: 14),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: _pinkStations
-                              .map((st) => Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFEC4899).withValues(alpha: 0.16),
-                                      borderRadius: BorderRadius.circular(999),
-                                      border: Border.all(color: const Color(0xFFEC4899).withValues(alpha: 0.5)),
-                                    ),
-                                    child: Text(st, style: const TextStyle(color: Color(0xFFFBCFE8), fontSize: 11, fontWeight: FontWeight.w700)),
-                                  ))
-                              .toList(),
-                        ),
-                      ],
                     ],
                   ),
                 ),
+              ),
+            );
+          }),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
+
+        // Rich Illustrated Story Card (Artwork Hero + What the App Does + Capability Pills)
+        Expanded(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 240),
+            child: Container(
+              key: ValueKey(_chapterIdx),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0E1326),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: accent.withValues(alpha: 0.5)),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.asset(ch.$5, fit: BoxFit.cover),
+                        Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Colors.black.withValues(alpha: 0.15),
+                                const Color(0xFF0E1326).withValues(alpha: 0.96),
+                              ],
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 12,
+                          left: 14,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF090D1C).withValues(alpha: 0.88),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: accent.withValues(alpha: 0.65)),
+                            ),
+                            child: Text(
+                              'FEATURE ${ch.$1} · ${ch.$2}',
+                              style: TextStyle(color: accent, fontSize: 9.5, fontWeight: FontWeight.w900, letterSpacing: 0.5),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          bottom: 10,
+                          left: 14,
+                          right: 14,
+                          child: Text(
+                            ch.$3,
+                            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900, height: 1.2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    flex: 5,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            ch.$4,
+                            style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12.5, height: 1.45),
+                          ),
+                          Column(
+                            children: ch.$6
+                                .map((hl) => Container(
+                                      width: double.infinity,
+                                      margin: const EdgeInsets.only(top: 6),
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                      decoration: BoxDecoration(
+                                        color: accent.withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(color: accent.withValues(alpha: 0.3)),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(Icons.check_circle_rounded, color: accent, size: 15),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              hl,
+                                              style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ))
+                                .toList(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
 
         ElevatedButton(
           onPressed: widget.isLoggedIn ? widget.onBackToApp : widget.onSignUpClick,

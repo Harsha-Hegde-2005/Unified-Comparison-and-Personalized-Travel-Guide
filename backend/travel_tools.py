@@ -680,7 +680,7 @@ class TravelTools:
         t_lower = topic.lower()
         if "metro" in t_lower:
             guidance = (
-                "Namma Metro operates from 5:00 AM to 11:00 PM daily across Purple, Green, Yellow, and the 6-station elevated Pink Line (Kalena Agrahara ↔ Tavarekere). Smart Cards offer a 5% discount. "
+                "Namma Metro operates from 5:00 AM to 11:00 PM daily across Purple, Green, Yellow, and Pink Lines. Smart Cards offer a 5% discount. "
                 "Major interchanges: Majestic (Green ↔ Purple), R.V. Road (Green ↔ Yellow), and Jayadeva Hospital (Yellow ↔ Pink)."
             )
         elif "pass" in t_lower or "bmtc" in t_lower:

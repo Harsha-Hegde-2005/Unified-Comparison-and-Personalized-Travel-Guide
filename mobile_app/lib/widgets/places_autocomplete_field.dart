@@ -34,18 +34,22 @@ class _PlacesAutocompleteFieldState extends State<PlacesAutocompleteField> {
   final FocusNode _focusNode = FocusNode();
   final LayerLink _layerLink = LayerLink();
   OverlayEntry? _overlayEntry;
+  List<Map<String, dynamic>> _localMatches = [];
+  List<Map<String, dynamic>> _onlineMatches = [];
   List<Map<String, dynamic>> _suggestions = [];
   bool _isLoading = false;
   Timer? _debounce;
   bool _isSelecting = false;
+  int _searchSeq = 0;
 
   @override
   void initState() {
     super.initState();
     ApiService.fetchAllStops(); // Pre-warm stop cache for instant autocomplete
+    ApiService.ensureGoogleMapsKey(); // Pre-warm Google Maps key for Places search
     _focusNode.addListener(() {
       if (!_focusNode.hasFocus && !_isSelecting) {
-        Future.delayed(const Duration(milliseconds: 150), () {
+        Future.delayed(const Duration(milliseconds: 160), () {
           if (!_isSelecting && mounted) {
             _hideOverlay();
           }
@@ -62,63 +66,112 @@ class _PlacesAutocompleteFieldState extends State<PlacesAutocompleteField> {
     super.dispose();
   }
 
+  void _rebuildSuggestions() {
+    final seen = <String>{};
+    final merged = <Map<String, dynamic>>[];
+
+    for (final s in _localMatches.take(3)) {
+      final k = (s['mainText'] ?? '').toString().toLowerCase();
+      if (k.isNotEmpty && seen.add(k)) {
+        merged.add(s);
+      }
+    }
+    for (final o in _onlineMatches) {
+      final main = (o['mainText'] ?? '').toString();
+      final sec = (o['secondaryText'] ?? '').toString();
+      final k = '${main.toLowerCase()}|${sec.toLowerCase()}';
+      if (main.isNotEmpty && seen.add(k)) {
+        merged.add(o);
+      }
+    }
+    _suggestions = merged;
+  }
+
   void _onTextChanged(String val) {
     if (widget.onChanged != null) widget.onChanged!(val);
 
     _debounce?.cancel();
     final query = val.trim();
+    final seq = ++_searchSeq;
+
     if (query.length < 2) {
+      setState(() {
+        _isLoading = false;
+        _localMatches = [];
+        _onlineMatches = [];
+        _suggestions = [];
+      });
       _hideOverlay();
       return;
     }
 
-    // 1. Instant local match from cached stop data (< 5ms)
+    setState(() {
+      _isLoading = true;
+    });
+
+    // 1. Instant local match from cached transit stops (< 5ms)
     ApiService.fetchAllStops().then((stopsRes) {
-      if (!mounted) return;
+      if (!mounted || seq != _searchSeq) return;
       final all = (stopsRes['all'] as List<dynamic>?)?.cast<String>() ?? [];
       final qLower = query.toLowerCase();
-      final localMatched = all
-          .where((s) => s.toLowerCase().contains(qLower))
-          .take(6)
+      final prefixMatches = all.where((s) => s.toLowerCase().startsWith(qLower)).toList();
+      final subMatches = all.where((s) => !s.toLowerCase().startsWith(qLower) && s.toLowerCase().contains(qLower)).toList();
+      final ordered = [...prefixMatches, ...subMatches].take(3).toList();
+
+      _localMatches = ordered
           .map((m) => {
                 'mainText': m,
                 'secondaryText': m.toLowerCase().contains('metro') ? 'Namma Metro Station' : 'BMTC Bus Stop',
                 'placeId': 'stop_$m',
+                'source': 'transit',
               })
           .toList();
 
-      if (localMatched.isNotEmpty && mounted && _focusNode.hasFocus) {
+      if (mounted && _focusNode.hasFocus) {
         setState(() {
-          _suggestions = localMatched;
-          _isLoading = false;
+          _rebuildSuggestions();
         });
-        _showOverlay();
+        if (_suggestions.isNotEmpty) {
+          _showOverlay();
+        }
       }
     });
 
-    // 2. Debounced online autocomplete for general places/landmarks
-    _debounce = Timer(const Duration(milliseconds: 180), () async {
-      if (!mounted) return;
+    // 2. Debounced Google Maps Places + OSM search for any landmark/place/address
+    _debounce = Timer(const Duration(milliseconds: 220), () async {
+      if (!mounted || seq != _searchSeq) return;
       final res = await ApiService.placesAutocomplete(query);
-      if (!mounted) return;
+      if (!mounted || seq != _searchSeq) return;
 
       final rawList = res?['suggestions'] as List<dynamic>? ?? [];
-      final List<Map<String, dynamic>> parsed = [];
+      final List<Map<String, dynamic>> online = [];
+      final List<Map<String, dynamic>> extraTransit = [];
 
       for (final item in rawList) {
         if (item is Map<String, dynamic>) {
-          parsed.add(item);
+          final pid = item['placeId']?.toString() ?? '';
+          if (pid.startsWith('stop_')) {
+            extraTransit.add(item);
+          } else {
+            online.add(item);
+          }
         }
       }
 
-      if (parsed.isNotEmpty && mounted) {
-        setState(() {
-          _isLoading = false;
-          _suggestions = parsed;
-        });
-        if (_focusNode.hasFocus) {
-          _showOverlay();
-        }
+      if (_localMatches.isEmpty && extraTransit.isNotEmpty) {
+        _localMatches = extraTransit.take(3).toList();
+      }
+      _onlineMatches = online;
+
+      setState(() {
+        _isLoading = false;
+        _rebuildSuggestions();
+      });
+
+      if (_focusNode.hasFocus && _suggestions.isNotEmpty) {
+        _showOverlay();
+      } else if (_suggestions.isEmpty) {
+        _hideOverlay();
       }
     });
   }
@@ -204,7 +257,18 @@ class _PlacesAutocompleteFieldState extends State<PlacesAutocompleteField> {
                   final item = _suggestions[index];
                   final mainText = item['mainText']?.toString() ?? '';
                   final secText = item['secondaryText']?.toString() ?? 'Bengaluru';
+                  final pid = item['placeId']?.toString() ?? '';
+                  final src = item['source']?.toString() ?? '';
                   final isMetro = mainText.toLowerCase().contains('metro') || secText.toLowerCase().contains('metro');
+                  final isBusStop = pid.startsWith('stop_') && !isMetro;
+                  final isGoogle = src == 'google_places' || (!pid.startsWith('stop_') && !pid.startsWith('free_') && pid.isNotEmpty);
+
+                  final badgeColor = isMetro
+                      ? AppTheme.metroColor
+                      : (isBusStop ? AppTheme.bmtcColor : (isGoogle ? const Color(0xFF4285F4) : AppTheme.green));
+                  final badgeIcon = isMetro
+                      ? Icons.subway_rounded
+                      : (isBusStop ? Icons.directions_bus_rounded : Icons.location_on_rounded);
 
                   return GestureDetector(
                     behavior: HitTestBehavior.opaque,
@@ -219,13 +283,13 @@ class _PlacesAutocompleteFieldState extends State<PlacesAutocompleteField> {
                           Container(
                             padding: const EdgeInsets.all(6),
                             decoration: BoxDecoration(
-                              color: (isMetro ? AppTheme.metroColor : AppTheme.bmtcColor).withValues(alpha: 0.15),
+                              color: badgeColor.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Icon(
-                              isMetro ? Icons.subway_rounded : Icons.location_on_rounded,
+                              badgeIcon,
                               size: 16,
-                              color: isMetro ? AppTheme.metroColor : AppTheme.bmtcColor,
+                              color: badgeColor,
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -233,17 +297,41 @@ class _PlacesAutocompleteFieldState extends State<PlacesAutocompleteField> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  mainText,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: textColor,
-                                  ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        mainText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: textColor,
+                                        ),
+                                      ),
+                                    ),
+                                    if (isGoogle) ...[
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF4285F4).withValues(alpha: 0.15),
+                                          borderRadius: BorderRadius.circular(5),
+                                        ),
+                                        child: const Text(
+                                          'Google',
+                                          style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFF4285F4)),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
                                 if (secText.isNotEmpty)
                                   Text(
                                     secText,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 10,
                                       color: mutedColor,
@@ -252,6 +340,7 @@ class _PlacesAutocompleteFieldState extends State<PlacesAutocompleteField> {
                               ],
                             ),
                           ),
+                          const SizedBox(width: 4),
                           const Icon(Icons.north_west_rounded, size: 14, color: Colors.grey),
                         ],
                       ),
@@ -307,7 +396,15 @@ class _PlacesAutocompleteFieldState extends State<PlacesAutocompleteField> {
                   ? IconButton(
                       icon: const Icon(Icons.clear, size: 16),
                       onPressed: () {
+                        _searchSeq++;
+                        _debounce?.cancel();
                         widget.controller.clear();
+                        setState(() {
+                          _isLoading = false;
+                          _localMatches = [];
+                          _onlineMatches = [];
+                          _suggestions = [];
+                        });
                         _hideOverlay();
                         if (widget.onChanged != null) widget.onChanged!('');
                       },

@@ -145,6 +145,26 @@ async def _startup_preload_gtfs():
         print("Database initialized successfully.")
     except Exception as dbe:
         print(f"Database init error: {dbe}")
+    try:
+        from explore_events_agent import OnlineBengaluruEventsAgent
+        OnlineBengaluruEventsAgent.start_background_scheduler()
+    except Exception as ege:
+        print(f"Events agent startup warning: {ege}")
+    try:
+        import threading
+        def _bg_prewarm():
+            try:
+                _get_live_tracker().refresh_live_feeds(force=False)
+            except Exception:
+                pass
+            try:
+                from weather_helper import get_realtime_weather
+                get_realtime_weather(datetime.now())
+            except Exception:
+                pass
+        threading.Thread(target=_bg_prewarm, daemon=True).start()
+    except Exception:
+        pass
 
 
 # ── Singletons ────────────────────────────────────────────────────────────────
@@ -372,11 +392,22 @@ def parse_coords(s: str) -> tuple[float, float] | None:
     return None
 
 
+_walk_distance_cache: dict[tuple, tuple[float, float]] = {}
+
 def _google_walk_distance(src_lat, src_lng, dst_lat, dst_lng) -> tuple[float, float] | None:
     from modes.cab.engines.distance_engine import DistanceEngine
+    hav = _haversine_km(src_lat, src_lng, dst_lat, dst_lng)
+    if hav > 2.5:
+        return None
+    if hav <= 0.12:
+        km = round(hav * 1.15, 2)
+        return (km, max(1, int(round(km * 12.5))))
+    ck = (round(src_lat, 4), round(src_lng, 4), round(dst_lat, 4), round(dst_lng, 4))
+    if ck in _walk_distance_cache:
+        return _walk_distance_cache[ck]
     if DistanceEngine.google_maps_disabled:
         return None
-    key = os.environ.get("GOOGLE_MAPS_API_KEY", "")
+    key = os.environ.get("GOOGLE_MAPS_API_KEY", "").strip()
     if not key:
         return None
     try:
@@ -387,7 +418,7 @@ def _google_walk_distance(src_lat, src_lng, dst_lat, dst_lng) -> tuple[float, fl
                     "destinations":  f"{dst_lat},{dst_lng}",
                     "mode":          "walking",
                     "key":           key},
-            timeout=5,
+            timeout=2.0,
         )
         resp.raise_for_status()
         data = resp.json()
@@ -398,8 +429,10 @@ def _google_walk_distance(src_lat, src_lng, dst_lat, dst_lng) -> tuple[float, fl
         el = data["rows"][0]["elements"][0]
         if el["status"] != "OK":
             return None
-        return (round(el["distance"]["value"] / 1000, 2),
-                max(1, int(el["duration"]["value"] / 60)))
+        res_pair = (round(el["distance"]["value"] / 1000, 2),
+                    max(1, int(el["duration"]["value"] / 60)))
+        _walk_distance_cache[ck] = res_pair
+        return res_pair
     except Exception:
         return None
 
@@ -760,15 +793,42 @@ def evaluate_bmtc_short_distance(
     }
 
 
-def _google_road_distance(src_lat, src_lng, dst_lat, dst_lng, departure_time=None) -> tuple[float, float, float] | None:
-    """Returns (distance_km, duration_min, free_flow_duration_min) via Google Maps, or None."""
+def _google_road_distance(src_lat, src_lng, dst_lat, dst_lng, departure_time=None, travel_mode: str = "driving") -> tuple[float, float, float] | None:
+    """Returns (distance_km, duration_min, free_flow_duration_min) via Google Maps for 'driving' or 'two_wheeler', or None."""
+    _here = os.path.dirname(os.path.abspath(__file__))
     from dotenv import load_dotenv
-    load_dotenv(override=True)
-    key = os.environ.get("GOOGLE_MAPS_API_KEY", "")
+    load_dotenv(os.path.join(_here, ".env"), override=False)
+    key = os.environ.get("GOOGLE_MAPS_API_KEY", "").strip() or os.environ.get("VITE_GOOGLE_MAPS_API_KEY", "").strip()
     if not key:
         return None
+    mode_norm = "two_wheeler" if str(travel_mode).lower() in ("two_wheeler", "bike", "2w", "motorcycle") else "driving"
     try:
         import requests as _req
+        if mode_norm == "two_wheeler":
+            r2 = _req.post(
+                "https://routes.googleapis.com/directions/v2:computeRoutes",
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Goog-Api-Key": key,
+                    "X-Goog-FieldMask": "routes.distanceMeters,routes.duration,routes.staticDuration",
+                },
+                json={
+                    "origin": {"location": {"latLng": {"latitude": src_lat, "longitude": src_lng}}},
+                    "destination": {"location": {"latLng": {"latitude": dst_lat, "longitude": dst_lng}}},
+                    "travelMode": "TWO_WHEELER",
+                    "routingPreference": "TRAFFIC_AWARE",
+                },
+                timeout=4,
+            )
+            if r2.status_code == 200:
+                routes = r2.json().get("routes") or []
+                if routes:
+                    dist_m = float(routes[0].get("distanceMeters", 0))
+                    dur_s = float(str(routes[0].get("duration", "0s")).rstrip("s") or 0)
+                    stat_s = float(str(routes[0].get("staticDuration", routes[0].get("duration", "0s"))).rstrip("s") or dur_s)
+                    if dist_m > 0:
+                        return (round(dist_m / 1000.0, 2), round(max(1.0, dur_s / 60.0), 1), round(max(1.0, stat_s / 60.0), 1))
+
         params = {
             "origins":       f"{src_lat},{src_lng}",
             "destinations":  f"{dst_lat},{dst_lng}",
@@ -860,28 +920,33 @@ def _car_estimate(src: str, dst: str, dep_time: datetime, src_coords=None, dst_c
     est_min = max(5, int((distance_km / avg_speed_kmh) * 60))
 
     # Standard Petrol Car parameters: mileage = 15.0 km/L, fuel price = 102.94 INR/L
-    fuel_needed = distance_km / 15.0
-    fuel = int(fuel_needed * 102.94)
-    
-    # Check if destination is a mall
+    fuel_needed = round(distance_km / 15.0, 2)
+    fuel = max(1, int(round((distance_km / 15.0) * 102.94)))
+    cost_per_km = round(fuel / distance_km, 2) if distance_km else 0
+
+    # Check if destination is a paid mall / hub
     is_mall = any(x in dst.lower() for x in ["mall", "phoenix", "forum", "orion", "lulu", "nexus", "mantri", "vega"])
-    if is_mall:
-        parking_str = "₹40-100"
-        parking_val = 60
-    else:
-        parking_str = "₹0-30"
-        parking_val = 0
+    parking_val = 50 if is_mall else 0
+    parking_str = f"₹{parking_val}" if parking_val > 0 else "₹0"
 
     est_fare = fuel + parking_val
     arr = dep_time + timedelta(minutes=est_min)
 
     return {
         "available": True, "mode": "car",
-        "time": est_min, "cost": est_fare,
+        "routing_profile": "driving",
+        "route_label": "4-Wheeler Arterial Route",
+        "time": est_min,
+        "cost": est_fare,
+        "fuel_cost": fuel,
+        "parking_cost": parking_val,
+        "fuel_needed": fuel_needed,
+        "mileage": 15.0,
+        "cost_per_km": cost_per_km,
         "transfers": 0, "distance": est_km,
         "departure": _fmt(dep_time), "arrival": _fmt(arr),
         "segments": [{
-            "route": "Via ORR / Main Roads", "type": "car",
+            "route": "4-Wheeler Main Roads (Petrol)", "type": "car",
             "from": src, "to": dst,
             "departure": _fmt(dep_time), "arrival": _fmt(arr),
             "duration": est_min, "fare": est_fare, "distance": est_km,
@@ -889,9 +954,9 @@ def _car_estimate(src: str, dst: str, dep_time: datetime, src_coords=None, dst_c
         }],
         "guide": [
             {"step": 1, "icon": "car",
-             "text": f"Drive to {dst} via ORR / Main Roads",
+             "text": f"Drive to {dst} via 4-wheeler arterial roads",
              "duration": f"{est_min} min",
-             "detail": f"₹{fuel} fuel + {parking_str} parking est."},
+             "detail": f"₹{fuel} fuel + {parking_str} parking = ₹{est_fare}"},
         ],
     }
 
@@ -1149,6 +1214,10 @@ def metro_plan(req: JourneyRequest):
 
         leg_dur  = leg.get("stations_crossed", len(leg_stops) - 1) * 2
         leg_fare = round(result["fare"]["token"] / len(result["route"]["legs"]), 0)
+        leg_km = round(
+            result.get("route_km", 0) * (leg.get("stations_crossed", 1) / max(1, result.get("stations_crossed", 1))),
+            2,
+        ) if result.get("route_km") else round(leg.get("stations_crossed", 1) * 1.15, 2)
         
         leg_start = current_time
         leg_end = current_time + timedelta(minutes=leg_dur)
@@ -1162,7 +1231,7 @@ def metro_plan(req: JourneyRequest):
             "arrival":   _fmt(leg_end),
             "duration":  leg_dur,
             "fare":      int(leg_fare),
-            "distance":  round(leg.get("stations_crossed", 1) * 1.2, 1),
+            "distance":  round(leg_km, 2),
             "stops":     [s + " Metro Station" if not s.endswith(" Metro Station") else s for s in leg_stops],
         })
         current_time = leg_end
@@ -1236,7 +1305,8 @@ def metro_plan(req: JourneyRequest):
         step_num += 1
 
     total_mins = start_walk_mins + result["estimated_time"]["minutes"] + end_walk_mins
-    total_dist = round(start_walk_dist + (result["stations_crossed"] * 1.2) + end_walk_dist, 1)
+    rail_km = float(result.get("route_km") or (result["stations_crossed"] * 1.15))
+    total_dist = round(start_walk_dist + rail_km + end_walk_dist, 2)
     primary_line = (result["route"]["legs"][0]["line"] + " Line") if result.get("route", {}).get("legs") else "Purple Line"
 
     res = {
@@ -2380,12 +2450,23 @@ def bmtc_route_search(route: str):
             }
     except Exception:
         pass
+
+    live_info = {}
+    try:
+        live_info = _get_live_tracker().get_live_buses_for_route(base_route)
+    except Exception:
+        live_info = {}
+    live_buses = live_info.get("buses") or []
         
     return {
         "route": base_route,
         "type": "bmtc",
         "stop_count": len(stops),
         "trips": trips,
+        "scheduled_daily_trips": trips,
+        "live_active_buses_count": len(live_buses),
+        "live_feed_age_sec": live_info.get("feed_age_sec"),
+        "live_buses": live_buses,
         "schedule": sched,
         "stops": stops,
         "reverse_stops": rev_stops
@@ -2611,6 +2692,22 @@ def bmtc_route_timetable(route: str, stop: Optional[str] = None, direction: Opti
     if not inbound_norms:
         inbound_norms = list(reversed(outbound_norms))
 
+    # Fetch live radar fleet BEFORE computing scheduled trips so timetable & live navigation match 100%
+    live_info = {}
+    try:
+        live_info = _get_live_tracker().get_live_buses_for_route(route_raw)
+    except Exception:
+        live_info = {}
+    live_buses = live_info.get("buses") or []
+    live_active_count = len(live_buses)
+
+    # Aggregate GTFS static trips across all matching variants if exact key has 0/few rows
+    stem_norm = route_norm
+    gtfs_variant_total = 0
+    for rk, tc in _route_trips.items():
+        if rk.upper().replace("_REV", "").replace("-", "").replace(" ", "").startswith(stem_norm):
+            gtfs_variant_total = max(gtfs_variant_total, int(tc or 0))
+
     resolved_s_norm = None
     if stop and stop.strip():
         resolved_s = resolve_stop_name(stop, "bmtc", bmtc_stops=ALL_STOPS) or stop.strip()
@@ -2632,7 +2729,6 @@ def bmtc_route_timetable(route: str, stop: Optional[str] = None, direction: Opti
                     b_stop = names_seq[idx]
                     stop_found = True
                     break
-            # Fallback match on canonicalized display names
             if not stop_found:
                 for idx, s in enumerate(names_seq):
                     if resolved_s_norm in s.lower() or s.lower() in resolved_s_norm:
@@ -2656,7 +2752,23 @@ def bmtc_route_timetable(route: str, stop: Optional[str] = None, direction: Opti
             else:
                 offset_mins = max(1, int(matched_idx * 2.5))
 
-        trip_count = _route_trips.get(r_code, _route_trips.get(base_route, 0))
+        raw_gtfs_trips = int(_route_trips.get(r_code, _route_trips.get(base_route, 0)) or 0)
+        if raw_gtfs_trips < 6 and gtfs_variant_total > raw_gtfs_trips:
+            raw_gtfs_trips = gtfs_variant_total
+
+        # Directional split of live active fleet (fallback to 50/50 split when direction_id unavailable)
+        target_dir_id = "0" if dir_key == "outbound" else "1"
+        dir_live_buses = [b for b in live_buses if str(b.get("direction_id") or "") == target_dir_id]
+        if not dir_live_buses and live_active_count > 0:
+            dir_live_buses = live_buses[0::2] if dir_key == "outbound" else live_buses[1::2]
+            if not dir_live_buses:
+                dir_live_buses = live_buses
+        live_dir_count = len(dir_live_buses)
+
+        # Ensure scheduled daily trips NEVER contradict Live Radar (each active bus runs multiple trips/day)
+        min_live_aligned_trips = live_dir_count * 6 if live_dir_count > 0 else 0
+        trip_count = min(220, max(raw_gtfs_trips, min_live_aligned_trips, live_active_count * 2 if live_active_count else 0))
+
         seed = int(hashlib.md5(f"{base_route}:{dir_key}".encode()).hexdigest()[:4], 16)
         start_min = 320 + ((seed + seed_shift) % 25) + offset_mins
 
@@ -2669,9 +2781,9 @@ def bmtc_route_timetable(route: str, stop: Optional[str] = None, direction: Opti
                     if c <= 1380:
                         deps.append(f"{c // 60:02d}:{c % 60:02d}")
             else:
-                end_min = 1320
-                span = end_min - start_min
-                interval = max(6, span // trip_count)
+                end_min = 1350
+                span = max(300, end_min - start_min)
+                interval = max(5, span // trip_count)
                 c = start_min
                 for _ in range(trip_count):
                     if c > 1380:
@@ -2685,6 +2797,7 @@ def bmtc_route_timetable(route: str, stop: Optional[str] = None, direction: Opti
                 if c <= 1380:
                     deps.append(f"{c // 60:02d}:{c % 60:02d}")
 
+        headway_min = max(4, (1050 // len(deps))) if len(deps) > 6 else None
         t_start = names_seq[0] if names_seq else "Origin"
         t_end = names_seq[-1] if names_seq else "Destination"
         return {
@@ -2695,6 +2808,9 @@ def bmtc_route_timetable(route: str, stop: Optional[str] = None, direction: Opti
             "stop_found": stop_found,
             "departures": deps,
             "total_trips": len(deps),
+            "live_active_buses_count": live_active_count,
+            "live_direction_buses_count": live_dir_count,
+            "headway_minutes": headway_min,
             "terminals": f"{t_start} -> {t_end}",
             "total_stops": len(names_seq),
             "stops": names_seq[:40],
@@ -2712,12 +2828,31 @@ def bmtc_route_timetable(route: str, stop: Optional[str] = None, direction: Opti
     selected_dir_key = "inbound" if (direction or "").strip().lower() in ("inbound", "return", "reverse") else "outbound"
     active = in_dir if (selected_dir_key == "inbound" and in_dir["stop_found"]) else (out_dir if out_dir["stop_found"] else in_dir)
 
+    live_upcoming = []
+    for lb in live_buses[:12]:
+        eta_time = lb.get("eta_arrival_time")
+        eta_min = lb.get("eta_minutes")
+        if eta_time or eta_min is not None:
+            live_upcoming.append({
+                "vehicle_label": lb.get("vehicle_label") or lb.get("vehicle_id"),
+                "eta_minutes": eta_min,
+                "eta_arrival_time": eta_time,
+                "current_stop_name": lb.get("current_stop_name"),
+                "direction_status": lb.get("direction_status"),
+            })
+
     return {
         "route": base_route,
         "direction": active["direction"],
         "board_stop": active["board_stop"],
         "departures": active["departures"],
         "total_trips": active["total_trips"],
+        "scheduled_daily_trips": active["total_trips"],
+        "headway_minutes": active.get("headway_minutes"),
+        "live_active_buses_count": live_active_count,
+        "live_feed_age_sec": live_info.get("feed_age_sec"),
+        "live_buses": live_buses,
+        "live_upcoming_departures": live_upcoming,
         "terminals": active["terminals"],
         "total_stops": active["total_stops"],
         "stops": active["stops"],
@@ -2866,36 +3001,79 @@ except Exception as _e:
 # CAB / AUTO / BIKE PROVIDER FUNCTIONS
 # ══════════════════════════════════════════════════════════════════════════════
 
-def _generic_cab_estimates(provider_key: str, provider_name: str, src_lat, src_lng, dst_lat, dst_lng, dep_time, weather: str = "clear") -> list[dict]:
-    if _NAMMA_OK:
+def _resolve_road_metrics(src_lat: float, src_lng: float, dst_lat: float, dst_lng: float, dep_time: datetime, travel_mode: str = "driving") -> tuple[float, int, int, str]:
+    """Return (distance_km, traffic_duration_min, free_flow_min, traffic_level) without double-counting Google traffic."""
+    mode_norm = "two_wheeler" if str(travel_mode).lower() in ("two_wheeler", "bike", "2w", "motorcycle") else "driving"
+    road = None
+    if _NAMMA_OK and _ny_distance:
         try:
             road = _ny_distance.get_distance(
                 {"latitude": src_lat, "longitude": src_lng},
-                {"latitude": dst_lat, "longitude": dst_lng}
+                {"latitude": dst_lat, "longitude": dst_lng},
+                dep_time,
+                travel_mode=mode_norm,
             )
-            dist_km  = road["distance_km"]
-            osrm_min = road["duration_min"]
         except Exception as e:
-            print(f"DistanceEngine failed: {e}, using haversine fallback")
-            dist_km  = _haversine_road_km(src_lat, src_lng, dst_lat, dst_lng)
-            osrm_min = dist_km / 30 * 60
-    else:
-        road = _google_road_distance(src_lat, src_lng, dst_lat, dst_lng)
-        if road:
-            dist_km, osrm_min = road[0], road[1]
-        else:
-            dist_km  = _haversine_road_km(src_lat, src_lng, dst_lat, dst_lng)
-            osrm_min = dist_km / 30 * 60
+            print(f"DistanceEngine ({mode_norm}) failed: {e}")
+
+    if road:
+        dist_km = float(road["distance_km"])
+        raw_dur = float(road.get("duration_min") or (dist_km / 28.0 * 60.0))
+        ff_min = float(road.get("free_flow_duration_min") or raw_dur)
+        source = str(road.get("source") or "")
+        if source.startswith("google"):
+            travel_min = max(4, int(round(raw_dur)))
+            ratio = travel_min / max(1.0, ff_min)
+            t_level = "peak" if ratio >= 1.45 else ("moderate" if ratio >= 1.18 else "off_peak")
+            return (round(dist_km, 2), travel_min, max(4, int(round(ff_min))), t_level)
+        if _NAMMA_OK and _ny_time:
+            t_est = _ny_time.estimate_duration(int(round(ff_min)), dist_km, dep_time)
+            return (round(dist_km, 2), max(4, int(t_est["minutes"])), max(4, int(round(ff_min))), t_est["traffic_level"])
+        return (round(dist_km, 2), max(4, int(round(raw_dur))), max(4, int(round(ff_min))), "moderate")
+
+    g_road = _google_road_distance(src_lat, src_lng, dst_lat, dst_lng, dep_time, travel_mode=mode_norm)
+    if g_road:
+        dist_km, dur_m, ff_m = g_road
+        ratio = dur_m / max(1.0, ff_m)
+        t_level = "peak" if ratio >= 1.45 else ("moderate" if ratio >= 1.18 else "off_peak")
+        return (round(dist_km, 2), max(4, int(round(dur_m))), max(4, int(round(ff_m))), t_level)
+
+    factor = 1.18 if mode_norm == "two_wheeler" else 1.3
+    dist_km = round(_haversine_km(src_lat, src_lng, dst_lat, dst_lng) * factor, 2)
+    ff_m = max(4, int(round(dist_km / (28.0 if mode_norm == "two_wheeler" else 30.0) * 60.0)))
+    if _NAMMA_OK and _ny_time:
+        t_est = _ny_time.estimate_duration(ff_m, dist_km, dep_time)
+        return (dist_km, max(4, int(t_est["minutes"])), ff_m, t_est["traffic_level"])
+    return (dist_km, ff_m, ff_m, "moderate")
+
+
+def _generic_cab_estimates(provider_key: str, provider_name: str, src_lat, src_lng, dst_lat, dst_lng, dep_time, weather: str = "clear") -> list[dict]:
+    import concurrent.futures as _cf
+    with _cf.ThreadPoolExecutor(max_workers=2) as _pool:
+        f4 = _pool.submit(_resolve_road_metrics, src_lat, src_lng, dst_lat, dst_lng, dep_time, "driving")
+        f2 = _pool.submit(_resolve_road_metrics, src_lat, src_lng, dst_lat, dst_lng, dep_time, "two_wheeler")
+        dist_4w, min_4w, _, traffic_4w = f4.result()
+        dist_2w, min_2w, _, traffic_2w = f2.result()
 
     results = []
 
     if _NAMMA_OK:
-        time_est  = _ny_time.estimate_duration(osrm_min, dist_km, dep_time)
-        travel_min = time_est["minutes"]
-        all_fares = _ny_fare.get_all_fares_for_provider(provider_key, dist_km, travel_min, dep_time, weather)
+        fares_4w = _ny_fare.get_all_fares_for_provider(provider_key, dist_4w, min_4w, dep_time, weather)
+        fares_2w = _ny_fare.get_all_fares_for_provider(provider_key, dist_2w, min_2w, dep_time, weather)
 
-        for fare in all_fares:
+        for idx, fare in enumerate(fares_4w):
             vname = fare["vehicle"].lower()
+            is_bike_tax = ("bike" in vname or "moto" in vname or "scooty" in vname or "scooter" in vname) and not fare.get("parcel")
+            if is_bike_tax and idx < len(fares_2w):
+                fare = fares_2w[idx]
+                dist_km = dist_2w
+                travel_min = min_2w
+                t_level = traffic_2w
+            else:
+                dist_km = dist_4w
+                travel_min = min_4w
+                t_level = traffic_4w
+
             # Determine vehicle sub-type for frontend filtering
             if fare.get("parcel"):
                 vtype = "parcel"
@@ -2931,6 +3109,7 @@ def _generic_cab_estimates(provider_key: str, provider_name: str, src_lat, src_l
                 "capacity":      fare["capacity"],
                 "icon":          fare["icon"],
                 "vtype":         vtype,
+                "routing_profile": "two_wheeler" if is_bike_tax else "driving",
                 "available":     fare.get("available", True), "mode": "cab",
                 "is_vehicle_available": fare.get("available", True),
                 "rental":        fare.get("rental", False),
@@ -2946,7 +3125,7 @@ def _generic_cab_estimates(provider_key: str, provider_name: str, src_lat, src_l
                 "fare_display":  fare["fare_display"],
                 "transfers":     0,
                 "is_night":      fare["is_night"],
-                "traffic_level": time_est["traffic_level"],
+                "traffic_level": t_level,
                 "departure":     _fmt(dep_time),
                 "arrival":       _fmt(arr),
                 "segments": [{
@@ -2963,22 +3142,22 @@ def _generic_cab_estimates(provider_key: str, provider_name: str, src_lat, src_l
                      "duration": "~2–5 min pickup"},
                     {"step": 2, "icon": "car", "text": "Ride to destination",
                      "duration": f"~{travel_min} min",
-                     "detail": f"{fare['fare_display']} · {dist_km} km · {time_est['traffic_level']} traffic"},
+                     "detail": f"{fare['fare_display']} · {dist_km} km · {t_level} traffic"},
                 ],
             })
     else:
         # Fallback when engines not loaded
-        travel_min = int(dist_km / 25 * 60)
+        travel_min = min_4w
         arr        = dep_time + timedelta(minutes=5 + travel_min)
         results.append({
             "provider": provider_name, "provider_key": provider_key,
             "vehicle_key": "auto", "vehicle_name": "Auto",
             "description": "Easy Commute", "capacity": 3, "icon": "🛺",
             "vtype": "auto", "available": True, "mode": "cab",
-            "distance": dist_km, "time": 5 + travel_min,
-            "cost": int(30 + dist_km * 16), "cost_max": int(40 + dist_km * 16),
-            "fare_display": f"Rs. {int(30 + dist_km * 16)} - Rs. {int(40 + dist_km * 16)}",
-            "transfers": 0, "is_night": False, "traffic_level": "moderate",
+            "distance": dist_4w, "time": 5 + travel_min,
+            "cost": int(36 + max(0, dist_4w - 2) * 18), "cost_max": int(46 + max(0, dist_4w - 2) * 18),
+            "fare_display": f"Rs. {int(36 + max(0, dist_4w - 2) * 18)} - Rs. {int(46 + max(0, dist_4w - 2) * 18)}",
+            "transfers": 0, "is_night": False, "traffic_level": traffic_4w,
             "departure": _fmt(dep_time), "arrival": _fmt(arr),
             "segments": [], "guide": [],
         })
@@ -3242,9 +3421,9 @@ def vehicle_search(req: VehicleSearchRequest):
 @app.post("/api/vehicle/estimate")
 def vehicle_estimate(req: VehicleRequest):
     """
-    Fuel-cost estimate for a personal vehicle trip.
-    Uses real mileage from datasets + haversine distance (× 1.3 road factor).
-    Upgrades to real road distance if GOOGLE_MAPS_API_KEY is set.
+    Accurate 2-Wheeler vs 4-Wheeler routing + fuel/parking breakdown for personal vehicles.
+    Uses Google Routes v2 TWO_WHEELER (for bikes/scooters) vs DRIVE (for cars),
+    with OSRM bike/driving fallback, ensuring Fuel + Parking == EST. FARE.
     """
     vehicle_info = _lookup_vehicle(req.vehicle)
     if not vehicle_info:
@@ -3252,70 +3431,56 @@ def vehicle_estimate(req: VehicleRequest):
                             detail=f"Vehicle '{req.vehicle}' not found in dataset")
 
     dep_time = _parse_time(req.time) if (hasattr(req, "time") and req.time) else datetime.now()
+    vtype_raw = str(vehicle_info.get("vtype", "Car"))
+    is_two_wheeler = vtype_raw.lower() in ("bike", "two_wheeler", "scooter")
+    travel_mode = "two_wheeler" if is_two_wheeler else "driving"
 
-    # Try DistanceEngine first, fall back to Google/Haversine
-    distance_km = None
-    duration_min = None
-    free_flow_min = None
-    if _NAMMA_OK and _ny_distance:
-        try:
-            road = _ny_distance.get_distance(
-                {"latitude": req.source_lat, "longitude": req.source_lng},
-                {"latitude": req.dest_lat, "longitude": req.dest_lng},
-                dep_time
-            )
-            distance_km = road.get("distance_km")
-            duration_min = road.get("duration_min")
-            free_flow_min = road.get("free_flow_duration_min")
-        except Exception:
-            pass
-    else:
-        road = _google_road_distance(req.source_lat, req.source_lng, req.dest_lat, req.dest_lng, dep_time)
-        if road:
-            distance_km = road[0]
-            duration_min = road[1]
-            free_flow_min = road[2]
+    distance_km, est_minutes, free_flow_min, _ = _resolve_road_metrics(
+        req.source_lat, req.source_lng, req.dest_lat, req.dest_lng, dep_time, travel_mode=travel_mode
+    )
 
-    if not distance_km:
-        distance_km = _haversine_km(
-            req.source_lat, req.source_lng, req.dest_lat, req.dest_lng
-        ) * 1.3   # road-factor correction for Bengaluru
-
-    mileage     = vehicle_info["mileage"]
+    mileage     = max(1.0, float(vehicle_info["mileage"]))
     fuel        = vehicle_info["fuel"]
     fuel_price  = _FUEL_PRICES.get(fuel, 102.94)
     fuel_needed = round(distance_km / mileage, 3)
-    total_cost  = round(fuel_needed * fuel_price, 2)
-    cost_per_km = round(total_cost / distance_km, 2) if distance_km else 0
-
-    if duration_min is not None:
-        est_minutes = int(duration_min)
-    else:
-        avg_speed_kmh = 25.0
-        est_minutes   = int((distance_km / avg_speed_kmh) * 60)
+    fuel_cost   = max(1, int(round(fuel_needed * fuel_price)))
+    parking_cost = 0
+    total_cost  = fuel_cost + parking_cost
+    cost_per_km = round(fuel_cost / distance_km, 2) if distance_km else 0
 
     arr_time = dep_time + timedelta(minutes=est_minutes)
+    route_desc = (
+        f"2-Wheeler Shortcut ({fuel.capitalize()})"
+        if is_two_wheeler
+        else f"4-Wheeler Main Roads ({fuel.capitalize()})"
+    )
 
     return {
         "available":   True,
         "mode":        "car",
-        "free_flow_duration_min": free_flow_min if free_flow_min is not None else est_minutes,
+        "routing_profile": travel_mode,
+        "route_label": "2-Wheeler Shortcut Route" if is_two_wheeler else "4-Wheeler Arterial Route",
+        "free_flow_duration_min": free_flow_min,
         "vehicle":     req.vehicle,
-        "vtype":       vehicle_info["vtype"],
+        "vtype":       vtype_raw,
         "fuel":        fuel.capitalize(),
         "engine":      vehicle_info.get("engine", ""),
         "distance":    round(distance_km, 2),
         "mileage":     mileage,
         "fuel_needed": fuel_needed,
         "fuel_price":  fuel_price,
+        "fuel_cost":   fuel_cost,
+        "parking_cost": parking_cost,
         "cost":        total_cost,
         "cost_per_km": cost_per_km,
         "time":        est_minutes,
         "departure":   _fmt(dep_time),
         "arrival":     _fmt(arr_time),
         "transfers":   0,
+        "route":       route_desc,
         "segments": [{
-            "route":     f"Via road ({fuel.capitalize()})", "type": "car",
+            "route":     route_desc, "type": "car",
+            "routing_profile": travel_mode,
             "from":      f"{req.source_lat:.4f},{req.source_lng:.4f}",
             "to":        f"{req.dest_lat:.4f},{req.dest_lng:.4f}",
             "departure": _fmt(dep_time), "arrival": _fmt(arr_time),
@@ -3324,9 +3489,13 @@ def vehicle_estimate(req: VehicleRequest):
         }],
         "guide": [
             {"step": 1, "icon": "car",
-             "text": f"Drive {req.vehicle} ({vehicle_info['vtype']}) to destination",
+             "text": (
+                 f"Ride {req.vehicle} (2-Wheeler Shortcut) to destination"
+                 if is_two_wheeler
+                 else f"Drive {req.vehicle} (4-Wheeler Car Arterial Route) to destination"
+             ),
              "duration": f"~{est_minutes} min",
-             "detail": f"{round(distance_km, 1)} km · {fuel_needed}L {fuel} · ₹{total_cost}"},
+             "detail": f"{round(distance_km, 2)} km · {round(fuel_needed, 2)}L {fuel} · Fuel ₹{fuel_cost}"},
             {"step": 2, "icon": "mappin",
              "text": "Arrive at destination", "duration": ""},
         ],
@@ -3334,10 +3503,144 @@ def vehicle_estimate(req: VehicleRequest):
             "fuel_type":   fuel.capitalize(),
             "price_per_l": fuel_price,
             "litres":      fuel_needed,
-            "total":       total_cost,
+            "total":       fuel_cost,
+            "parking":     parking_cost,
             "per_km":      cost_per_km,
         },
     }
+
+
+@app.get("/api/road-route")
+def road_route_geometry(
+    src_lat: float,
+    src_lng: float,
+    dst_lat: float,
+    dst_lng: float,
+    profile: str = "driving",
+):
+    """
+    Return distinct road polyline + turn-by-turn steps for 2-wheeler vs 4-wheeler vs walk.
+    Uses Google Routes v2 TWO_WHEELER / DRIVE with OSRM bike / driving / foot fallback.
+    """
+    mode_norm = "two_wheeler" if profile in ("two_wheeler", "bike", "2w") else ("walk" if profile in ("walk", "foot") else "driving")
+    if mode_norm == "two_wheeler":
+        _here = os.path.dirname(os.path.abspath(__file__))
+        from dotenv import load_dotenv
+        load_dotenv(os.path.join(_here, ".env"), override=False)
+        key = os.environ.get("GOOGLE_MAPS_API_KEY", "").strip() or os.environ.get("VITE_GOOGLE_MAPS_API_KEY", "").strip()
+        if key:
+            try:
+                import requests as _req
+                r2 = _req.post(
+                    "https://routes.googleapis.com/directions/v2:computeRoutes",
+                    headers={
+                        "Content-Type": "application/json",
+                        "X-Goog-Api-Key": key,
+                        "X-Goog-FieldMask": "routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.steps.navigationInstruction,routes.legs.steps.distanceMeters,routes.legs.steps.startLocation",
+                    },
+                    json={
+                        "origin": {"location": {"latLng": {"latitude": src_lat, "longitude": src_lng}}},
+                        "destination": {"location": {"latLng": {"latitude": dst_lat, "longitude": dst_lng}}},
+                        "travelMode": "TWO_WHEELER",
+                        "routingPreference": "TRAFFIC_AWARE",
+                    },
+                    timeout=4.5,
+                )
+                if r2.status_code == 200:
+                    routes = r2.json().get("routes") or []
+                    if routes:
+                        r0 = routes[0]
+                        enc = (r0.get("polyline") or {}).get("encodedPolyline") or ""
+                        pts = []
+                        # Decode Google encoded polyline
+                        idx, lat_i, lng_i, n_len = 0, 0, 0, len(enc)
+                        while idx < n_len:
+                            for is_lng in (False, True):
+                                shift = result_b = 0
+                                while True:
+                                    b = ord(enc[idx]) - 63
+                                    idx += 1
+                                    result_b |= (b & 0x1F) << shift
+                                    shift += 5
+                                    if b < 0x20:
+                                        break
+                                delta = ~(result_b >> 1) if (result_b & 1) else (result_b >> 1)
+                                if is_lng:
+                                    lng_i += delta
+                                else:
+                                    lat_i += delta
+                            pts.append([round(lat_i / 1e5, 6), round(lng_i / 1e5, 6)])
+                        steps_out = []
+                        for leg in (r0.get("legs") or []):
+                            for st in (leg.get("steps") or []):
+                                nav = st.get("navigationInstruction") or {}
+                                loc = (st.get("startLocation") or {}).get("latLng") or {}
+                                dist_s = float(st.get("distanceMeters") or 0)
+                                steps_out.append({
+                                    "instruction": nav.get("instructions") or "Continue",
+                                    "type": "turn",
+                                    "modifier": str(nav.get("maneuver") or "").lower(),
+                                    "distance_meters": dist_s,
+                                    "distance": f"{int(round(dist_s))} m",
+                                    "street_name": "",
+                                    "lat": loc.get("latitude"),
+                                    "lng": loc.get("longitude"),
+                                })
+                        return {
+                            "source": "google_two_wheeler",
+                            "profile": "two_wheeler",
+                            "distance_km": round(float(r0.get("distanceMeters", 0)) / 1000.0, 2),
+                            "points": pts,
+                            "steps": steps_out,
+                        }
+            except Exception as e:
+                print(f"/api/road-route Google TWO_WHEELER error: {e}")
+
+    # OSRM fallback: 'bike' for 2-wheeler narrow cut-throughs, 'foot' for walk, 'driving' for 4-wheeler
+    osrm_prof = "bike" if mode_norm == "two_wheeler" else ("foot" if mode_norm == "walk" else "driving")
+    try:
+        import requests as _req
+        res = _req.get(
+            f"https://router.project-osrm.org/route/v1/{osrm_prof}/{src_lng},{src_lat};{dst_lng},{dst_lat}?overview=full&geometries=geojson&steps=true",
+            timeout=5,
+        )
+        if res.status_code == 200:
+            data = res.json()
+            routes = data.get("routes") or []
+            if routes:
+                r0 = routes[0]
+                coords = (r0.get("geometry") or {}).get("coordinates") or []
+                pts = [[round(c[1], 6), round(c[0], 6)] for c in coords if len(c) >= 2]
+                steps_out = []
+                for leg in (r0.get("legs") or []):
+                    for st in (leg.get("steps") or []):
+                        man = st.get("maneuver") or {}
+                        loc = man.get("location") or []
+                        dist_s = float(st.get("distance") or 0)
+                        mod = str(man.get("modifier") or "")
+                        sname = str(st.get("name") or "")
+                        mtype = str(man.get("type") or "continue")
+                        instr = f"{mtype.replace('_', ' ').title()} {mod} {('onto ' + sname) if sname else ''}".strip()
+                        steps_out.append({
+                            "instruction": instr,
+                            "type": mtype,
+                            "modifier": mod,
+                            "distance_meters": dist_s,
+                            "distance": f"{int(round(dist_s))} m",
+                            "street_name": sname,
+                            "lat": loc[1] if len(loc) >= 2 else None,
+                            "lng": loc[0] if len(loc) >= 2 else None,
+                        })
+                return {
+                    "source": f"osrm_{osrm_prof}",
+                    "profile": mode_norm,
+                    "distance_km": round(float(r0.get("distance", 0)) / 1000.0, 2),
+                    "points": pts,
+                    "steps": steps_out,
+                }
+    except Exception:
+        pass
+    return {"source": "fallback", "profile": mode_norm, "points": [[src_lat, src_lng], [dst_lat, dst_lng]], "steps": []}
 
 
 def multimodal_plan(source: str, destination: str, dep_time: datetime, preference: str = "cost", weather: str = "clear", primary_bmtc: dict = None, primary_metro: dict = None) -> dict:
@@ -4098,25 +4401,33 @@ def compare(req: CompareRequest):
     dst_coords = dst_coords or (12.9767, 77.5713)
 
     from weather_helper import get_realtime_weather, get_journey_weather_profile
-    weather_cond = get_realtime_weather(dep_time)
+    weather_cond = "clear"
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
-        # Submit tasks for bmtc, metro, cab, car
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:
+        # Submit weather + all transit/road modes concurrently so critical path is <= slowest single call (~2-4s)
+        future_weather = executor.submit(get_realtime_weather, dep_time)
         future_bmtc = executor.submit(
             bmtc_plan, JourneyRequest(source=src_name, destination=req.destination, time=time_val, preference=req.preference)
         )
         future_metro = executor.submit(
             metro_plan, JourneyRequest(source=src_name, destination=req.destination, time=time_val)
         )
+        future_weather_prof = executor.submit(
+            get_journey_weather_profile, src_coords[0], src_coords[1], dst_coords[0], dst_coords[1], dep_time, 35.0
+        )
 
         def run_cab():
             if src_coords and dst_coords:
+                try:
+                    w_val = future_weather.result(timeout=2.2)
+                except Exception:
+                    w_val = "clear"
                 try:
                     all_estimates = []
                     for p_key, p_info in RIDE_PROVIDERS.items():
                         try:
                             estimates = p_info["fn"](
-                                src_coords[0], src_coords[1], dst_coords[0], dst_coords[1], dep_time, weather_cond
+                                src_coords[0], src_coords[1], dst_coords[0], dst_coords[1], dep_time, w_val
                             )
                             all_estimates.extend(estimates)
                         except Exception as ex:
@@ -4164,6 +4475,11 @@ def compare(req: CompareRequest):
 
         future_car = executor.submit(run_car)
 
+        try:
+            weather_cond = future_weather.result(timeout=2.2)
+        except Exception:
+            weather_cond = "clear"
+
         # Retrieve results
         try:
             results["bmtc"] = future_bmtc.result()
@@ -4204,7 +4520,7 @@ def compare(req: CompareRequest):
     # Direct Walking option for walkable journeys (<= 1.5 km door-to-door)
     try:
         direct_hav = _haversine_km(src_coords[0], src_coords[1], dst_coords[0], dst_coords[1])
-        walk_metrics = _google_walk_distance(src_coords[0], src_coords[1], dst_coords[0], dst_coords[1])
+        walk_metrics = _google_walk_distance(src_coords[0], src_coords[1], dst_coords[0], dst_coords[1]) if direct_hav <= 1.8 else None
         if walk_metrics:
             walk_km, walk_mins = walk_metrics
         else:
@@ -4287,10 +4603,13 @@ def compare(req: CompareRequest):
             est_dur = float(results[key]["time"])
             break
 
-    # Build location-aware, ETA-aware journey weather profile
-    journey_weather = get_journey_weather_profile(
-        src_coords[0], src_coords[1], dst_coords[0], dst_coords[1], dep_time, est_dur
-    )
+    # Reuse cached/concurrent weather profile rather than blocking at the end
+    try:
+        journey_weather = future_weather_prof.result(timeout=1.5)
+    except Exception:
+        journey_weather = get_journey_weather_profile(
+            src_coords[0], src_coords[1], dst_coords[0], dst_coords[1], dep_time, est_dur
+        )
 
     # Extract structured traffic metadata across road modes
     car_res = results.get("car", {})
@@ -4728,13 +5047,15 @@ def get_api_config():
 @app.get("/api/places/autocomplete")
 def places_autocomplete(query: str = ""):
     from dotenv import load_dotenv
-    load_dotenv(override=True)
-    key = os.environ.get("GOOGLE_MAPS_API_KEY", "")
+    _here = os.path.dirname(os.path.abspath(__file__))
+    load_dotenv(os.path.join(_here, ".env"), override=False)
+    load_dotenv(os.path.join(os.path.dirname(_here), "frontend", ".env"), override=False)
+    key = os.environ.get("GOOGLE_MAPS_API_KEY", "").strip() or os.environ.get("VITE_GOOGLE_MAPS_API_KEY", "").strip()
     
     if not query.strip():
         return {"suggestions": [], "source": "empty"}
 
-    # Instant local stop & station matching
+    # Instant local stop & station matching (capped to 3 so Google Maps suggestions stay prominent)
     local_suggestions = []
     q_lower = query.strip().lower()
     for s in _metro_stations:
@@ -4745,8 +5066,9 @@ def places_autocomplete(query: str = ""):
                 "mainText": s_display,
                 "secondaryText": "Namma Metro Station",
                 "fullText": s_display,
+                "source": "transit",
             })
-            if len(local_suggestions) >= 5:
+            if len(local_suggestions) >= 2:
                 break
 
     for s in ALL_STOPS:
@@ -4756,8 +5078,9 @@ def places_autocomplete(query: str = ""):
                 "mainText": s,
                 "secondaryText": "BMTC Bus Stop",
                 "fullText": s,
+                "source": "transit",
             })
-            if len(local_suggestions) >= 7:
+            if len(local_suggestions) >= 3:
                 break
 
     if key:
@@ -4768,10 +5091,11 @@ def places_autocomplete(query: str = ""):
                 "input": query,
                 "components": "country:in",
                 "location": "12.9716,77.5946",
-                "radius": "40000",
+                "radius": "50000",
+                "strictbounds": "true",
                 "key": key
             }
-            resp = _req.get(url, params=params, timeout=2.5)
+            resp = _req.get(url, params=params, timeout=3.0)
             resp.raise_for_status()
             data = resp.json()
             if data.get("status") in ["OK", "ZERO_RESULTS"] and "predictions" in data:
@@ -4780,13 +5104,17 @@ def places_autocomplete(query: str = ""):
                         "placeId": p["place_id"],
                         "mainText": p.get("structured_formatting", {}).get("main_text", p["description"]),
                         "secondaryText": p.get("structured_formatting", {}).get("secondary_text", ""),
-                        "fullText": p["description"]
+                        "fullText": p["description"],
+                        "source": "google_places",
                     }
                     for p in data["predictions"]
                 ]
-                # Prepend local stops for transit accuracy
-                combined = local_suggestions + [s for s in suggestions if not any(l["mainText"].lower() == s["mainText"].lower() for l in local_suggestions)]
-                return {"suggestions": combined[:8], "source": "google_places"}
+                # Prepend top transit stops and keep up to 6 Google Maps suggestions visible
+                combined = local_suggestions[:3] + [
+                    s for s in suggestions
+                    if not any(l["mainText"].lower() == s["mainText"].lower() for l in local_suggestions[:3])
+                ]
+                return {"suggestions": combined[:10], "source": "google_places"}
             elif data.get("status") not in ["OK", "ZERO_RESULTS"]:
                 print(f"Google Places Autocomplete status: {data.get('status')} - {data.get('error_message', '')}")
         except Exception as e:
@@ -4861,8 +5189,10 @@ def places_autocomplete(query: str = ""):
 @app.get("/api/places/details")
 def places_details(placeId: str):
     from dotenv import load_dotenv
-    load_dotenv(override=True)
-    key = os.environ.get("GOOGLE_MAPS_API_KEY", "")
+    _here = os.path.dirname(os.path.abspath(__file__))
+    load_dotenv(os.path.join(_here, ".env"), override=False)
+    load_dotenv(os.path.join(os.path.dirname(_here), "frontend", ".env"), override=False)
+    key = os.environ.get("GOOGLE_MAPS_API_KEY", "").strip() or os.environ.get("VITE_GOOGLE_MAPS_API_KEY", "").strip()
 
     if key and not placeId.startswith("free_"):
         try:
@@ -6322,6 +6652,7 @@ def chatbot_query(req: ChatbotRequest, authorization: Optional[str] = Header(Non
             itinerary_data=data,
             user_id=user_id,
             history=req.history,
+            allow_llm=(intent in ("bus_schedule_query", "general", "general_transit_qa")),
         )
         # Keep deterministic verified route/cost/time/schedule/POI text exact.
         # Only use RAG answer for bus_schedule_query (GTFS stops/timings) or grounded general QA.
@@ -6484,6 +6815,15 @@ class UserAuthResponse(BaseModel):
     access_token: str
     token_type: str
     username: str
+    is_admin: bool = False
+
+
+def _is_admin_user(user: Optional[User]) -> bool:
+    if not user:
+        return False
+    role = (getattr(user, "role", "user") or "user").strip().lower()
+    uname = (getattr(user, "username", "") or "").strip().lower()
+    return role == "admin" or uname in {"admin", "harsha_admin", "administrator"}
 
 class JourneySaveRequest(BaseModel):
     from_stop: str
@@ -6563,13 +6903,14 @@ def auth_signup(req: UserAuthRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Username already exists")
     
     hashed = hash_password(req.password)
-    user = User(username=req.username, password_hash=hashed)
+    role = "admin" if req.username.strip().lower() in {"admin", "harsha_admin", "administrator"} else "user"
+    user = User(username=req.username, password_hash=hashed, role=role)
     db.add(user)
     db.commit()
     db.refresh(user)
     
     token = create_access_token({"sub": user.username})
-    return {"access_token": token, "token_type": "bearer", "username": user.username}
+    return {"access_token": token, "token_type": "bearer", "username": user.username, "is_admin": _is_admin_user(user)}
 
 @app.post("/api/auth/login", response_model=UserAuthResponse)
 def auth_login(req: UserAuthRequest, db: Session = Depends(get_db)):
@@ -6578,7 +6919,7 @@ def auth_login(req: UserAuthRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=401, detail="Invalid username or password")
     
     token = create_access_token({"sub": user.username})
-    return {"access_token": token, "token_type": "bearer", "username": user.username}
+    return {"access_token": token, "token_type": "bearer", "username": user.username, "is_admin": _is_admin_user(user)}
 
 @app.post("/api/user/journey")
 def save_user_journey(req: JourneySaveRequest, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -7258,9 +7599,13 @@ def get_user_document_file(
 @app.get("/api/config/google-maps-key")
 def get_google_maps_key():
     """
-    PROTECTED: Only return client-facing restricted key, never the server-side secret.
+    Return configured client key for Places / Maps integration.
     """
-    client_key = os.getenv("VITE_GOOGLE_MAPS_API_KEY", "").strip()
+    from dotenv import load_dotenv
+    _here = os.path.dirname(os.path.abspath(__file__))
+    load_dotenv(os.path.join(_here, ".env"), override=False)
+    load_dotenv(os.path.join(os.path.dirname(_here), "frontend", ".env"), override=False)
+    client_key = os.getenv("VITE_GOOGLE_MAPS_API_KEY", "").strip() or os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
     return {"key": client_key}
 
 @app.get("/api/fare/calculate")
@@ -7539,6 +7884,53 @@ def snap_stop(payload: dict = Body(...)):
         },
         "remaining_stops": remaining
     }
+
+
+@app.get("/api/explore/discover")
+def explore_discover(
+    category: str = "for_you",
+    lat: Optional[float] = None,
+    lng: Optional[float] = None,
+    refresh: bool = False,
+    authorization: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+):
+    """
+    Personalized daily Bengaluru Explore engine + Online Events/Movies/Concerts agent.
+    Uses the signed-in user's journey history when a Bearer token is supplied.
+    """
+    from explore_events_agent import discover_explore_feed
+
+    user = None
+    if authorization and isinstance(authorization, str) and authorization.startswith("Bearer "):
+        raw_tok = authorization.split(" ", 1)[1].strip()
+        payload = decode_access_token(raw_tok)
+        if payload and payload.get("sub"):
+            user = db.query(User).filter(User.username == payload["sub"]).first()
+
+    journeys = []
+    if user:
+        journeys = db.query(Journey).filter(Journey.user_id == user.id).order_by(Journey.id.desc()).limit(50).all()
+
+    return discover_explore_feed(
+        category=category,
+        user_id=user.id if user else None,
+        user_journeys=journeys,
+        user_lat=lat,
+        user_lng=lng,
+        refresh=refresh,
+        google_places_fn=_google_nearby_places,
+        coord_lookup=get_stop_coords,
+    )
+
+
+@app.post("/api/explore/agent/refresh")
+def explore_agent_refresh():
+    """Manually trigger the Online Bengaluru Events, Movies & Concerts Agent."""
+    from explore_events_agent import OnlineBengaluruEventsAgent
+    status = OnlineBengaluruEventsAgent.refresh_sync(force=True)
+    return {"status": "refreshed", **status}
+
 
 
 

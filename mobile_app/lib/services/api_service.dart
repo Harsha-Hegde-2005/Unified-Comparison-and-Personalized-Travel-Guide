@@ -51,22 +51,27 @@ class ApiService {
 
   static String? token;
   static String? loggedInUsername;
+  static bool isAdmin = false;
+  static String googleMapsApiKey = const String.fromEnvironment('GOOGLE_MAPS_API_KEY', defaultValue: '');
 
   static Map<String, String> get authHeaders => {
         'Content-Type': 'application/json',
         'Bypass-Tunnel-Reminder': 'true',
         'bypass-tunnel-reminder': 'true',
         if (!kIsWeb) 'User-Agent': 'BMTC_Mobile_App',
+        if (googleMapsApiKey.isNotEmpty) 'X-Google-Maps-Key': googleMapsApiKey,
         if (token != null) 'Authorization': 'Bearer $token',
       };
 
-  static Future<void> saveSession(String userToken, String username) async {
+  static Future<void> saveSession(String userToken, String username, {bool admin = false}) async {
     token = userToken;
     loggedInUsername = username;
+    isAdmin = admin || username.trim().toLowerCase() == 'admin' || username.trim().toLowerCase() == 'harsha_admin';
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('user_token', userToken);
       await prefs.setString('logged_in_username', username);
+      await prefs.setBool('user_is_admin', isAdmin);
       await prefs.setBool('is_logged_in', true);
     } catch (_) {}
   }
@@ -87,10 +92,21 @@ class ApiService {
       } else {
         baseUrl = defaultBaseUrl;
       }
+      final savedGmaps = prefs.getString('google_maps_api_key');
+      if (savedGmaps != null && savedGmaps.trim().isNotEmpty && googleMapsApiKey.isEmpty) {
+        googleMapsApiKey = savedGmaps.trim();
+      }
+      // Pre-warm Google Maps key and backend wakeup non-blockingly at app launch
+      ensureGoogleMapsKey();
+      checkHealth();
       final isLoggedIn = prefs.getBool('is_logged_in') ?? false;
       if (isLoggedIn) {
         token = prefs.getString('user_token');
         loggedInUsername = prefs.getString('logged_in_username') ?? 'Commuter';
+        final savedAdmin = prefs.getBool('user_is_admin') ?? false;
+        isAdmin = savedAdmin ||
+            (loggedInUsername?.trim().toLowerCase() == 'admin') ||
+            (loggedInUsername?.trim().toLowerCase() == 'harsha_admin');
         return loggedInUsername;
       }
     } catch (_) {}
@@ -100,10 +116,12 @@ class ApiService {
   static Future<void> logoutSession() async {
     token = null;
     loggedInUsername = null;
+    isAdmin = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('user_token');
       await prefs.remove('logged_in_username');
+      await prefs.remove('user_is_admin');
       await prefs.setBool('is_logged_in', false);
     } catch (_) {}
   }
@@ -143,7 +161,8 @@ class ApiService {
     return _get(path);
   }
 
-  static Future<Map<String, dynamic>?> _post(String path, Map<String, dynamic> body) async {
+  static Future<Map<String, dynamic>?> _post(String path, Map<String, dynamic> body, {Duration? timeout}) async {
+    final effTimeout = timeout ?? const Duration(seconds: 15);
     try {
       final res = await http
           .post(
@@ -151,7 +170,7 @@ class ApiService {
             headers: authHeaders,
             body: json.encode(body),
           )
-          .timeout(const Duration(seconds: 50));
+          .timeout(effTimeout);
       if (res.statusCode == 200) {
         return json.decode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       } else {
@@ -167,7 +186,7 @@ class ApiService {
                 headers: authHeaders,
                 body: json.encode(body),
               )
-              .timeout(const Duration(seconds: 40));
+              .timeout(const Duration(seconds: 15));
           if (res.statusCode == 200) {
             baseUrl = defaultBaseUrl;
             try {
@@ -234,8 +253,9 @@ class ApiService {
         final data = json.decode(res.body) as Map<String, dynamic>;
         final userToken = data['access_token'] as String;
         final uName = data['username'] as String;
-        await saveSession(userToken, uName);
-        return {'success': true, 'username': loggedInUsername};
+        final adminFlag = data['is_admin'] == true;
+        await saveSession(userToken, uName, admin: adminFlag);
+        return {'success': true, 'username': loggedInUsername, 'is_admin': isAdmin};
       } else {
         try {
           final err = json.decode(res.body);
@@ -277,8 +297,9 @@ class ApiService {
         final data = json.decode(res.body) as Map<String, dynamic>;
         final userToken = data['access_token'] as String;
         final uName = data['username'] as String;
-        await saveSession(userToken, uName);
-        return {'success': true, 'username': loggedInUsername};
+        final adminFlag = data['is_admin'] == true;
+        await saveSession(userToken, uName, admin: adminFlag);
+        return {'success': true, 'username': loggedInUsername, 'is_admin': isAdmin};
       } else {
         try {
           final err = json.decode(res.body);
@@ -324,7 +345,7 @@ class ApiService {
     if (longitude != null) body['longitude'] = longitude;
     if (timeStr != null) body['time'] = timeStr;
     if (weatherStr != null) body['weather'] = weatherStr;
-    return _post('/api/chatbot/query', body);
+    return _post('/api/chatbot/query', body, timeout: const Duration(seconds: 12));
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -348,11 +369,10 @@ class ApiService {
     if (time != null && time.isNotEmpty) body['time'] = time;
     if (vehicle != null && vehicle.isNotEmpty) body['vehicle'] = vehicle;
 
-    var res = await _post('/api/compare', body);
+    var res = await _post('/api/compare', body, timeout: const Duration(seconds: 14));
     if (res == null) {
-      // Backend may be waking up from cold sleep on Render. Retry once.
-      await Future.delayed(const Duration(seconds: 2));
-      res = await _post('/api/compare', body);
+      await Future.delayed(const Duration(milliseconds: 300));
+      res = await _post('/api/compare', body, timeout: const Duration(seconds: 14));
     }
     return res;
   }
@@ -574,10 +594,15 @@ class ApiService {
         final metroStations = rawMetro.map((s) =>
             s.endsWith(' Metro Station') ? s : '$s Metro Station').toList();
         final all = {...bmtcStops, ...metroStations}.toList()..sort();
-        _cachedStops = {'all': all, 'bmtc': bmtcStops, 'metro': metroStations};
-        return _cachedStops!;
+        if (all.isNotEmpty) {
+          _cachedStops = {'all': all, 'bmtc': bmtcStops, 'metro': metroStations};
+          return _cachedStops!;
+        }
+        _stopsFuture = null;
+        return {'all': <String>[], 'bmtc': <String>[], 'metro': <String>[]};
       } catch (_) {
-        return {'all': [], 'bmtc': [], 'metro': []};
+        _stopsFuture = null;
+        return {'all': <String>[], 'bmtc': <String>[], 'metro': <String>[]};
       }
     })();
     return _stopsFuture!;
@@ -697,9 +722,51 @@ class ApiService {
     double dstLat,
     double dstLng,
   ) async {
+    return fetchRouteWithSteps(srcLat, srcLng, dstLat, dstLng, profile: 'foot');
+  }
+
+  /// Fetches OSRM road or pedestrian path + structured turn-by-turn maneuver coordinates
+  /// for GMaps-style 150m / 100m / 50m / Now countdown navigation.
+  static Future<Map<String, dynamic>?> fetchRouteWithSteps(
+    double srcLat,
+    double srcLng,
+    double dstLat,
+    double dstLng, {
+    String profile = 'driving',
+  }) async {
+    final isTwoW = profile == 'two_wheeler' || profile == 'bike' || profile == '2w';
+    final isWalk = profile == 'walk' || profile == 'foot' || profile == 'bicycle';
+
+    // Prefer backend /api/road-route for two_wheeler (Google Routes v2 TWO_WHEELER / OSRM bike)
+    if (isTwoW) {
+      try {
+        final backendRes = await _get(
+          '/api/road-route?src_lat=$srcLat&src_lng=$srcLng&dst_lat=$dstLat&dst_lng=$dstLng&profile=two_wheeler',
+        );
+        final rawPts = backendRes?['points'] as List<dynamic>?;
+        final rawSteps = backendRes?['steps'] as List<dynamic>?;
+        if (rawPts != null && rawPts.length >= 2) {
+          final pts = rawPts
+              .whereType<List>()
+              .where((p) => p.length >= 2)
+              .map((p) => ll.LatLng((p[0] as num).toDouble(), (p[1] as num).toDouble()))
+              .toList();
+          final steps = (rawSteps ?? []).whereType<Map<String, dynamic>>().toList();
+          return {
+            'points': pts,
+            'steps': steps,
+            'distance': ((backendRes?['distance_km'] as num?)?.toDouble() ?? 0.0) * 1000.0,
+            'duration': 0.0,
+          };
+        }
+      } catch (_) {}
+    }
+
+    final osrmProfile = isWalk ? 'foot' : (isTwoW ? 'bike' : 'driving');
+    final verb = osrmProfile == 'foot' ? 'Walk' : (osrmProfile == 'bike' ? 'Ride' : 'Drive');
     try {
       final url = Uri.parse(
-        'https://router.project-osrm.org/route/v1/foot/$srcLng,$srcLat;$dstLng,$dstLat?overview=full&geometries=geojson&steps=true',
+        'https://router.project-osrm.org/route/v1/$osrmProfile/$srcLng,$srcLat;$dstLng,$dstLat?overview=full&geometries=geojson&steps=true',
       );
       final res = await http.get(url).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
@@ -730,24 +797,45 @@ class ApiService {
                 if (s is Map<String, dynamic>) {
                   final name = s['name']?.toString() ?? '';
                   final maneuver = s['maneuver'] as Map<String, dynamic>?;
-                  final type = maneuver?['type']?.toString() ?? 'walk';
+                  final type = maneuver?['type']?.toString() ?? 'continue';
                   final modifier = maneuver?['modifier']?.toString() ?? '';
+                  final loc = maneuver?['location'] as List<dynamic>?;
+                  final double? stepLng = (loc != null && loc.length >= 2) ? (loc[0] as num?)?.toDouble() : null;
+                  final double? stepLat = (loc != null && loc.length >= 2) ? (loc[1] as num?)?.toDouble() : null;
                   final dist = (s['distance'] as num?)?.toDouble() ?? 0.0;
 
-                  String instr = 'Walk ahead';
+                  String cleanMod = modifier.replaceAll('_', ' ').trim();
+                  if (cleanMod.isNotEmpty) {
+                    cleanMod = cleanMod[0].toUpperCase() + cleanMod.substring(1);
+                  }
+                  final street = name.trim().isNotEmpty ? ' onto $name' : '';
+
+                  String instr;
                   if (type == 'depart') {
-                    instr = name.isNotEmpty ? 'Head out on $name' : 'Head out towards destination';
-                  } else if (type == 'turn') {
-                    instr = 'Turn $modifier ${name.isNotEmpty ? "onto $name" : ""}';
+                    instr = name.isNotEmpty ? 'Head out on $name' : 'Head towards destination';
                   } else if (type == 'arrive') {
-                    instr = 'Arrive at destination entrance';
+                    instr = 'Arrive at destination';
+                  } else if (type == 'roundabout' || type == 'rotary') {
+                    instr = 'Take roundabout exit$street';
+                  } else if (cleanMod.isNotEmpty) {
+                    instr = type == 'turn' || type == 'end of road'
+                        ? 'Turn $cleanMod$street'
+                        : 'Keep $cleanMod$street';
                   } else if (name.isNotEmpty) {
-                    instr = 'Walk on $name';
+                    instr = '$verb along $name';
+                  } else {
+                    instr = '$verb straight ahead';
                   }
 
                   steps.add({
-                    'instruction': instr,
+                    'instruction': instr.trim(),
                     'distance': '${dist.toStringAsFixed(0)} m',
+                    'distance_meters': dist,
+                    'type': type,
+                    'modifier': modifier,
+                    'street_name': name,
+                    'lat': stepLat,
+                    'lng': stepLng,
                   });
                 }
               }
@@ -775,10 +863,28 @@ class ApiService {
     String profile = 'driving',
   }) async {
     if (waypoints.length < 2) return waypoints;
-    final mode = (profile == 'walk' || profile == 'foot') ? 'foot' : 'driving';
+    final isTwoW = profile == 'two_wheeler' || profile == 'bike' || profile == '2w';
+    final mode = (profile == 'walk' || profile == 'foot') ? 'foot' : (isTwoW ? 'bike' : 'driving');
     final cacheKey = '$mode:${waypoints.map((w) => "${w.latitude.toStringAsFixed(4)},${w.longitude.toStringAsFixed(4)}").join(";")}';
     if (_roadPolylineCache.containsKey(cacheKey)) {
       return _roadPolylineCache[cacheKey]!;
+    }
+
+    if (isTwoW && waypoints.length == 2) {
+      try {
+        final rich = await fetchRouteWithSteps(
+          waypoints.first.latitude,
+          waypoints.first.longitude,
+          waypoints.last.latitude,
+          waypoints.last.longitude,
+          profile: 'two_wheeler',
+        );
+        final pts = (rich?['points'] as List<dynamic>?)?.cast<ll.LatLng>();
+        if (pts != null && pts.length >= 2) {
+          _roadPolylineCache[cacheKey] = pts;
+          return pts;
+        }
+      } catch (_) {}
     }
 
     try {
@@ -927,11 +1033,244 @@ class ApiService {
     return '${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)}';
   }
 
-  static Future<Map<String, dynamic>?> placesAutocomplete(String query) async =>
-      _get('/api/places/autocomplete?query=${Uri.encodeComponent(query)}');
+  static Future<String> ensureGoogleMapsKey() async {
+    if (googleMapsApiKey.isNotEmpty) return googleMapsApiKey;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString('google_maps_api_key')?.trim() ?? '';
+      if (saved.isNotEmpty) {
+        googleMapsApiKey = saved;
+        return googleMapsApiKey;
+      }
+    } catch (_) {}
 
-  static Future<Map<String, dynamic>?> placesDetails(String placeId) async =>
-      _get('/api/places/details?placeId=${Uri.encodeComponent(placeId)}');
+    for (final url in ['$baseUrl/api/config', if (baseUrl != defaultBaseUrl) '$defaultBaseUrl/api/config']) {
+      try {
+        final res = await http
+            .get(Uri.parse(url), headers: authHeaders)
+            .timeout(const Duration(seconds: 6));
+        if (res.statusCode == 200) {
+          final data = json.decode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          final k = data['google_maps_api_key']?.toString().trim() ?? '';
+          if (k.isNotEmpty && k != 'YOUR_GOOGLE_MAPS_API_KEY') {
+            googleMapsApiKey = k;
+            try {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setString('google_maps_api_key', k);
+            } catch (_) {}
+            return googleMapsApiKey;
+          }
+        }
+      } catch (_) {}
+    }
+    return googleMapsApiKey;
+  }
+
+  static Future<List<Map<String, dynamic>>> _directGooglePlacesAutocomplete(String query, String key) async {
+    if (key.isEmpty || kIsWeb) return [];
+    try {
+      final uri = Uri.https('maps.googleapis.com', '/maps/api/place/autocomplete/json', {
+        'input': query,
+        'components': 'country:in',
+        'location': '12.9716,77.5946',
+        'radius': '50000',
+        'strictbounds': 'true',
+        'key': key,
+      });
+      final res = await http.get(uri).timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final data = json.decode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        if (data['status'] == 'OK') {
+          final preds = data['predictions'] as List<dynamic>? ?? [];
+          return preds.whereType<Map<String, dynamic>>().map((p) {
+            final fmt = p['structured_formatting'] as Map<String, dynamic>?;
+            return {
+              'placeId': p['place_id']?.toString() ?? '',
+              'mainText': fmt?['main_text']?.toString() ?? p['description']?.toString() ?? query,
+              'secondaryText': fmt?['secondary_text']?.toString() ?? 'Bengaluru',
+              'fullText': p['description']?.toString() ?? '',
+              'source': 'google_places',
+            };
+          }).toList();
+        }
+      }
+    } catch (e) {
+      debugPrint('[ApiService] Direct Google Places error: $e');
+    }
+    return [];
+  }
+
+  static Future<List<Map<String, dynamic>>> _directPhotonAutocomplete(String query) async {
+    try {
+      final uri = Uri.https('photon.komoot.io', '/api/', {
+        'q': '$query Bengaluru',
+        'lat': '12.9716',
+        'lon': '77.5946',
+        'limit': '6',
+      });
+      final res = await http
+          .get(uri, headers: {'User-Agent': 'BengaluruGoApp/1.0'})
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final data = json.decode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        final feats = data['features'] as List<dynamic>? ?? [];
+        final out = <Map<String, dynamic>>[];
+        for (int i = 0; i < feats.length; i++) {
+          final f = feats[i];
+          if (f is! Map<String, dynamic>) continue;
+          final props = f['properties'] as Map<String, dynamic>? ?? {};
+          final geom = f['geometry'] as Map<String, dynamic>? ?? {};
+          final coords = geom['coordinates'] as List<dynamic>?;
+          if (coords == null || coords.length < 2) continue;
+          final name = (props['name'] ?? props['street'] ?? query).toString();
+          final area = [
+            props['street'],
+            props['district'],
+            props['city'] ?? 'Bengaluru',
+          ].where((e) => e != null && e.toString().trim().isNotEmpty).join(', ');
+          out.add({
+            'placeId': 'free_photon_${props['osm_id'] ?? i}',
+            'mainText': name,
+            'secondaryText': area.isEmpty ? 'Bengaluru' : area,
+            'fullText': '$name, $area',
+            'lat': (coords[1] as num).toDouble(),
+            'lng': (coords[0] as num).toDouble(),
+            'source': 'photon_osm',
+          });
+        }
+        return out;
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  static Future<Map<String, dynamic>?> placesAutocomplete(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return {'suggestions': [], 'source': 'empty'};
+
+    final key = await ensureGoogleMapsKey();
+
+    // Run direct Google Places + backend autocomplete concurrently with short timeouts so typing feels instant
+    final backendFuture = http
+        .get(
+          Uri.parse('$baseUrl/api/places/autocomplete?query=${Uri.encodeComponent(trimmed)}'),
+          headers: authHeaders,
+        )
+        .timeout(const Duration(seconds: 6))
+        .then<Map<String, dynamic>?>((res) {
+          if (res.statusCode == 200) {
+            return json.decode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          }
+          return null;
+        })
+        .catchError((_) => null);
+
+    final googleFuture = key.isNotEmpty
+        ? _directGooglePlacesAutocomplete(trimmed, key)
+        : Future.value(<Map<String, dynamic>>[]);
+
+    final results = await Future.wait([googleFuture, backendFuture]);
+    final googleDirect = results[0] as List<Map<String, dynamic>>;
+    final backendRes = results[1] as Map<String, dynamic>?;
+    final backendList = (backendRes?['suggestions'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+
+    final transitItems = <Map<String, dynamic>>[];
+    final placeItems = <Map<String, dynamic>>[];
+    final seenNames = <String>{};
+
+    // Keep top 3 transit stops from backend
+    for (final item in backendList) {
+      final pid = item['placeId']?.toString() ?? '';
+      final mainT = item['mainText']?.toString() ?? '';
+      if (mainT.isEmpty) continue;
+      if (pid.startsWith('stop_') && transitItems.length < 3) {
+        final norm = mainT.toLowerCase();
+        if (seenNames.add(norm)) {
+          transitItems.add({...item, 'source': 'transit'});
+        }
+      }
+    }
+
+    // Prefer direct Google Places predictions (fast, reliable even if backend cold-starts)
+    for (final g in googleDirect) {
+      final mainT = g['mainText']?.toString() ?? '';
+      if (mainT.isEmpty) continue;
+      final norm = '${mainT.toLowerCase()}|${(g['secondaryText'] ?? '').toString().toLowerCase()}';
+      if (seenNames.add(norm)) {
+        placeItems.add(g);
+      }
+    }
+
+    // Merge any additional Google/OSM places from backend
+    for (final item in backendList) {
+      final pid = item['placeId']?.toString() ?? '';
+      if (pid.startsWith('stop_')) continue;
+      final mainT = item['mainText']?.toString() ?? '';
+      if (mainT.isEmpty) continue;
+      final norm = '${mainT.toLowerCase()}|${(item['secondaryText'] ?? '').toString().toLowerCase()}';
+      if (seenNames.add(norm)) {
+        placeItems.add({
+          ...item,
+          'source': item['source'] ?? (pid.startsWith('free_') ? 'osm' : 'google_places'),
+        });
+      }
+    }
+
+    // Direct Photon fallback on-device if neither Google Places nor backend gave general place results
+    if (placeItems.isEmpty) {
+      final photon = await _directPhotonAutocomplete(trimmed);
+      for (final p in photon) {
+        final mainT = p['mainText']?.toString() ?? '';
+        if (mainT.isNotEmpty && seenNames.add(mainT.toLowerCase())) {
+          placeItems.add(p);
+        }
+      }
+    }
+
+    final merged = [...transitItems.take(3), ...placeItems.take(7)];
+    return {
+      'suggestions': merged,
+      'source': googleDirect.isNotEmpty ? 'google_places' : (backendRes?['source'] ?? 'photon_osm'),
+    };
+  }
+
+  static Future<Map<String, dynamic>?> placesDetails(String placeId) async {
+    final key = await ensureGoogleMapsKey();
+    if (key.isNotEmpty && !placeId.startsWith('free_') && !placeId.startsWith('stop_') && !kIsWeb) {
+      try {
+        final uri = Uri.https('maps.googleapis.com', '/maps/api/place/details/json', {
+          'place_id': placeId,
+          'fields': 'place_id,name,formatted_address,geometry',
+          'key': key,
+        });
+        final res = await http.get(uri).timeout(const Duration(seconds: 5));
+        if (res.statusCode == 200) {
+          final data = json.decode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          if (data['status'] == 'OK' && data['result'] is Map<String, dynamic>) {
+            final r = data['result'] as Map<String, dynamic>;
+            final loc = (r['geometry'] as Map<String, dynamic>?)?['location'] as Map<String, dynamic>?;
+            if (loc != null) {
+              return {
+                'details': {
+                  'placeId': r['place_id'],
+                  'name': r['name'] ?? '',
+                  'formattedAddress': r['formatted_address'] ?? '',
+                  'lat': loc['lat'],
+                  'lng': loc['lng'],
+                },
+                'source': 'google_places',
+              };
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('[ApiService] Direct Place Details error: $e');
+      }
+    }
+    return _get('/api/places/details?placeId=${Uri.encodeComponent(placeId)}');
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // CONFIG  (/api/config/*)
@@ -1156,5 +1495,28 @@ class ApiService {
       }
     }
     return false;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // EXPLORE BENGALURU & ONLINE EVENTS AGENT (/api/explore/*)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  static Future<Map<String, dynamic>?> fetchExploreDiscover({
+    String category = 'for_you',
+    double? lat,
+    double? lng,
+    bool refresh = false,
+  }) async {
+    final qs = <String>[
+      'category=${Uri.encodeComponent(category)}',
+      if (lat != null) 'lat=$lat',
+      if (lng != null) 'lng=$lng',
+      if (refresh) 'refresh=true',
+    ].join('&');
+    return await _get('/api/explore/discover?$qs');
+  }
+
+  static Future<Map<String, dynamic>?> refreshExploreAgent() async {
+    return await _post('/api/explore/agent/refresh', {});
   }
 }

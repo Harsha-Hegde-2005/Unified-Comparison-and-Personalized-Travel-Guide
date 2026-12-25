@@ -91,8 +91,9 @@ while _curr_i < _n_rows:
 
     _cumulative_km = [0.0]
     for _j in range(len(_norms) - 1):
+        # Stop-to-stop straight-line chords underestimate arterial road curves (~1.10x)
         _cumulative_km.append(
-            _cumulative_km[-1] + _haversine(_sub_lats[_j], _sub_lngs[_j], _sub_lats[_j + 1], _sub_lngs[_j + 1])
+            _cumulative_km[-1] + (_haversine(_sub_lats[_j], _sub_lngs[_j], _sub_lats[_j + 1], _sub_lngs[_j + 1]) * 1.10)
         )
 
     _positions: dict[str, list[int]] = {}

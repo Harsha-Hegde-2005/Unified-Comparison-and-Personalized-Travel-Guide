@@ -71,7 +71,7 @@ def fetch_open_meteo_details(lat: float, lng: float, target_time: Optional[datet
                 "hourly": "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,precipitation,rain,weather_code,wind_speed_10m",
                 "timezone": "Asia/Kolkata"
             }
-            resp = requests.get(url, params=params, timeout=4)
+            resp = requests.get(url, params=params, timeout=2.0)
             if resp.status_code == 200:
                 data = resp.json()
                 _WEATHER_CACHE[cache_key] = (now_ts, data)

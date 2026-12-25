@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.bmtc.app.bengaluru"
-    compileSdk = 36
+    compileSdk = 35
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -34,8 +34,15 @@ android {
         applicationId = "com.bmtc.app.bengaluru"
         minSdk = flutter.minSdkVersion
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 4
+        versionName = "1.0.4"
+    }
+
+    configurations.all {
+        resolutionStrategy {
+            force("androidx.core:core:1.15.0")
+            force("androidx.core:core-ktx:1.15.0")
+        }
     }
 
     buildTypes {

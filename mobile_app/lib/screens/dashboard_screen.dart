@@ -10,6 +10,7 @@ import '../widgets/modals.dart';
 import '../widgets/app_settings_modal.dart';
 import '../widgets/travel_showcase_widgets.dart';
 import '../widgets/playstore_ui.dart';
+import '../widgets/explore_bengaluru_section.dart';
 import 'partner_simulation_screen.dart';
 import 'ride_calendar_screen.dart';
 import 'landing_showcase_screen.dart';
@@ -1189,23 +1190,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ),
 
-                // PAGE 4: EXPLORE (Full-Viewport Bengaluru Photography + Quotes + Hub Pills)
+                // PAGE 4: EXPLORE (User-History Recommender + Online Events/Movies/Concerts Agent)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                        child: TravelGalleryQuoteSlider(
-                          expandImage: true,
-                          onSelectCorridor: widget.onNavigateToPlanWithRoute,
+                        child: ExploreBengaluruSection(
+                          onNavigateToPlanWithRoute: widget.onNavigateToPlanWithRoute,
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      Text('POPULAR BENGALURU HUBS', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: mutedColor, letterSpacing: 0.5)),
                       const SizedBox(height: 6),
                       SizedBox(
-                        height: 36,
+                        height: 32,
                         child: ListView(
                           scrollDirection: Axis.horizontal,
                           children: [

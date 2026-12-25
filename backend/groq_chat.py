@@ -20,8 +20,8 @@ from typing import Any, Dict, List, Optional
 _client = None
 _client_init_attempted = False
 
-# Latest recommended general-purpose Groq conversational model.
-GROQ_MODEL = "llama-3.3-70b-versatile"
+# Fast general-purpose Groq conversational model (sub-second responses).
+GROQ_MODEL = "llama-3.1-8b-instant"
 
 SYSTEM_PROMPT = """You are "Commuter Assistant", a friendly AI travel assistant for Bengaluru \
 (Bangalore), India, embedded inside a transit-planning web app.
@@ -79,7 +79,7 @@ def generate_groq_reply(
     message: str,
     history: Optional[List[Dict[str, str]]] = None,
     context_data: Optional[Dict[str, Any]] = None,
-    timeout: float = 8.0,
+    timeout: float = 3.5,
 ) -> Optional[str]:
     """Return a conversational reply from Groq, or None on any failure."""
     client = _get_client()

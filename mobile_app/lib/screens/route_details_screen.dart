@@ -50,6 +50,12 @@ class _RouteDetailsScreenState extends State<RouteDetailsScreen> {
   List<Map<String, dynamic>> _liveBuses = [];
   Map<String, dynamic>? _nearestLiveBus;
   Timer? _liveBusTimer;
+  List<Map<String, dynamic>> _roadTurnSteps = [];
+  int _activeTurnStepIndex = 0;
+  double _distanceToTurnMeters = 150.0;
+  String _currentTurnInstruction = 'Head along route';
+  String _currentTurnType = 'depart';
+  String _currentTurnModifier = '';
 
   static const Map<String, ll.LatLng> _knownCoords = {
     'majestic': ll.LatLng(12.9767, 77.5713),
@@ -216,6 +222,8 @@ class _RouteDetailsScreenState extends State<RouteDetailsScreen> {
         if (seg is Map<String, dynamic>) {
           final segType = seg['type']?.toString() ?? '';
           final routeName = seg['route']?.toString() ?? '';
+          final segProfile = seg['routing_profile']?.toString() ?? opt['routing_profile']?.toString() ?? '';
+          final isBikeVtype = (opt['vtype']?.toString().toLowerCase() == 'bike') || segProfile == 'two_wheeler';
           final isWalk = segType == 'walk' || routeName.toLowerCase().contains('walk');
           final isMetro = segType == 'metro' || routeName.toLowerCase().contains('line');
 
@@ -263,7 +271,7 @@ class _RouteDetailsScreenState extends State<RouteDetailsScreen> {
           if (segPts.length >= 2) {
             List<ll.LatLng> finalPts = segPts;
             if (!isMetro) {
-              final profile = isWalk ? 'foot' : 'driving';
+              final profile = isWalk ? 'foot' : (isBikeVtype ? 'two_wheeler' : 'driving');
               final roadPts = await ApiService.fetchRoadPolyline(segPts, profile: profile);
               if (roadPts.isNotEmpty) finalPts = roadPts;
             }
@@ -279,15 +287,42 @@ class _RouteDetailsScreenState extends State<RouteDetailsScreen> {
       }
     }
 
-    if ((optMode == 'car' || optMode == 'two_wheeler') && segPolylines.isEmpty && points.length >= 2) {
-      final carRoad = await ApiService.fetchRoadPolyline(points, profile: 'driving');
-      segPolylines.add({
-        'points': carRoad.isNotEmpty ? carRoad : points,
-        'color': AppTheme.carColor,
-        'isWalk': false,
-        'isMetro': false,
-        'routeName': 'Drive (${widget.option['vehicle'] ?? "Personal Vehicle"})',
-      });
+    if ((optMode == 'car' || optMode == 'two_wheeler' || optMode == 'bicycle' || optMode == 'walk') && points.length >= 2) {
+      final vtypeLower = (widget.option['vtype'] ?? opt['vtype'] ?? '').toString().toLowerCase();
+      final rProf = (widget.option['routing_profile'] ?? opt['routing_profile'] ?? '').toString().toLowerCase();
+      final isTwoW = optMode == 'two_wheeler' || vtypeLower == 'bike' || rProf == 'two_wheeler';
+      final profile = (optMode == 'walk' || optMode == 'bicycle')
+          ? 'foot'
+          : (isTwoW ? 'two_wheeler' : 'driving');
+      final rich = await ApiService.fetchRouteWithSteps(
+        points.first.latitude,
+        points.first.longitude,
+        points.last.latitude,
+        points.last.longitude,
+        profile: profile,
+      );
+      if (rich != null && mounted) {
+        final richPts = (rich['points'] as List<dynamic>?)?.cast<ll.LatLng>() ?? points;
+        final richSteps = (rich['steps'] as List<dynamic>?)?.whereType<Map<String, dynamic>>().toList() ?? [];
+        if (segPolylines.isEmpty) {
+          segPolylines.add({
+            'points': richPts.isNotEmpty ? richPts : points,
+            'color': AppTheme.getModeColor(optMode),
+            'isWalk': optMode == 'walk',
+            'isMetro': false,
+            'routeName': '${AppTheme.getModeLabel(optMode)} (${widget.option['vehicle'] ?? "Direct"})',
+          });
+        }
+        setState(() {
+          _roadTurnSteps = richSteps;
+          if (richSteps.isNotEmpty) {
+            _currentTurnInstruction = richSteps.first['instruction']?.toString() ?? 'Head along route';
+            _currentTurnType = richSteps.first['type']?.toString() ?? 'depart';
+            _currentTurnModifier = richSteps.first['modifier']?.toString() ?? '';
+            _distanceToTurnMeters = (richSteps.first['distance_meters'] as num?)?.toDouble() ?? 150.0;
+          }
+        });
+      }
     }
 
     if (mounted) {
@@ -423,26 +458,88 @@ class _RouteDetailsScreenState extends State<RouteDetailsScreen> {
       stepIdx = ((prog / 100.0) * guide.length).floor().clamp(0, guide.length - 1);
     }
 
+    // Compute real GMaps-style turn countdown against OSRM maneuver intersections
+    int turnIdx = _activeTurnStepIndex;
+    double turnDistM = _distanceToTurnMeters;
+    String turnInstr = _currentTurnInstruction;
+    String turnType = _currentTurnType;
+    String turnMod = _currentTurnModifier;
+
+    if (_roadTurnSteps.isNotEmpty) {
+      int best = _activeTurnStepIndex.clamp(0, _roadTurnSteps.length - 1);
+      for (int i = best; i < _roadTurnSteps.length; i++) {
+        final s = _roadTurnSteps[i];
+        final sLat = (s['lat'] as num?)?.toDouble();
+        final sLng = (s['lng'] as num?)?.toDouble();
+        if (sLat != null && sLng != null) {
+          final dM = const ll.Distance().as(ll.LengthUnit.Meter, pos, ll.LatLng(sLat, sLng));
+          if (dM <= 25.0 && i < _roadTurnSteps.length - 1) {
+            best = i + 1;
+            continue;
+          }
+          best = i;
+          turnDistM = dM;
+          break;
+        }
+      }
+      if (_roadTurnSteps[best]['lat'] == null) {
+        best = ((prog / 100.0) * _roadTurnSteps.length).floor().clamp(0, _roadTurnSteps.length - 1);
+        final span = totalDistance / _roadTurnSteps.length;
+        turnDistM = ((1.0 - (((prog / 100.0) * _roadTurnSteps.length) - best)).clamp(0.0, 1.0)) * span;
+      }
+      turnIdx = best;
+      turnInstr = _roadTurnSteps[best]['instruction']?.toString() ?? turnInstr;
+      turnType = _roadTurnSteps[best]['type']?.toString() ?? 'continue';
+      turnMod = _roadTurnSteps[best]['modifier']?.toString() ?? '';
+    }
+
     setState(() {
       _liveGpsPoint = pos;
       _liveProgress = prog;
       _activeSegmentIndex = stepIdx;
+      _activeTurnStepIndex = turnIdx;
+      _distanceToTurnMeters = turnDistM;
+      _currentTurnInstruction = turnInstr;
+      _currentTurnType = turnType;
+      _currentTurnModifier = turnMod;
     });
 
     final mode = widget.option['mode']?.toString() ?? 'bmtc';
-    if (_voiceEngine != null && (mode == 'car' || mode == 'walk' || mode == 'bicycle')) {
+    if (_voiceEngine != null && (mode == 'car' || mode == 'two_wheeler' || mode == 'walk' || mode == 'bicycle')) {
       final remMeters = (1.0 - (prog / 100.0)) * totalDistance;
-      final stepInstruction = (guide != null && stepIdx < guide.length) ? guide[stepIdx].toString() : 'Continue on route';
-      final stepFraction = guide != null && guide.isNotEmpty ? totalDistance / guide.length : 200.0;
-      final distToStep = ((1.0 - ((prog / 100.0) * (guide?.length ?? 1) - stepIdx)).clamp(0.0, 1.0)) * stepFraction;
+      final spokenInstr = _roadTurnSteps.isNotEmpty
+          ? turnInstr
+          : ((guide != null && stepIdx < guide.length) ? guide[stepIdx].toString() : 'Continue on route');
 
       _voiceEngine!.onRoadDistanceUpdated(
-        distanceToManeuverMeters: distToStep,
-        maneuverInstruction: stepInstruction,
-        stepIndex: stepIdx,
+        distanceToManeuverMeters: turnDistM,
+        maneuverInstruction: spokenInstr,
+        stepIndex: turnIdx,
         totalRemainingMeters: remMeters,
       );
     }
+  }
+
+  IconData _turnArrow(String type, String mod) {
+    final m = mod.toLowerCase();
+    final t = type.toLowerCase();
+    if (t == 'arrive') return Icons.flag_rounded;
+    if (t == 'roundabout' || t == 'rotary') return Icons.roundabout_right_rounded;
+    if (m.contains('slight right')) return Icons.turn_slight_right_rounded;
+    if (m.contains('slight left')) return Icons.turn_slight_left_rounded;
+    if (m.contains('right')) return Icons.turn_right_rounded;
+    if (m.contains('left')) return Icons.turn_left_rounded;
+    if (m.contains('uturn')) return Icons.u_turn_right_rounded;
+    return Icons.straight_rounded;
+  }
+
+  String _formatCountdown(double meters) {
+    if (meters <= 25) return 'NOW';
+    if (meters <= 65) return '50 m';
+    if (meters <= 120) return '100 m';
+    if (meters <= 175) return '150 m';
+    if (meters >= 1000) return '${(meters / 1000.0).toStringAsFixed(1)} km';
+    return '${((meters / 10).round() * 10)} m';
   }
 
   @override
@@ -572,11 +669,53 @@ class _RouteDetailsScreenState extends State<RouteDetailsScreen> {
                         minHeight: 6,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Current Step (${_activeSegmentIndex + 1}/${guide?.length ?? 1}): ${guide != null && guide.length > _activeSegmentIndex ? (guide[_activeSegmentIndex]['text'] ?? '') : 'En route'}',
-                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
-                    ),
+                    const SizedBox(height: 10),
+                    if (_roadTurnSteps.isNotEmpty || mode == 'car' || mode == 'two_wheeler' || mode == 'bicycle' || mode == 'walk') ...[
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(_turnArrow(_currentTurnType, _currentTurnModifier), color: Colors.white, size: 28),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _distanceToTurnMeters <= 25
+                                        ? 'TURN NOW'
+                                        : 'IN ${_formatCountdown(_distanceToTurnMeters).toUpperCase()}',
+                                    style: const TextStyle(color: Color(0xFF6EE7B7), fontSize: 10.5, fontWeight: FontWeight.w900),
+                                  ),
+                                  Text(
+                                    _currentTurnInstruction,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+                              child: Text(
+                                _formatCountdown(_distanceToTurnMeters),
+                                style: const TextStyle(color: Color(0xFF047857), fontSize: 11, fontWeight: FontWeight.w900),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else
+                      Text(
+                        'Current Step (${_activeSegmentIndex + 1}/${guide?.length ?? 1}): ${guide != null && guide.length > _activeSegmentIndex ? (guide[_activeSegmentIndex]['text'] ?? '') : 'En route'}',
+                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                      ),
                   ],
                 ),
               ),

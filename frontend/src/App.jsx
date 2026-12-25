@@ -8,6 +8,7 @@ import RideCalendarView from "./components/RideCalendarView";
 import PartnerSimulationStudio from "./components/PartnerSimulationStudio";
 import LandingPageShowcase from "./components/LandingPageShowcase";
 import { DashboardPageNav, TravelGalleryQuoteDeck, QuickActionsFullWorkspace } from "./components/TravelShowcaseBanners";
+import ExploreBengaluruHub from "./components/ExploreBengaluruHub";
 import { formatPlaceName } from "./utils/placeFormat";
 
 import { API_BASE_URL } from "./config";
@@ -2851,7 +2852,7 @@ function FareCalculatorModal({ results, src, dst, stops, onClose, triggerSearch,
   };
 
   const getModeMeta = (m) => {
-    switch(m) {
+    switch (m) {
       case "bmtc": return { label: "BMTC Bus", tag: "PUBLIC TRANSIT", icon: "🚍", color: "#f59e0b", grad: "linear-gradient(135deg, #f59e0b, #d97706)" };
       case "metro": return { label: "Namma Metro", tag: "RAPID TRANSIT", icon: "🚇", color: "#06b6d4", grad: "linear-gradient(135deg, #06b6d4, #0891b2)" };
       case "multimodal": return { label: "Multimodal Connection", tag: "SMART TRANSIT", icon: "🔀", color: "#8b5cf6", grad: "linear-gradient(135deg, #8b5cf6, #7c3aed)" };
@@ -3016,7 +3017,7 @@ function FareCalculatorModal({ results, src, dst, stops, onClose, triggerSearch,
         display: "flex", flexDirection: "column", gap: 18,
         boxSizing: "border-box"
       }} onClick={(e) => e.stopPropagation()}>
-        
+
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <h2 style={{ fontSize: isMobile ? 16 : 18, fontWeight: 900, color: C.text, margin: 0 }}>Multi-Modal Fare & Stops Calculator</h2>
@@ -3186,7 +3187,7 @@ function StopsInfoModal({ stops, onClose, isMobile = false }) {
         display: "flex", flexDirection: "column", gap: 16,
         boxSizing: "border-box"
       }} onClick={(e) => e.stopPropagation()}>
-        
+
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <h2 style={{ fontSize: 18, fontWeight: 900, color: C.text, margin: 0 }}>Stops & Stations Explorer</h2>
@@ -3221,12 +3222,12 @@ function StopsInfoModal({ stops, onClose, isMobile = false }) {
         </div>
 
         <div style={{ flex: 1, display: "grid", gridTemplateColumns: "1fr 1.2fr", gap: 16, minHeight: 0 }}>
-          
+
           <div style={{ display: "flex", flexDirection: "column", borderRight: `1px solid ${C.border2}`, paddingRight: 16, minHeight: 0 }}>
             <div style={{ fontSize: 11, fontWeight: 800, color: C.muted, textTransform: "uppercase", marginBottom: 10, letterSpacing: "0.05em" }}>
               {loadingNearby ? "Searching..." : `Stops & Stations found (${nearbyStops.length})`}
             </div>
-            
+
             <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, paddingRight: 4 }}>
               {loadingNearby ? (
                 <div style={{ textAlign: "center", padding: "40px 0" }}>
@@ -3302,7 +3303,7 @@ function StopsInfoModal({ stops, onClose, isMobile = false }) {
                             <span style={{ width: 10, height: 10, background: lineColor, borderRadius: "50%" }}></span>
                             <span style={{ fontWeight: 800, fontSize: 13.5, color: "#fff" }}>{lineData.line}</span>
                           </div>
-                          
+
                           <div style={{ fontSize: 11, color: C.muted, borderLeft: `2.5px solid ${lineColor}44`, paddingLeft: 12, display: "flex", flexDirection: "column", gap: 8 }}>
                             {lineData.stations.map((stName, stIdx) => {
                               const isCurrent = stName.toLowerCase() === selectedStop.name.toLowerCase();
@@ -3441,7 +3442,7 @@ function FeaturesModal({ isOpen, onClose, onOpenTimetable, onOpenRouteLookup, on
   ];
 
   return (
-    <div 
+    <div
       onClick={onClose}
       style={{
         position: "fixed",
@@ -3459,7 +3460,7 @@ function FeaturesModal({ isOpen, onClose, onOpenTimetable, onOpenRouteLookup, on
         boxSizing: "border-box"
       }}
     >
-      <div 
+      <div
         onClick={e => e.stopPropagation()}
         style={{
           background: C.surface,
@@ -3487,7 +3488,7 @@ function FeaturesModal({ isOpen, onClose, onOpenTimetable, onOpenRouteLookup, on
               Timetables, stops, routes & fare tools
             </div>
           </div>
-          <button 
+          <button
             onClick={onClose}
             style={{
               background: C.dim,
@@ -3581,7 +3582,7 @@ function WeatherReportModal({ stops, sourceName, destName, onClose, isMobile = f
   const [searchValue, setSearchValue] = useState("");
   const [loading, setLoading] = useState(false);
   const [weatherData, setWeatherData] = useState(null);
-  
+
   const [srcSearch, setSrcSearch] = useState(sourceName || "");
   const [dstSearch, setDstSearch] = useState(destName || "");
   const [routeWeather, setRouteWeather] = useState(null);
@@ -3611,7 +3612,7 @@ function WeatherReportModal({ stops, sourceName, destName, onClose, isMobile = f
       ]);
       const srcData = await srcRes.json();
       const dstData = await dstRes.json();
-      
+
       setRouteWeather({
         source: srcData,
         destination: dstData
@@ -3642,18 +3643,18 @@ function WeatherReportModal({ stops, sourceName, destName, onClose, isMobile = f
       const sLat = parseFloat(srcMatch[1]);
       const sLng = parseFloat(srcMatch[2]);
       const sName = srcSearch.split("(")[0].trim();
-      
+
       const dLat = parseFloat(dstMatch[1]);
       const dLng = parseFloat(dstMatch[2]);
       const dName = dstSearch.split("(")[0].trim();
-      
+
       fetchRouteWeather(sLat, sLng, sName, dLat, dLng, dName);
     }
   }, [srcSearch, dstSearch]);
 
   useEffect(() => {
     fetchSingleWeather(12.9716, 77.5946, "Bengaluru (Central)");
-    
+
     if (sourceName && destName) {
       const srcMatch = sourceName.match(/\(\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*\)/);
       const dstMatch = destName.match(/\(\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*\)/);
@@ -3678,7 +3679,7 @@ function WeatherReportModal({ stops, sourceName, destName, onClose, isMobile = f
     if (!srcW || !dstW) return "";
     const isSrcRain = srcW.status?.includes("rain");
     const isDstRain = dstW.status?.includes("rain");
-    
+
     if (isSrcRain && isDstRain) {
       return {
         warning: "🌧️ Unified Rain Warning: Precipitation detected across your entire route.",
@@ -3724,7 +3725,7 @@ function WeatherReportModal({ stops, sourceName, destName, onClose, isMobile = f
         display: "flex", flexDirection: "column", gap: 16,
         boxSizing: "border-box"
       }} onClick={(e) => e.stopPropagation()}>
-        
+
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <h2 style={{ fontSize: isMobile ? 16 : 18, fontWeight: 900, color: C.text, margin: 0 }}>Weather Alerts & Route Forecaster</h2>
@@ -3747,12 +3748,12 @@ function WeatherReportModal({ stops, sourceName, destName, onClose, isMobile = f
         </div>
 
         <div style={{ flex: 1, display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1.2fr", gap: isMobile ? 16 : 18, minHeight: 0, overflowY: isMobile ? "auto" : "visible" }}>
-          
+
           <div style={{ display: "flex", flexDirection: "column", borderRight: isMobile ? "none" : `1px solid ${C.border2}`, borderBottom: isMobile ? `1px solid ${C.border2}` : "none", paddingRight: isMobile ? 0 : 16, paddingBottom: isMobile ? 16 : 0, minHeight: 0 }}>
             <div style={{ fontSize: 11, fontWeight: 800, color: C.muted, textTransform: "uppercase", marginBottom: 12, letterSpacing: "0.05em" }}>
               LOCATION REPORT
             </div>
-            
+
             <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10 }}>
               {loading ? (
                 <div style={{ textAlign: "center", padding: "60px 0" }}>
@@ -3801,7 +3802,7 @@ function WeatherReportModal({ stops, sourceName, destName, onClose, isMobile = f
             <div style={{ fontSize: 11, fontWeight: 800, color: C.muted, textTransform: "uppercase", marginBottom: 12, letterSpacing: "0.05em" }}>
               ROUTE TRANSIT WEATHER
             </div>
-            
+
             <div style={{ background: C.bg, border: `1px solid ${C.border2}`, borderRadius: 14, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10, position: "relative", zIndex: 30, marginBottom: 14 }}>
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <div style={{ position: "relative", zIndex: 20 }}>
@@ -3823,7 +3824,7 @@ function WeatherReportModal({ stops, sourceName, destName, onClose, isMobile = f
                 </div>
               ) : routeWeather ? (
                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                  
+
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                     <div style={{ background: "rgba(255, 255, 255, 0.02)", border: "1px solid rgba(255, 255, 255, 0.06)", borderRadius: 12, padding: "10px 14px" }}>
                       <span style={{ fontSize: 9.5, fontWeight: 800, color: C.green }}>START POINT</span>
@@ -3833,7 +3834,7 @@ function WeatherReportModal({ stops, sourceName, destName, onClose, isMobile = f
                         <span style={{ fontSize: 12, fontWeight: 700, color: C.text }}>{routeWeather.source.temp}°C · {routeWeather.source.status}</span>
                       </div>
                     </div>
-                    
+
                     <div style={{ background: "rgba(255, 255, 255, 0.02)", border: "1px solid rgba(255, 255, 255, 0.06)", borderRadius: 12, padding: "10px 14px" }}>
                       <span style={{ fontSize: 9.5, fontWeight: 800, color: C.red }}>DESTINATION</span>
                       <div style={{ fontSize: 12.5, fontWeight: 800, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{routeWeather.destination.location}</div>
@@ -3883,12 +3884,54 @@ function WeatherReportModal({ stops, sourceName, destName, onClose, isMobile = f
 ───────────────────────────────────────────────────────────── */
 function LiveMapModal({ initialMapStyle, useOsm, setUseOsm, stops, onSelectRoute, onClose }) {
   const [liveMapStyle, setLiveMapStyle] = useState(initialMapStyle || "dark");
-  const [livePanel, setLivePanel] = useState(null); // 'search' | 'route' | null
+  const [livePanel, setLivePanel] = useState("radar"); // 'radar' | 'search' | 'route' | null
   const [routeSrc, setRouteSrc] = useState("");
   const [routeDst, setRouteDst] = useState("");
+  const [busNumberQuery, setBusNumberQuery] = useState("500-D");
+  const [activeRadarBusNo, setActiveRadarBusNo] = useState("");
+  const [radarBuses, setRadarBuses] = useState([]);
+  const [radarLoading, setRadarLoading] = useState(false);
+  const [radarFeedAge, setRadarFeedAge] = useState(null);
   const [searchMarkerRef] = useState({ current: null });
   const searchInputRef = useRef(null);
   const autocompleteRef = useRef(null);
+
+  const fetchRadarBuses = useCallback(async (busNo) => {
+    const q = (busNo || "").trim();
+    if (!q) {
+      setActiveRadarBusNo("");
+      setRadarBuses([]);
+      return;
+    }
+    setActiveRadarBusNo(q);
+    setRadarLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/bmtc/live/route?route=${encodeURIComponent(q)}`);
+      if (res.ok) {
+        const data = await res.json();
+        const buses = Array.isArray(data?.buses) ? data.buses : [];
+        setRadarBuses(buses);
+        setRadarFeedAge(data?.feed_age_sec ?? null);
+        if (buses.length > 0 && window.gMapInstance && window.google?.maps) {
+          const bounds = new window.google.maps.LatLngBounds();
+          buses.forEach(b => bounds.extend({ lat: Number(b.lat), lng: Number(b.lng) }));
+          window.gMapInstance.fitBounds(bounds, 70);
+        }
+      }
+    } catch (e) {
+      console.warn("Live radar fetch failed:", e);
+    } finally {
+      setRadarLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!activeRadarBusNo) return;
+    const t = setInterval(() => {
+      fetchRadarBuses(activeRadarBusNo);
+    }, 10000);
+    return () => clearInterval(t);
+  }, [activeRadarBusNo, fetchRadarBuses]);
 
   // Set up Places Autocomplete for search box
   useEffect(() => {
@@ -3951,6 +3994,7 @@ function LiveMapModal({ initialMapStyle, useOsm, setUseOsm, stops, onSelectRoute
           borderRadius: 12, padding: 5, flexShrink: 0
         }}>
           {[
+            { id: "radar", emoji: "🚌", label: "Bus Radar", color: "#10b981" },
             { id: "search", emoji: "📍", label: "Search a Place", color: "#ec4899" },
             { id: "route", emoji: "🔍", label: "Route Lookup", color: C.accent },
           ].map(btn => (
@@ -4013,6 +4057,91 @@ function LiveMapModal({ initialMapStyle, useOsm, setUseOsm, stops, onSelectRoute
             background: C.surface, borderRight: `1px solid ${C.border}`,
             overflowY: "auto", display: "flex", flexDirection: "column"
           }}>
+            {livePanel === "radar" && (
+              <div style={{ padding: 20, display: "flex", flexDirection: "column", gap: 12 }}>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 900, color: C.text, marginBottom: 4 }}>🚌 Live Bus Radar</div>
+                  <div style={{ fontSize: 11, color: C.muted }}>Enter a BMTC bus number to display only live positions of those buses.</div>
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input
+                    type="text"
+                    value={busNumberQuery}
+                    onChange={(e) => setBusNumberQuery(e.target.value.toUpperCase())}
+                    onKeyDown={(e) => { if (e.key === "Enter") fetchRadarBuses(busNumberQuery); }}
+                    placeholder="Bus no (e.g. 500-D, 335-E, KIA-8)"
+                    style={{
+                      flex: 1, background: C.card, border: `1.5px solid ${C.border2}`,
+                      borderRadius: 10, color: C.text, padding: "10px 12px", fontSize: 13,
+                      fontWeight: 700, outline: "none", fontFamily: "inherit", boxSizing: "border-box"
+                    }}
+                  />
+                  <button
+                    onClick={() => fetchRadarBuses(busNumberQuery)}
+                    style={{
+                      background: "#10b981", color: "white", border: "none",
+                      borderRadius: 10, padding: "0 14px", fontSize: 12, fontWeight: 800, cursor: "pointer"
+                    }}
+                  >{radarLoading ? "..." : "Track"}</button>
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {["500-D", "335-E", "410-AB", "KIA-8", "600-F", "365"].map(code => (
+                    <button
+                      key={code}
+                      onClick={() => { setBusNumberQuery(code); fetchRadarBuses(code); }}
+                      style={{
+                        background: activeRadarBusNo === code ? "#10b98124" : C.card,
+                        border: `1px solid ${activeRadarBusNo === code ? "#10b981" : C.border2}`,
+                        color: activeRadarBusNo === code ? "#10b981" : C.text,
+                        borderRadius: 8, padding: "5px 9px", fontSize: 11, fontWeight: 700, cursor: "pointer"
+                      }}
+                    >{code}</button>
+                  ))}
+                  {activeRadarBusNo && (
+                    <button
+                      onClick={() => { setActiveRadarBusNo(""); setRadarBuses([]); }}
+                      style={{
+                        background: "transparent", border: `1px solid ${C.border2}`,
+                        color: C.muted, borderRadius: 8, padding: "5px 9px", fontSize: 11, cursor: "pointer"
+                      }}
+                    >Clear</button>
+                  )}
+                </div>
+                {activeRadarBusNo && (
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: radarBuses.length > 0 ? "#10b981" : C.yellow }}>
+                    Route {activeRadarBusNo}: {radarBuses.length} live bus{radarBuses.length === 1 ? "" : "es"} active
+                    {radarFeedAge != null ? ` · Feed ${radarFeedAge}s ago` : ""}
+                  </div>
+                )}
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {radarBuses.map((b, i) => (
+                    <div
+                      key={b.vehicle_id || i}
+                      onClick={() => {
+                        if (window.gMapInstance) {
+                          window.gMapInstance.panTo({ lat: Number(b.lat), lng: Number(b.lng) });
+                          window.gMapInstance.setZoom(16);
+                        }
+                      }}
+                      style={{
+                        padding: "10px 12px", borderRadius: 12, cursor: "pointer",
+                        background: C.card, border: `1px solid ${C.border2}`
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 800, color: C.text }}>
+                        <span>🚌 {b.route_short_name || activeRadarBusNo} · {b.vehicle_label || b.vehicle_id}</span>
+                        <span style={{ color: "#10b981" }}>{b.last_seen_sec_ago != null ? `${b.last_seen_sec_ago}s ago` : "Live"}</span>
+                      </div>
+                      <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>
+                        {b.current_stop_name ? `Near ${b.current_stop_name}` : (b.route_long_name || "Live GPS position")}
+                        {b.speed_kmh != null ? ` · ${Math.round(b.speed_kmh)} km/h` : ""}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {livePanel === "search" && (
               <div style={{ padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>
                 <div>
@@ -4092,9 +4221,11 @@ function LiveMapModal({ initialMapStyle, useOsm, setUseOsm, stops, onSelectRoute
           <GoogleMap
             key={`live-map-${liveMapStyle}`}
             src="" dst="" segments={null} activeMode={null}
-            activeSegmentIndex={null} setActiveSegmentIndex={() => {}}
+            activeSegmentIndex={null} setActiveSegmentIndex={() => { }}
             useOsm={useOsm} setUseOsm={setUseOsm}
             mapStyle={liveMapStyle}
+            liveBuses={radarBuses}
+            showLiveBuses={true}
           />
         </div>
       </div>
@@ -4201,7 +4332,7 @@ function FareGuideModal({ onClose }) {
         boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)",
         display: "flex", flexDirection: "column", gap: 16
       }} onClick={(e) => e.stopPropagation()}>
-        
+
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -4245,7 +4376,7 @@ function FareGuideModal({ onClose }) {
         </div>
 
         <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 16, paddingRight: 4 }}>
-          
+
           {/* TAB 1: ORDINARY BUS SLABS */}
           {guideTab === "ordinary" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -4370,7 +4501,7 @@ function FareGuideModal({ onClose }) {
                   <span style={{ fontSize: 18 }}>🚍</span>
                   <span style={{ fontWeight: 900, fontSize: 14, color: "#f59e0b" }}>BMTC Commuter Passes</span>
                 </div>
-                
+
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                   <div style={{ background: "rgba(255, 255, 255, 0.02)", border: "1px solid rgba(255, 255, 255, 0.05)", borderRadius: 12, padding: 12 }}>
                     <div style={{ fontSize: 10, fontWeight: 800, color: C.muted, textTransform: "uppercase" }}>Ordinary Bus Passes</div>
@@ -4396,7 +4527,7 @@ function FareGuideModal({ onClose }) {
                   <span style={{ fontSize: 18 }}>🚇</span>
                   <span style={{ fontWeight: 900, fontSize: 14, color: "#06b6d4" }}>Namma Metro Smart Card (Varshik)</span>
                 </div>
-                
+
                 <ul style={{ fontSize: 12, color: C.text, lineHeight: 1.6, paddingLeft: 20, margin: 0, display: "flex", flexDirection: "column", gap: 6 }}>
                   <li><strong>Discounted Fares</strong>: Smart card users enjoy a flat <strong>5% discount</strong> on all single-trip token fares.</li>
                   <li><strong>Minimum Balance</strong>: A minimum balance of <strong>₹50</strong> (stored on card) is required to enter the gates.</li>
@@ -4442,7 +4573,7 @@ function SearchSavedRoutesModal({ savedRoutes, onSelect, onClose }) {
         boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)",
         display: "flex", flexDirection: "column", gap: 16
       }} onClick={(e) => e.stopPropagation()}>
-        
+
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <h2 style={{ fontSize: 18, fontWeight: 900, color: C.text, margin: 0 }}>Search Saved Routes</h2>
@@ -4556,7 +4687,7 @@ function RouteLookupJourneyModal({ stops, onSearch, onClose }) {
         boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)",
         display: "flex", flexDirection: "column", gap: 18
       }} onClick={(e) => e.stopPropagation()}>
-        
+
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <h2 style={{ fontSize: 18, fontWeight: 900, color: C.text, margin: 0 }}>Route Lookup for a Journey</h2>
@@ -4932,325 +5063,325 @@ function AllBusesPanel({ src, dst, time, onClose, onSelectBus, fullPage = false,
         gap: 16,
         alignItems: "start",
       }}>
-      {/* DIRECT BUSES */}
-      {!loading && filteredDirect.length > 0 && (
-        <div style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: "0.05em", marginBottom: 8 }}>DIRECT BUSES</div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {filteredDirect.map((b, i) => {
-              const expId = `d-${i}`;
-              const isExp = expandedId === expId;
-              const hasToll = b.has_toll || b.toll > 0;
-              const isVajra = isVajraBus(b.route);
-              return (
-                <div key={i} style={{
-                  background: C.surface, borderRadius: 10,
-                  border: `1px solid ${isExp ? MC.bmtc.color + "66" : C.border}`,
-                  overflow: "hidden", transition: "border-color 0.15s",
-                }}>
-                  {/* Summary row */}
-                  <div style={{ display: "flex", alignItems: "center", width: "100%" }}>
-                    <button onClick={() => toggleExpand(expId)} style={{
-                      display: "flex", alignItems: "center", gap: 10, background: "none",
-                      border: "none", padding: "11px 14px", flex: 1,
-                      cursor: "pointer", textAlign: "left", fontFamily: "inherit",
-                    }}>
-                      <Pill color={isVajra ? C.accent : MC.bmtc.color}>{b.route}</Pill>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 12, color: C.muted }}>{b.stop_count} stops</div>
-                        {b.live_eta_minutes != null && (
-                          <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 2, flexWrap: "wrap" }}>
-                            <span style={{
-                              display: "inline-flex", alignItems: "center", gap: 4,
-                              background: "rgba(16, 185, 129, 0.14)", color: "#10b981",
-                              border: "1px solid rgba(16, 185, 129, 0.35)",
-                              borderRadius: 999, padding: "1px 6px", fontSize: 9.5, fontWeight: 800,
-                            }}>
-                              <span style={{ width: 5, height: 5, borderRadius: "50%", background: "#10b981" }} />
-                              LIVE {b.live_eta_minutes}m {b.live_vehicle ? `· ${b.live_vehicle}` : ""}
-                            </span>
-                            {b.is_best_live && (
+        {/* DIRECT BUSES */}
+        {!loading && filteredDirect.length > 0 && (
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: "0.05em", marginBottom: 8 }}>DIRECT BUSES</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {filteredDirect.map((b, i) => {
+                const expId = `d-${i}`;
+                const isExp = expandedId === expId;
+                const hasToll = b.has_toll || b.toll > 0;
+                const isVajra = isVajraBus(b.route);
+                return (
+                  <div key={i} style={{
+                    background: C.surface, borderRadius: 10,
+                    border: `1px solid ${isExp ? MC.bmtc.color + "66" : C.border}`,
+                    overflow: "hidden", transition: "border-color 0.15s",
+                  }}>
+                    {/* Summary row */}
+                    <div style={{ display: "flex", alignItems: "center", width: "100%" }}>
+                      <button onClick={() => toggleExpand(expId)} style={{
+                        display: "flex", alignItems: "center", gap: 10, background: "none",
+                        border: "none", padding: "11px 14px", flex: 1,
+                        cursor: "pointer", textAlign: "left", fontFamily: "inherit",
+                      }}>
+                        <Pill color={isVajra ? C.accent : MC.bmtc.color}>{b.route}</Pill>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 12, color: C.muted }}>{b.stop_count} stops</div>
+                          {b.live_eta_minutes != null && (
+                            <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 2, flexWrap: "wrap" }}>
                               <span style={{
-                                background: "rgba(245, 158, 11, 0.15)", color: "#f59e0b",
-                                borderRadius: 4, padding: "1px 5px", fontSize: 9, fontWeight: 800,
-                              }}>⚡ FASTEST</span>
+                                display: "inline-flex", alignItems: "center", gap: 4,
+                                background: "rgba(16, 185, 129, 0.14)", color: "#10b981",
+                                border: "1px solid rgba(16, 185, 129, 0.35)",
+                                borderRadius: 999, padding: "1px 6px", fontSize: 9.5, fontWeight: 800,
+                              }}>
+                                <span style={{ width: 5, height: 5, borderRadius: "50%", background: "#10b981" }} />
+                                LIVE {b.live_eta_minutes}m {b.live_vehicle ? `· ${b.live_vehicle}` : ""}
+                              </span>
+                              {b.is_best_live && (
+                                <span style={{
+                                  background: "rgba(245, 158, 11, 0.15)", color: "#f59e0b",
+                                  borderRadius: 4, padding: "1px 5px", fontSize: 9, fontWeight: 800,
+                                }}>⚡ FASTEST</span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <span style={{
+                          fontSize: 9.5, fontWeight: 800, borderRadius: 6, padding: "2px 6px", marginRight: 4,
+                          background: (b.trips || 0) >= 20 ? "rgba(16, 185, 129, 0.14)" : "rgba(245, 158, 11, 0.14)",
+                          color: (b.trips || 0) >= 20 ? "#10b981" : "#f59e0b",
+                          border: `1px solid ${(b.trips || 0) >= 20 ? "rgba(16, 185, 129, 0.35)" : "rgba(245, 158, 11, 0.35)"}`,
+                        }}>
+                          {(b.trips || 0) >= 20 ? `⚡ Frequent · ${b.trips}/day` : `Low Freq · ${b.trips || 0}/day`}
+                        </span>
+                        {b.fare !== undefined && <div style={{ fontSize: 13, color: C.text, fontWeight: 700 }}>₹{b.fare}</div>}
+                        {b.departure && (
+                          <div style={{ fontSize: 11, color: C.muted, marginLeft: 6, display: "flex", alignItems: "center", gap: 4 }}>
+                            <span>{b.departure}</span>
+                            {b.waiting_time !== undefined && b.waiting_time !== null && (
+                              <span style={{ background: C.yellow + "22", color: C.yellow, border: `1px solid ${C.yellow}33`, borderRadius: 4, padding: "1px 4px", fontSize: 9, fontWeight: 700 }}>
+                                {calculateLiveCountdown(b.departure, time) ?? b.waiting_time}m wait
+                              </span>
                             )}
                           </div>
                         )}
-                      </div>
-                      <span style={{
-                        fontSize: 9.5, fontWeight: 800, borderRadius: 6, padding: "2px 6px", marginRight: 4,
-                        background: (b.trips || 0) >= 20 ? "rgba(16, 185, 129, 0.14)" : "rgba(245, 158, 11, 0.14)",
-                        color: (b.trips || 0) >= 20 ? "#10b981" : "#f59e0b",
-                        border: `1px solid ${(b.trips || 0) >= 20 ? "rgba(16, 185, 129, 0.35)" : "rgba(245, 158, 11, 0.35)"}`,
-                      }}>
-                        {(b.trips || 0) >= 20 ? `⚡ Frequent · ${b.trips}/day` : `Low Freq · ${b.trips || 0}/day`}
-                      </span>
-                      {b.fare !== undefined && <div style={{ fontSize: 13, color: C.text, fontWeight: 700 }}>₹{b.fare}</div>}
-                      {b.departure && (
-                        <div style={{ fontSize: 11, color: C.muted, marginLeft: 6, display: "flex", alignItems: "center", gap: 4 }}>
-                          <span>{b.departure}</span>
-                          {b.waiting_time !== undefined && b.waiting_time !== null && (
-                            <span style={{ background: C.yellow + "22", color: C.yellow, border: `1px solid ${C.yellow}33`, borderRadius: 4, padding: "1px 4px", fontSize: 9, fontWeight: 700 }}>
-                              {calculateLiveCountdown(b.departure, time) ?? b.waiting_time}m wait
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      <div style={{
-                        transform: isExp ? "rotate(180deg)" : "none",
-                        transition: "transform 0.2s", color: C.muted, marginLeft: 6, flexShrink: 0,
-                      }}><Ic n="chevron" s={14} /></div>
-                    </button>
-                    <button
-                      onClick={(e) => { e.stopPropagation(); onSelectBus?.(b.route, b); }}
-                      title={`Select Bus ${b.route}`}
-                      style={{
-                        background: MC.bmtc.color, color: "#fff", border: "none",
-                        borderRadius: 6, padding: "6px 12px", fontSize: 11, fontWeight: 700,
-                        cursor: "pointer", fontFamily: "inherit", marginRight: 12,
-                        display: "flex", alignItems: "center", gap: 4, flexShrink: 0,
-                      }}>
-                      ✓ Select
-                    </button>
-                  </div>
-
-                  {/* Expanded detail */}
-                  {isExp && (
-                    <div style={{ padding: "0 14px 14px", borderTop: `1px solid ${C.border}`, paddingTop: 12 }}>
-                      {/* Timing row */}
-                      <div style={{
-                        display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8,
-                        background: C.card, borderRadius: 8, padding: "10px 12px", marginBottom: 10,
-                      }}>
-                        {[
-                          ["Duration", b.duration || b.total_time ? `${b.duration || b.total_time} min` : "--"],
-                          ["Distance", b.distance !== undefined && b.distance !== null ? `${b.distance} km` : "--"],
-                          ["Departure", b.departure || "--"],
-                          ["Arrival", b.arrival || "--"],
-                        ].map(([lbl, val]) => (
-                          <div key={lbl}>
-                            <div style={{ fontSize: 10, color: C.muted, marginBottom: 2 }}>{lbl}</div>
-                            <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{val}</div>
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* Fare breakdown */}
-                      <div style={{
-                        background: C.card, borderRadius: 8, padding: "8px 12px", fontSize: 12, marginBottom: 10,
-                      }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
-                          <span style={{ color: C.muted }}>Base Ticket ({b.fare_category || (isVajra ? "Vajra/AC" : "Ordinary")})</span>
-                          <span style={{ color: C.text }}>₹{b.base_fare ?? b.fare}</span>
-                        </div>
-                        {hasToll && (
-                          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
-                            <span style={{ color: C.yellow }}>Toll (NICE/ELC)</span>
-                            <span style={{ color: C.yellow }}>+₹{b.toll}</span>
-                          </div>
-                        )}
-                        <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, paddingTop: 5, borderTop: `1px dashed ${C.border}`, color: MC.bmtc.color }}>
-                          <span>Total</span><span>₹{b.fare}</span>
-                        </div>
-                      </div>
-
-                      {/* Alternative bus numbers */}
-                      {b.other_buses?.length > 0 && (
-                        <div style={{ marginBottom: 10 }}>
-                          <div style={{ fontSize: 10, color: C.muted, fontWeight: 700, marginBottom: 5, letterSpacing: "0.04em" }}>ALSO RUNS THIS ROUTE (CLICK TO SELECT)</div>
-                          <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                            {b.other_buses.map(ob => (
-                              <span key={ob}
-                                onClick={() => onSelectBus?.(ob)}
-                                style={{
-                                  background: C.dim, color: C.text,
-                                  padding: "2px 7px", borderRadius: 5, fontSize: 10, fontWeight: 600,
-                                  cursor: "pointer", border: `1px solid ${C.border}`,
-                                }}>{ob} ✓</span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Stop timeline */}
-                      <div>
-                        <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, letterSpacing: "0.05em", marginBottom: 6 }}>STOPS</div>
-                        <StopTimeline stops={b.stops || []} color={isVajra ? C.accent : MC.bmtc.color} />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* WITH TRANSFERS */}
-      {!loading && filteredXfer.length > 0 && (
-        <div>
-          <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: "0.05em", marginBottom: 8 }}>WITH TRANSFERS</div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {filteredXfer.map((opt, i) => {
-              const expId = `t-${i}`;
-              const isExp = expandedId === expId;
-              const vajraLegs = (opt.segment_details || []).filter(s => isVajraBus(s.route));
-              const containsVajra = vajraLegs.length > 0;
-
-              return (
-                <div key={i} style={{
-                  background: C.surface, borderRadius: 10,
-                  border: `1px solid ${isExp ? MC.bmtc.color + "66" : C.border}`,
-                  overflow: "hidden", transition: "border-color 0.15s",
-                }}>
-                  {/* Summary row */}
-                  <div style={{ display: "flex", alignItems: "center", width: "100%", paddingRight: 10 }}>
-                    <button onClick={() => toggleExpand(expId)} style={{
-                      display: "flex", flexDirection: "column", background: "none", border: "none",
-                      padding: "11px 14px", flex: 1, cursor: "pointer",
-                      textAlign: "left", fontFamily: "inherit",
-                    }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap", width: "100%" }}>
-                        {opt.buses.map((b, j) => (
-                          <span key={j} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                            <Pill color={isVajraBus(b) ? C.accent : MC.bmtc.color} small>{b}</Pill>
-                            {j < opt.buses.length - 1 && <span style={{ color: C.muted, fontSize: 11, fontWeight: 700 }}>→</span>}
-                          </span>
-                        ))}
-                        {containsVajra && (
-                          <span style={{
-                            fontSize: 9, background: C.accent + "22", color: C.accent,
-                            border: `1px solid ${C.accent}44`, borderRadius: 4,
-                            padding: "1px 5px", fontWeight: 800,
-                          }}>VAJRA</span>
-                        )}
                         <div style={{
-                          marginLeft: "auto", transform: isExp ? "rotate(180deg)" : "none",
-                          transition: "transform 0.2s", color: C.muted, flexShrink: 0,
+                          transform: isExp ? "rotate(180deg)" : "none",
+                          transition: "transform 0.2s", color: C.muted, marginLeft: 6, flexShrink: 0,
                         }}><Ic n="chevron" s={14} /></div>
-                      </div>
-                      <div style={{ display: "flex", justifyContent: "space-between", width: "100%", marginTop: 5, fontSize: 11, color: C.muted, alignItems: "center" }}>
-                        <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                          {opt.transfers} transfer{opt.transfers !== 1 ? "s" : ""} · {opt.total_time} min · {opt.distance} km
-                          {opt.waiting_time !== undefined && opt.waiting_time !== null && (
-                            <span style={{ background: C.yellow + "22", color: C.yellow, border: `1px solid ${C.yellow}33`, borderRadius: 4, padding: "1px 4px", fontSize: 9, fontWeight: 700 }}>
-                              {opt.waiting_time}m wait
-                            </span>
-                          )}
-                        </span>
-                        <strong style={{ color: C.text, fontSize: 12 }}>₹{opt.total_fare}</strong>
-                      </div>
-                    </button>
-                    <button
-                      onClick={(e) => { e.stopPropagation(); onSelectBus?.(opt.buses[0], opt); }}
-                      title={`Select Bus ${opt.buses.join(" ➔ ")}`}
-                      style={{
-                        background: MC.bmtc.color, color: "#fff", border: "none",
-                        borderRadius: 6, padding: "6px 12px", fontSize: 11, fontWeight: 700,
-                        cursor: "pointer", fontFamily: "inherit", flexShrink: 0,
-                      }}>
-                      ✓ Select
-                    </button>
-                  </div>
-
-                  {/* Expanded legs */}
-                  {isExp && (
-                    <div style={{ borderTop: `1px solid ${C.border}`, padding: "12px 14px" }}>
-                      {containsVajra && (
-                        <div style={{
-                          background: C.accent + "11", borderLeft: `3px solid ${C.accent}`,
-                          padding: "8px 10px", borderRadius: 4, marginBottom: 10,
+                      </button>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); onSelectBus?.(b.route, b); }}
+                        title={`Select Bus ${b.route}`}
+                        style={{
+                          background: MC.bmtc.color, color: "#fff", border: "none",
+                          borderRadius: 6, padding: "6px 12px", fontSize: 11, fontWeight: 700,
+                          cursor: "pointer", fontFamily: "inherit", marginRight: 12,
+                          display: "flex", alignItems: "center", gap: 4, flexShrink: 0,
                         }}>
-                          {vajraLegs.map((seg, idx) => (
-                            <div key={idx} style={{ fontSize: 11, color: C.accent, fontWeight: 600 }}>
-                              ✨ Vajra: {formatPlaceName(seg.from)} → {formatPlaceName(seg.to)} ({seg.route})
+                        ✓ Select
+                      </button>
+                    </div>
+
+                    {/* Expanded detail */}
+                    {isExp && (
+                      <div style={{ padding: "0 14px 14px", borderTop: `1px solid ${C.border}`, paddingTop: 12 }}>
+                        {/* Timing row */}
+                        <div style={{
+                          display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8,
+                          background: C.card, borderRadius: 8, padding: "10px 12px", marginBottom: 10,
+                        }}>
+                          {[
+                            ["Duration", b.duration || b.total_time ? `${b.duration || b.total_time} min` : "--"],
+                            ["Distance", b.distance !== undefined && b.distance !== null ? `${b.distance} km` : "--"],
+                            ["Departure", b.departure || "--"],
+                            ["Arrival", b.arrival || "--"],
+                          ].map(([lbl, val]) => (
+                            <div key={lbl}>
+                              <div style={{ fontSize: 10, color: C.muted, marginBottom: 2 }}>{lbl}</div>
+                              <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{val}</div>
                             </div>
                           ))}
                         </div>
-                      )}
 
-                      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                        {(opt.segment_details || []).map((seg, idx) => {
-                          const hasToll = seg.has_toll || seg.toll > 0;
-                          const isSegVajra = isVajraBus(seg.route);
-                          return (
-                            <div key={idx} style={{
-                              background: C.card, borderRadius: 8,
-                              border: `1px solid ${isSegVajra ? C.accent + "44" : C.border}`,
-                              padding: 10,
-                            }}>
-                              {/* Leg header */}
-                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-                                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                                  <span style={{
-                                    fontSize: 10, background: C.dim, color: C.muted,
-                                    borderRadius: 4, padding: "2px 6px", fontWeight: 700,
-                                  }}>LEG {idx + 1}</span>
-                                  <Pill color={isSegVajra ? C.accent : MC.bmtc.color} small>{seg.route}</Pill>
-                                </div>
-                                <span style={{ fontSize: 13, color: C.text, fontWeight: 700 }}>₹{seg.fare}</span>
+                        {/* Fare breakdown */}
+                        <div style={{
+                          background: C.card, borderRadius: 8, padding: "8px 12px", fontSize: 12, marginBottom: 10,
+                        }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
+                            <span style={{ color: C.muted }}>Base Ticket ({b.fare_category || (isVajra ? "Vajra/AC" : "Ordinary")})</span>
+                            <span style={{ color: C.text }}>₹{b.base_fare ?? b.fare}</span>
+                          </div>
+                          {hasToll && (
+                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
+                              <span style={{ color: C.yellow }}>Toll (NICE/ELC)</span>
+                              <span style={{ color: C.yellow }}>+₹{b.toll}</span>
+                            </div>
+                          )}
+                          <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, paddingTop: 5, borderTop: `1px dashed ${C.border}`, color: MC.bmtc.color }}>
+                            <span>Total</span><span>₹{b.fare}</span>
+                          </div>
+                        </div>
+
+                        {/* Alternative bus numbers */}
+                        {b.other_buses?.length > 0 && (
+                          <div style={{ marginBottom: 10 }}>
+                            <div style={{ fontSize: 10, color: C.muted, fontWeight: 700, marginBottom: 5, letterSpacing: "0.04em" }}>ALSO RUNS THIS ROUTE (CLICK TO SELECT)</div>
+                            <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                              {b.other_buses.map(ob => (
+                                <span key={ob}
+                                  onClick={() => onSelectBus?.(ob)}
+                                  style={{
+                                    background: C.dim, color: C.text,
+                                    padding: "2px 7px", borderRadius: 5, fontSize: 10, fontWeight: 600,
+                                    cursor: "pointer", border: `1px solid ${C.border}`,
+                                  }}>{ob} ✓</span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Stop timeline */}
+                        <div>
+                          <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, letterSpacing: "0.05em", marginBottom: 6 }}>STOPS</div>
+                          <StopTimeline stops={b.stops || []} color={isVajra ? C.accent : MC.bmtc.color} />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* WITH TRANSFERS */}
+        {!loading && filteredXfer.length > 0 && (
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: "0.05em", marginBottom: 8 }}>WITH TRANSFERS</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {filteredXfer.map((opt, i) => {
+                const expId = `t-${i}`;
+                const isExp = expandedId === expId;
+                const vajraLegs = (opt.segment_details || []).filter(s => isVajraBus(s.route));
+                const containsVajra = vajraLegs.length > 0;
+
+                return (
+                  <div key={i} style={{
+                    background: C.surface, borderRadius: 10,
+                    border: `1px solid ${isExp ? MC.bmtc.color + "66" : C.border}`,
+                    overflow: "hidden", transition: "border-color 0.15s",
+                  }}>
+                    {/* Summary row */}
+                    <div style={{ display: "flex", alignItems: "center", width: "100%", paddingRight: 10 }}>
+                      <button onClick={() => toggleExpand(expId)} style={{
+                        display: "flex", flexDirection: "column", background: "none", border: "none",
+                        padding: "11px 14px", flex: 1, cursor: "pointer",
+                        textAlign: "left", fontFamily: "inherit",
+                      }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap", width: "100%" }}>
+                          {opt.buses.map((b, j) => (
+                            <span key={j} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                              <Pill color={isVajraBus(b) ? C.accent : MC.bmtc.color} small>{b}</Pill>
+                              {j < opt.buses.length - 1 && <span style={{ color: C.muted, fontSize: 11, fontWeight: 700 }}>→</span>}
+                            </span>
+                          ))}
+                          {containsVajra && (
+                            <span style={{
+                              fontSize: 9, background: C.accent + "22", color: C.accent,
+                              border: `1px solid ${C.accent}44`, borderRadius: 4,
+                              padding: "1px 5px", fontWeight: 800,
+                            }}>VAJRA</span>
+                          )}
+                          <div style={{
+                            marginLeft: "auto", transform: isExp ? "rotate(180deg)" : "none",
+                            transition: "transform 0.2s", color: C.muted, flexShrink: 0,
+                          }}><Ic n="chevron" s={14} /></div>
+                        </div>
+                        <div style={{ display: "flex", justifyContent: "space-between", width: "100%", marginTop: 5, fontSize: 11, color: C.muted, alignItems: "center" }}>
+                          <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                            {opt.transfers} transfer{opt.transfers !== 1 ? "s" : ""} · {opt.total_time} min · {opt.distance} km
+                            {opt.waiting_time !== undefined && opt.waiting_time !== null && (
+                              <span style={{ background: C.yellow + "22", color: C.yellow, border: `1px solid ${C.yellow}33`, borderRadius: 4, padding: "1px 4px", fontSize: 9, fontWeight: 700 }}>
+                                {opt.waiting_time}m wait
+                              </span>
+                            )}
+                          </span>
+                          <strong style={{ color: C.text, fontSize: 12 }}>₹{opt.total_fare}</strong>
+                        </div>
+                      </button>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); onSelectBus?.(opt.buses[0], opt); }}
+                        title={`Select Bus ${opt.buses.join(" ➔ ")}`}
+                        style={{
+                          background: MC.bmtc.color, color: "#fff", border: "none",
+                          borderRadius: 6, padding: "6px 12px", fontSize: 11, fontWeight: 700,
+                          cursor: "pointer", fontFamily: "inherit", flexShrink: 0,
+                        }}>
+                        ✓ Select
+                      </button>
+                    </div>
+
+                    {/* Expanded legs */}
+                    {isExp && (
+                      <div style={{ borderTop: `1px solid ${C.border}`, padding: "12px 14px" }}>
+                        {containsVajra && (
+                          <div style={{
+                            background: C.accent + "11", borderLeft: `3px solid ${C.accent}`,
+                            padding: "8px 10px", borderRadius: 4, marginBottom: 10,
+                          }}>
+                            {vajraLegs.map((seg, idx) => (
+                              <div key={idx} style={{ fontSize: 11, color: C.accent, fontWeight: 600 }}>
+                                ✨ Vajra: {formatPlaceName(seg.from)} → {formatPlaceName(seg.to)} ({seg.route})
                               </div>
+                            ))}
+                          </div>
+                        )}
 
-                              {/* Board / Alight / Time */}
-                              <div style={{
-                                display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4,
-                                fontSize: 11, marginBottom: 8,
+                        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                          {(opt.segment_details || []).map((seg, idx) => {
+                            const hasToll = seg.has_toll || seg.toll > 0;
+                            const isSegVajra = isVajraBus(seg.route);
+                            return (
+                              <div key={idx} style={{
+                                background: C.card, borderRadius: 8,
+                                border: `1px solid ${isSegVajra ? C.accent + "44" : C.border}`,
+                                padding: 10,
                               }}>
-                                <div><span style={{ color: C.muted }}>Board</span><br /><strong style={{ color: C.text }}>{formatPlaceName(seg.from)}</strong></div>
-                                <div><span style={{ color: C.muted }}>Alight</span><br /><strong style={{ color: C.text }}>{formatPlaceName(seg.to)}</strong></div>
-                                <div><span style={{ color: C.muted }}>Duration</span><br /><strong style={{ color: C.text }}>{seg.duration} min</strong></div>
-                                <div><span style={{ color: C.muted }}>Time</span><br /><strong style={{ color: C.text }}>{seg.departure} – {seg.arrival}</strong></div>
-                              </div>
-
-                              {/* Fare */}
-                              <div style={{
-                                background: C.surface, borderRadius: 5, padding: "5px 8px",
-                                fontSize: 11, marginBottom: 8,
-                              }}>
-                                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                                  <span style={{ color: C.muted }}>{seg.fare_category || (isSegVajra ? "Vajra" : "Ordinary")}</span>
-                                  <span style={{ color: C.text }}>₹{seg.base_fare ?? seg.fare}</span>
+                                {/* Leg header */}
+                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                    <span style={{
+                                      fontSize: 10, background: C.dim, color: C.muted,
+                                      borderRadius: 4, padding: "2px 6px", fontWeight: 700,
+                                    }}>LEG {idx + 1}</span>
+                                    <Pill color={isSegVajra ? C.accent : MC.bmtc.color} small>{seg.route}</Pill>
+                                  </div>
+                                  <span style={{ fontSize: 13, color: C.text, fontWeight: 700 }}>₹{seg.fare}</span>
                                 </div>
-                                {hasToll && (
-                                  <div style={{ display: "flex", justifyContent: "space-between", marginTop: 2 }}>
-                                    <span style={{ color: C.yellow }}>Toll</span>
-                                    <span style={{ color: C.yellow }}>+₹{seg.toll}</span>
+
+                                {/* Board / Alight / Time */}
+                                <div style={{
+                                  display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4,
+                                  fontSize: 11, marginBottom: 8,
+                                }}>
+                                  <div><span style={{ color: C.muted }}>Board</span><br /><strong style={{ color: C.text }}>{formatPlaceName(seg.from)}</strong></div>
+                                  <div><span style={{ color: C.muted }}>Alight</span><br /><strong style={{ color: C.text }}>{formatPlaceName(seg.to)}</strong></div>
+                                  <div><span style={{ color: C.muted }}>Duration</span><br /><strong style={{ color: C.text }}>{seg.duration} min</strong></div>
+                                  <div><span style={{ color: C.muted }}>Time</span><br /><strong style={{ color: C.text }}>{seg.departure} – {seg.arrival}</strong></div>
+                                </div>
+
+                                {/* Fare */}
+                                <div style={{
+                                  background: C.surface, borderRadius: 5, padding: "5px 8px",
+                                  fontSize: 11, marginBottom: 8,
+                                }}>
+                                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                    <span style={{ color: C.muted }}>{seg.fare_category || (isSegVajra ? "Vajra" : "Ordinary")}</span>
+                                    <span style={{ color: C.text }}>₹{seg.base_fare ?? seg.fare}</span>
+                                  </div>
+                                  {hasToll && (
+                                    <div style={{ display: "flex", justifyContent: "space-between", marginTop: 2 }}>
+                                      <span style={{ color: C.yellow }}>Toll</span>
+                                      <span style={{ color: C.yellow }}>+₹{seg.toll}</span>
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Other buses */}
+                                {seg.other_buses?.length > 0 && (
+                                  <div style={{ marginBottom: 8 }}>
+                                    <div style={{ fontSize: 10, color: C.muted, fontWeight: 700, marginBottom: 4, letterSpacing: "0.04em" }}>ALTERNATIVE BUSES</div>
+                                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                                      {seg.other_buses.map(ob => (
+                                        <span key={ob} style={{
+                                          background: C.dim, color: C.text,
+                                          padding: "1px 5px", borderRadius: 4, fontSize: 9, fontWeight: 600,
+                                        }}>{ob}</span>
+                                      ))}
+                                    </div>
                                   </div>
                                 )}
-                              </div>
 
-                              {/* Other buses */}
-                              {seg.other_buses?.length > 0 && (
-                                <div style={{ marginBottom: 8 }}>
-                                  <div style={{ fontSize: 10, color: C.muted, fontWeight: 700, marginBottom: 4, letterSpacing: "0.04em" }}>ALTERNATIVE BUSES</div>
-                                  <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                                    {seg.other_buses.map(ob => (
-                                      <span key={ob} style={{
-                                        background: C.dim, color: C.text,
-                                        padding: "1px 5px", borderRadius: 4, fontSize: 9, fontWeight: 600,
-                                      }}>{ob}</span>
-                                    ))}
-                                  </div>
+                                {/* Stops */}
+                                <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 6 }}>
+                                  <StopTimeline stops={seg.stops || []} color={isSegVajra ? C.accent : MC.bmtc.color} />
                                 </div>
-                              )}
-
-                              {/* Stops */}
-                              <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 6 }}>
-                                <StopTimeline stops={seg.stops || []} color={isSegVajra ? C.accent : MC.bmtc.color} />
                               </div>
-                            </div>
-                          );
-                        })}
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        )}
       </div>
 
       {!loading && filteredDirect.length === 0 && filteredXfer.length === 0 && (
@@ -5721,11 +5852,18 @@ function TimetablePanel({ onClose, stops, src, dst }) {
                     <span style={{ fontWeight: 800, fontSize: 15, color: C.text }}>Route: {bmtcResult.route || bmtcRoute}</span>
                     <span style={{ fontSize: 12, color: C.muted, marginLeft: 10 }}>📍 Boarding: <strong style={{ color: MC.bmtc.color }}>{dirBoard}</strong></span>
                   </div>
-                  {dirTrips > 0 && (
-                    <span style={{ fontSize: 11, fontWeight: 700, color: MC.bmtc.color, background: MC.bmtc.color + "18", padding: "3px 10px", borderRadius: 8 }}>
-                      {dirTrips} trips/day
-                    </span>
-                  )}
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    {typeof bmtcResult.live_active_buses_count === "number" && (
+                      <span style={{ fontSize: 11, fontWeight: 800, color: "#10b981", background: "#10b98120", border: "1px solid #10b98155", padding: "3px 10px", borderRadius: 8 }}>
+                        ● {bmtcResult.live_active_buses_count} Live on Road (Matches Radar)
+                      </span>
+                    )}
+                    {dirTrips > 0 && (
+                      <span style={{ fontSize: 11, fontWeight: 700, color: MC.bmtc.color, background: MC.bmtc.color + "18", padding: "3px 10px", borderRadius: 8 }}>
+                        {dirTrips} trips/day sched.
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {bmtcDirs && (
@@ -6473,787 +6611,787 @@ function ResultCard({
     }}>
       <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
         {data.tag && (
-        <div style={{ position: "absolute", top: 0, right: 0, background: m.color, color: "white", fontSize: 10, fontWeight: 800, padding: "4px 14px 4px 10px", borderBottomLeftRadius: 10 }}>
-          {data.tag.toUpperCase()}
-        </div>
-      )}
-
-      {/* Header */}
-      <div style={{ padding: "16px 16px 10px", display: "flex", gap: 12, alignItems: "center" }}>
-        <div style={{ width: 42, height: 42, borderRadius: 12, background: m.bg, border: `1.5px solid ${m.color}44`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-          <Ic n={m.icon} s={20} c={m.color} />
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            <span style={{ fontWeight: 800, fontSize: 15, color: C.text }}>{m.label}</span>
-            {data.aiRank && (
-              <span style={{
-                background: data.aiRank === 1 ? "#fef08a" : "rgba(124, 58, 237, 0.1)",
-                color: data.aiRank === 1 ? "#854d0e" : "#7c3aed",
-                border: `1px solid ${data.aiRank === 1 ? "#fde047" : "rgba(124, 58, 237, 0.25)"}`,
-                borderRadius: 6,
-                padding: "1px 5px",
-                fontSize: 9.5,
-                fontWeight: 800
-              }}>
-                #{data.aiRank} AI {data.aiScore ? `(${data.aiScore}%)` : ""}
-              </span>
-            )}
+          <div style={{ position: "absolute", top: 0, right: 0, background: m.color, color: "white", fontSize: 10, fontWeight: 800, padding: "4px 14px 4px 10px", borderBottomLeftRadius: 10 }}>
+            {data.tag.toUpperCase()}
           </div>
-          <div style={{ fontSize: 11, color: C.muted, marginTop: 1 }}>{m.line}</div>
-          {modeKey === "bmtc" && (
-            <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>
-              {data.all_direct && data.all_direct.length > 0 ? (
-                data.all_direct.slice(0, 6).map(rn => {
-                  const rLive = data.live_tracking?.by_route?.[rn];
-                  const hasLiveEta = rLive && rLive.approaching_count > 0 && rLive.eta_minutes != null;
-                  return (
-                    <span key={rn} style={{
-                      background: hasLiveEta ? "rgba(16, 185, 129, 0.14)" : (isVajraBus(rn) ? C.accent + "18" : m.color + "12"),
-                      color: hasLiveEta ? "#10b981" : (isVajraBus(rn) ? C.accent : m.color),
-                      border: `1px solid ${hasLiveEta ? "rgba(16, 185, 129, 0.45)" : (isVajraBus(rn) ? C.accent : m.color) + "33"}`,
-                      borderRadius: 5, padding: "2px 6px", fontSize: 10, fontWeight: 700,
-                      display: "inline-flex", alignItems: "center", gap: 4,
-                    }}>
-                      {hasLiveEta && <span style={{ width: 5, height: 5, borderRadius: "50%", background: "#10b981" }} />}
-                      <span>{rn}</span>
-                      {hasLiveEta && <span style={{ fontWeight: 800 }}>· {rLive.eta_minutes}m</span>}
-                    </span>
-                  );
-                })
-              ) : data.segments && data.segments.length > 0 ? (
-                data.segments.map((seg, sidx) => (
-                  <span key={sidx} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-                    <span style={{
-                      background: isVajraBus(seg.route) ? C.accent + "18" : m.color + "12",
-                      color: isVajraBus(seg.route) ? C.accent : m.color,
-                      border: `1px solid ${isVajraBus(seg.route) ? C.accent : m.color}33`,
-                      borderRadius: 4, padding: "2px 6px", fontSize: 10, fontWeight: 700,
-                    }}>{seg.route}</span>
-                    {sidx < data.segments.length - 1 && <span style={{ color: C.muted, fontSize: 10, fontWeight: 700 }}>→</span>}
-                  </span>
-                ))
-              ) : null}
+        )}
+
+        {/* Header */}
+        <div style={{ padding: "16px 16px 10px", display: "flex", gap: 12, alignItems: "center" }}>
+          <div style={{ width: 42, height: 42, borderRadius: 12, background: m.bg, border: `1.5px solid ${m.color}44`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+            <Ic n={m.icon} s={20} c={m.color} />
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <span style={{ fontWeight: 800, fontSize: 15, color: C.text }}>{m.label}</span>
+              {data.aiRank && (
+                <span style={{
+                  background: data.aiRank === 1 ? "#fef08a" : "rgba(124, 58, 237, 0.1)",
+                  color: data.aiRank === 1 ? "#854d0e" : "#7c3aed",
+                  border: `1px solid ${data.aiRank === 1 ? "#fde047" : "rgba(124, 58, 237, 0.25)"}`,
+                  borderRadius: 6,
+                  padding: "1px 5px",
+                  fontSize: 9.5,
+                  fontWeight: 800
+                }}>
+                  #{data.aiRank} AI {data.aiScore ? `(${data.aiScore}%)` : ""}
+                </span>
+              )}
             </div>
-          )}
-          {modeKey === "bmtc" && onOpenSeeAllBuses && (
-            <div style={{ marginTop: 8 }}>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenSeeAllBuses();
-                }}
-                style={{
-                  background: "rgba(245, 158, 11, 0.12)",
-                  border: "1px solid rgba(245, 158, 11, 0.35)",
-                  color: "#f59e0b",
-                  borderRadius: 8,
-                  padding: "5px 10px",
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                  fontFamily: "inherit"
-                }}
-              >
-                <Ic n="list" s={13} c="#f59e0b" />
-                <span>
+            <div style={{ fontSize: 11, color: C.muted, marginTop: 1 }}>{m.line}</div>
+            {modeKey === "bmtc" && (
+              <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 6 }}>
+                {data.all_direct && data.all_direct.length > 0 ? (
+                  data.all_direct.slice(0, 6).map(rn => {
+                    const rLive = data.live_tracking?.by_route?.[rn];
+                    const hasLiveEta = rLive && rLive.approaching_count > 0 && rLive.eta_minutes != null;
+                    return (
+                      <span key={rn} style={{
+                        background: hasLiveEta ? "rgba(16, 185, 129, 0.14)" : (isVajraBus(rn) ? C.accent + "18" : m.color + "12"),
+                        color: hasLiveEta ? "#10b981" : (isVajraBus(rn) ? C.accent : m.color),
+                        border: `1px solid ${hasLiveEta ? "rgba(16, 185, 129, 0.45)" : (isVajraBus(rn) ? C.accent : m.color) + "33"}`,
+                        borderRadius: 5, padding: "2px 6px", fontSize: 10, fontWeight: 700,
+                        display: "inline-flex", alignItems: "center", gap: 4,
+                      }}>
+                        {hasLiveEta && <span style={{ width: 5, height: 5, borderRadius: "50%", background: "#10b981" }} />}
+                        <span>{rn}</span>
+                        {hasLiveEta && <span style={{ fontWeight: 800 }}>· {rLive.eta_minutes}m</span>}
+                      </span>
+                    );
+                  })
+                ) : data.segments && data.segments.length > 0 ? (
+                  data.segments.map((seg, sidx) => (
+                    <span key={sidx} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                      <span style={{
+                        background: isVajraBus(seg.route) ? C.accent + "18" : m.color + "12",
+                        color: isVajraBus(seg.route) ? C.accent : m.color,
+                        border: `1px solid ${isVajraBus(seg.route) ? C.accent : m.color}33`,
+                        borderRadius: 4, padding: "2px 6px", fontSize: 10, fontWeight: 700,
+                      }}>{seg.route}</span>
+                      {sidx < data.segments.length - 1 && <span style={{ color: C.muted, fontSize: 10, fontWeight: 700 }}>→</span>}
+                    </span>
+                  ))
+                ) : null}
+              </div>
+            )}
+            {modeKey === "bmtc" && onOpenSeeAllBuses && (
+              <div style={{ marginTop: 8 }}>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenSeeAllBuses();
+                  }}
+                  style={{
+                    background: "rgba(245, 158, 11, 0.12)",
+                    border: "1px solid rgba(245, 158, 11, 0.35)",
+                    color: "#f59e0b",
+                    borderRadius: 8,
+                    padding: "5px 10px",
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                    fontFamily: "inherit"
+                  }}
+                >
+                  <Ic n="list" s={13} c="#f59e0b" />
+                  <span>
                     See All Buses ({(data.all_direct_count ?? data.all_direct?.length ?? 0) + (data.all_transfers_count || 0) || "Available"}) →
                   </span>
-              </button>
-            </div>
-          )}
-        </div>
-        <div style={{ textAlign: "right", flexShrink: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 18, color: m.color }}>
-            {modeKey === "cab"
-              ? data.cost_max && data.cost_max > data.cost
-                ? `Est. ₹${data.cost} – ₹${data.cost_max}`
-                : `Est. ₹${data.cost}`
-              : data.cost === 0 && modeKey === "walk"
-                ? "₹0 (Free)"
-                : `₹${data.cost}`}
-          </div>
-          <div style={{ fontSize: 11, color: C.muted }}>{realDuration} min</div>
-          {(data.passengers || 1) > 1 && data.cost > 0 && modeKey !== "walk" && (
-            <div style={{ fontSize: 10, fontWeight: 700, color: "#10b981", marginTop: 1 }}>
-              ~₹{data.per_person_cost || Math.max(1, Math.round(data.cost / data.passengers))}/person ({data.passengers} pax)
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Live BMTC Bus Radar & Nearest Approaching Bus Recommendation (Detail Page) */}
-      {isDetailView && modeKey === "bmtc" && data.live_tracking && (() => {
-        const lt = data.live_tracking;
-        const rec = lt.nearest_approaching_bus;
-        const approachingBuses = (lt.live_buses || []).filter(b => b.direction_status === "approaching");
-        const recRoute = rec?.matched_plan_route || rec?.route_short_name || data.route;
-        const isApproaching = rec && rec.direction_status === "approaching";
-
-        return (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              margin: "0 14px 10px",
-              borderRadius: 12,
-              padding: "10px 12px",
-              background: isApproaching
-                ? "linear-gradient(135deg, rgba(16, 185, 129, 0.13), rgba(59, 130, 246, 0.06))"
-                : "rgba(148, 163, 184, 0.08)",
-              border: `1.5px solid ${isApproaching ? "rgba(16, 185, 129, 0.42)" : C.border2}`,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                <span style={{
-                  width: 8, height: 8, borderRadius: "50%",
-                  background: isApproaching ? "#10b981" : "#94a3b8",
-                  boxShadow: isApproaching ? "0 0 0 4px rgba(16, 185, 129, 0.22)" : "none",
-                  animation: isApproaching ? "livePulse 1.6s infinite" : "none",
-                  flexShrink: 0,
-                }} />
-                <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: "0.05em", color: isApproaching ? "#10b981" : C.muted }}>
-                  {isApproaching ? "LIVE BUS RADAR · NEAREST APPROACHING" : "LIVE BUS RADAR"}
-                </span>
+                </button>
               </div>
-              {lt.feed_age_sec != null && (
-                <span style={{ fontSize: 9.5, fontWeight: 700, color: C.muted }}>
-                  GTFS-RT · {lt.feed_age_sec <= 60 ? `${lt.feed_age_sec}s ago` : `${Math.round(lt.feed_age_sec / 60)}m ago`}
-                </span>
-              )}
+            )}
+          </div>
+          <div style={{ textAlign: "right", flexShrink: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 18, color: m.color }}>
+              {modeKey === "cab"
+                ? data.cost_max && data.cost_max > data.cost
+                  ? `Est. ₹${data.cost} – ₹${data.cost_max}`
+                  : `Est. ₹${data.cost}`
+                : data.cost === 0 && modeKey === "walk"
+                  ? "₹0 (Free)"
+                  : `₹${data.cost}`}
             </div>
+            <div style={{ fontSize: 11, color: C.muted }}>{realDuration} min</div>
+            {(data.passengers || 1) > 1 && data.cost > 0 && modeKey !== "walk" && (
+              <div style={{ fontSize: 10, fontWeight: 700, color: "#10b981", marginTop: 1 }}>
+                ~₹{data.per_person_cost || Math.max(1, Math.round(data.cost / data.passengers))}/person ({data.passengers} pax)
+              </div>
+            )}
+          </div>
+        </div>
 
-            {rec ? (
-              <div style={{ marginTop: 6, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    <span style={{
-                      background: isApproaching ? "#10b981" : "#64748b",
-                      color: "#fff", borderRadius: 6, padding: "2px 7px", fontSize: 11, fontWeight: 800,
-                    }}>{recRoute}</span>
-                    {rec.vehicle_label && (
-                      <span style={{ fontSize: 11, fontWeight: 700, color: C.text, background: C.surface, border: `1px solid ${C.border2}`, borderRadius: 5, padding: "1px 6px" }}>
-                        🚌 {rec.vehicle_label}
-                      </span>
-                    )}
-                    <span style={{ fontSize: 12.5, fontWeight: 900, color: isApproaching ? "#10b981" : C.muted }}>
-                      {isApproaching && rec.eta_minutes != null
-                        ? (rec.eta_minutes <= 1 ? "Arriving now" : `${rec.eta_minutes} min away`)
-                        : (rec.direction_status === "passed_boarding" ? "Last bus passed stop" : "En route")}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>
-                    {rec.stops_away != null ? `${rec.stops_away} stops away` : (rec.distance_to_board_km != null ? `${rec.distance_to_board_km} km away` : "")}
-                    {rec.current_stop_name ? ` · Near ${rec.current_stop_name}` : ""}
-                    {rec.speed_kmh ? ` · ${rec.speed_kmh} km/h` : ""}
-                  </div>
+        {/* Live BMTC Bus Radar & Nearest Approaching Bus Recommendation (Detail Page) */}
+        {isDetailView && modeKey === "bmtc" && data.live_tracking && (() => {
+          const lt = data.live_tracking;
+          const rec = lt.nearest_approaching_bus;
+          const approachingBuses = (lt.live_buses || []).filter(b => b.direction_status === "approaching");
+          const recRoute = rec?.matched_plan_route || rec?.route_short_name || data.route;
+          const isApproaching = rec && rec.direction_status === "approaching";
+
+          return (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                margin: "0 14px 10px",
+                borderRadius: 12,
+                padding: "10px 12px",
+                background: isApproaching
+                  ? "linear-gradient(135deg, rgba(16, 185, 129, 0.13), rgba(59, 130, 246, 0.06))"
+                  : "rgba(148, 163, 184, 0.08)",
+                border: `1.5px solid ${isApproaching ? "rgba(16, 185, 129, 0.42)" : C.border2}`,
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                  <span style={{
+                    width: 8, height: 8, borderRadius: "50%",
+                    background: isApproaching ? "#10b981" : "#94a3b8",
+                    boxShadow: isApproaching ? "0 0 0 4px rgba(16, 185, 129, 0.22)" : "none",
+                    animation: isApproaching ? "livePulse 1.6s infinite" : "none",
+                    flexShrink: 0,
+                  }} />
+                  <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: "0.05em", color: isApproaching ? "#10b981" : C.muted }}>
+                    {isApproaching ? "LIVE BUS RADAR · NEAREST APPROACHING" : "LIVE BUS RADAR"}
+                  </span>
                 </div>
-                {isApproaching && recRoute && recRoute !== data.route && onQuickSwitchBus && (
-                  <button
-                    onClick={() => onQuickSwitchBus(recRoute)}
-                    style={{
-                      background: "#10b981", color: "#fff", border: "none", borderRadius: 7,
-                      padding: "5px 10px", fontSize: 10.5, fontWeight: 800, cursor: "pointer", fontFamily: "inherit",
-                    }}
-                  >
-                    Board {recRoute} ✓
-                  </button>
+                {lt.feed_age_sec != null && (
+                  <span style={{ fontSize: 9.5, fontWeight: 700, color: C.muted }}>
+                    GTFS-RT · {lt.feed_age_sec <= 60 ? `${lt.feed_age_sec}s ago` : `${Math.round(lt.feed_age_sec / 60)}m ago`}
+                  </span>
                 )}
               </div>
-            ) : (
-              <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>
-                No active GPS telemetry on this route right now — showing scheduled arrival estimate.
-              </div>
-            )}
 
-            {approachingBuses.length > 1 && (
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 7, paddingTop: 6, borderTop: `1px dashed ${C.border2}` }}>
-                <span style={{ fontSize: 10, color: C.muted, fontWeight: 700 }}>Next live:</span>
-                {approachingBuses.slice(1, 3).map((b, bi) => (
-                  <span key={bi} style={{ fontSize: 10, color: C.text, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 5, padding: "1px 6px", fontWeight: 600 }}>
-                    {b.route_short_name} ({b.vehicle_label}) · {b.eta_minutes != null ? `${b.eta_minutes}m` : "Live"}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })()}
+              {rec ? (
+                <div style={{ marginTop: 6, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <span style={{
+                        background: isApproaching ? "#10b981" : "#64748b",
+                        color: "#fff", borderRadius: 6, padding: "2px 7px", fontSize: 11, fontWeight: 800,
+                      }}>{recRoute}</span>
+                      {rec.vehicle_label && (
+                        <span style={{ fontSize: 11, fontWeight: 700, color: C.text, background: C.surface, border: `1px solid ${C.border2}`, borderRadius: 5, padding: "1px 6px" }}>
+                          🚌 {rec.vehicle_label}
+                        </span>
+                      )}
+                      <span style={{ fontSize: 12.5, fontWeight: 900, color: isApproaching ? "#10b981" : C.muted }}>
+                        {isApproaching && rec.eta_minutes != null
+                          ? (rec.eta_minutes <= 1 ? "Arriving now" : `${rec.eta_minutes} min away`)
+                          : (rec.direction_status === "passed_boarding" ? "Last bus passed stop" : "En route")}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>
+                      {rec.stops_away != null ? `${rec.stops_away} stops away` : (rec.distance_to_board_km != null ? `${rec.distance_to_board_km} km away` : "")}
+                      {rec.current_stop_name ? ` · Near ${rec.current_stop_name}` : ""}
+                      {rec.speed_kmh ? ` · ${rec.speed_kmh} km/h` : ""}
+                    </div>
+                  </div>
+                  {isApproaching && recRoute && recRoute !== data.route && onQuickSwitchBus && (
+                    <button
+                      onClick={() => onQuickSwitchBus(recRoute)}
+                      style={{
+                        background: "#10b981", color: "#fff", border: "none", borderRadius: 7,
+                        padding: "5px 10px", fontSize: 10.5, fontWeight: 800, cursor: "pointer", fontFamily: "inherit",
+                      }}
+                    >
+                      Board {recRoute} ✓
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>
+                  No active GPS telemetry on this route right now — showing scheduled arrival estimate.
+                </div>
+              )}
 
-      {/* Compact one-line summary for overview cards */}
-      {!isDetailView && (
-        <div style={{ margin: "0 14px 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", fontSize: 11.5, color: C.muted }}>
-          <span>{data.transfers} transfer{data.transfers !== 1 ? "s" : ""} · {data.distance} km · {data.departure} → {data.arrival}</span>
-          {modeKey === "bmtc" && data.frequency && (
-            <span style={{ color: "#10b981", fontWeight: 700 }}>{data.frequency}</span>
-          )}
-        </div>
-      )}
-
-      {/* Stats strip (Detail Page) */}
-      {isDetailView && (
-      <div style={{ margin: "0 14px 14px", background: C.surface, borderRadius: 10, padding: "10px 14px", display: "flex", flexWrap: "wrap" }}>
-        {[
-          { icon: "clock", val: `${realDuration} min` },
-          { icon: "transfer", val: `${data.transfers} transfer${data.transfers !== 1 ? "s" : ""}` },
-          { icon: "mappin", val: `${data.distance} km` },
-          { icon: "now", val: `${data.departure} → ${data.arrival}${data.waiting_time !== undefined && data.waiting_time !== null ? ` (${data.waiting_time}m wait)` : ""}` },
-        ].map((s, i) => (
-          <div key={i} style={{ flex: "1 1 50%", display: "flex", alignItems: "center", gap: 5, padding: "3px 0" }}>
-            <Ic n={s.icon} s={11} c={C.muted} />
-            <span style={{ fontSize: 12, color: C.text }}>{s.val}</span>
-          </div>
-        ))}
-      </div>
-      )}
-
-      {/* Short-Distance BMTC Recommendation Advisory (Detail Page) */}
-      {isDetailView && modeKey === "bmtc" && (data.distance < 1.0 || data.short_distance_info) && (() => {
-        const info = data.short_distance_info || {};
-        const distKm = data.distance || info.distance_km || 0.7;
-        const walkMins = info.walking_time_mins || Math.round((distKm / 5.0) * 60.0);
-        const avail = info.availability || (data.all_direct && data.all_direct.length >= 3 ? "HIGH" : (data.all_direct && data.all_direct.length === 2 ? "MEDIUM" : (data.all_direct && data.all_direct.length === 1 ? "LOW" : "NONE")));
-        const recom = info.recommendation || (avail === "HIGH" ? "bmtc" : avail === "MEDIUM" ? "both" : "walk");
-
-        const availBg = avail === "HIGH" ? "rgba(16, 185, 129, 0.15)" : avail === "MEDIUM" ? "rgba(245, 158, 11, 0.15)" : "rgba(239, 68, 68, 0.15)";
-        const availColor = avail === "HIGH" ? "#10b981" : avail === "MEDIUM" ? "#f59e0b" : "#ef4444";
-
-        return (
-          <div style={{
-            margin: "0 14px 14px",
-            padding: "14px",
-            borderRadius: 12,
-            background: avail === "HIGH" ? "rgba(16, 185, 129, 0.08)" : avail === "MEDIUM" ? "rgba(245, 158, 11, 0.08)" : "rgba(239, 68, 68, 0.08)",
-            border: `1.5px solid ${availColor}44`,
-            display: "flex",
-            flexDirection: "column",
-            gap: 10
-          }}>
-            {/* Header */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
-              <div style={{ fontSize: 13, fontWeight: 800, color: C.text }}>
-                {info.title || (avail === "HIGH" ? "🚌 BMTC is available frequently" : avail === "MEDIUM" ? "🚌 BMTC is available" : "🚶 Short-distance trip")}
-              </div>
-              <span style={{
-                fontSize: 10,
-                fontWeight: 800,
-                padding: "3px 8px",
-                borderRadius: 6,
-                background: availBg,
-                color: availColor,
-                border: `1px solid ${availColor}66`,
-                letterSpacing: "0.03em"
-              }}>
-                BUS AVAILABILITY: {avail}
-              </span>
-            </div>
-
-            {/* Walking Time Calculation */}
-            <div style={{ fontSize: 12, color: C.text, display: "flex", alignItems: "center", gap: 6, background: C.card + "aa", padding: "8px 10px", borderRadius: 8, border: `1px solid ${C.border}` }}>
-              <span>🚶</span>
-              <span>Walking may take approximately <strong>{walkMins} minutes</strong> ({distKm} km at 5 km/h).</span>
-            </div>
-
-            {/* Bus Availability Info / Message */}
-            <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.4 }}>
-              {info.message || (avail === "HIGH"
-                ? `Although the destination is nearby (${distKm} km), multiple BMTC buses are available from your nearby stop. Taking the bus may be convenient.`
-                : avail === "MEDIUM"
-                ? `The destination is close (${distKm} km) and walking may take approximately ${walkMins} minutes. A BMTC bus is available, but you may need to wait.`
-                : avail === "LOW"
-                ? `The destination is only ${distKm} km away. BMTC availability is low at your nearby stop. You may need to wait longer for a bus.`
-                : `Your destination is only ${distKm} km away. No suitable BMTC service was found near your current location.`
+              {approachingBuses.length > 1 && (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 7, paddingTop: 6, borderTop: `1px dashed ${C.border2}` }}>
+                  <span style={{ fontSize: 10, color: C.muted, fontWeight: 700 }}>Next live:</span>
+                  {approachingBuses.slice(1, 3).map((b, bi) => (
+                    <span key={bi} style={{ fontSize: 10, color: C.text, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 5, padding: "1px 6px", fontWeight: 600 }}>
+                      {b.route_short_name} ({b.vehicle_label}) · {b.eta_minutes != null ? `${b.eta_minutes}m` : "Live"}
+                    </span>
+                  ))}
+                </div>
               )}
             </div>
+          );
+        })()}
 
-            {/* Recommendation Box */}
+        {/* Compact one-line summary for overview cards */}
+        {!isDetailView && (
+          <div style={{ margin: "0 14px 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", fontSize: 11.5, color: C.muted }}>
+            <span>{data.transfers} transfer{data.transfers !== 1 ? "s" : ""} · {data.distance} km · {data.departure} → {data.arrival}</span>
+            {modeKey === "bmtc" && data.frequency && (
+              <span style={{ color: "#10b981", fontWeight: 700 }}>{data.frequency}</span>
+            )}
+          </div>
+        )}
+
+        {/* Stats strip (Detail Page) */}
+        {isDetailView && (
+          <div style={{ margin: "0 14px 14px", background: C.surface, borderRadius: 10, padding: "10px 14px", display: "flex", flexWrap: "wrap" }}>
+            {[
+              { icon: "clock", val: `${realDuration} min` },
+              { icon: "transfer", val: `${data.transfers} transfer${data.transfers !== 1 ? "s" : ""}` },
+              { icon: "mappin", val: `${data.distance} km` },
+              { icon: "now", val: `${data.departure} → ${data.arrival}${data.waiting_time !== undefined && data.waiting_time !== null ? ` (${data.waiting_time}m wait)` : ""}` },
+            ].map((s, i) => (
+              <div key={i} style={{ flex: "1 1 50%", display: "flex", alignItems: "center", gap: 5, padding: "3px 0" }}>
+                <Ic n={s.icon} s={11} c={C.muted} />
+                <span style={{ fontSize: 12, color: C.text }}>{s.val}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Short-Distance BMTC Recommendation Advisory (Detail Page) */}
+        {isDetailView && modeKey === "bmtc" && (data.distance < 1.0 || data.short_distance_info) && (() => {
+          const info = data.short_distance_info || {};
+          const distKm = data.distance || info.distance_km || 0.7;
+          const walkMins = info.walking_time_mins || Math.round((distKm / 5.0) * 60.0);
+          const avail = info.availability || (data.all_direct && data.all_direct.length >= 3 ? "HIGH" : (data.all_direct && data.all_direct.length === 2 ? "MEDIUM" : (data.all_direct && data.all_direct.length === 1 ? "LOW" : "NONE")));
+          const recom = info.recommendation || (avail === "HIGH" ? "bmtc" : avail === "MEDIUM" ? "both" : "walk");
+
+          const availBg = avail === "HIGH" ? "rgba(16, 185, 129, 0.15)" : avail === "MEDIUM" ? "rgba(245, 158, 11, 0.15)" : "rgba(239, 68, 68, 0.15)";
+          const availColor = avail === "HIGH" ? "#10b981" : avail === "MEDIUM" ? "#f59e0b" : "#ef4444";
+
+          return (
             <div style={{
-              padding: "9px 12px",
-              borderRadius: 8,
-              background: recom === "bmtc" ? "rgba(16, 185, 129, 0.15)" : recom === "both" ? "rgba(245, 158, 11, 0.15)" : "rgba(59, 130, 246, 0.15)",
-              color: recom === "bmtc" ? "#10b981" : recom === "both" ? "#f59e0b" : "#3b82f6",
-              fontWeight: 800,
-              fontSize: 12,
+              margin: "0 14px 14px",
+              padding: "14px",
+              borderRadius: 12,
+              background: avail === "HIGH" ? "rgba(16, 185, 129, 0.08)" : avail === "MEDIUM" ? "rgba(245, 158, 11, 0.08)" : "rgba(239, 68, 68, 0.08)",
+              border: `1.5px solid ${availColor}44`,
               display: "flex",
-              alignItems: "center",
-              gap: 6,
-              border: `1px solid ${recom === "bmtc" ? "#10b98144" : recom === "both" ? "#f59e0b44" : "#3b82f644"}`
+              flexDirection: "column",
+              gap: 10
             }}>
-              <span>💡</span>
-              <span>{info.recommendation_text || (recom === "bmtc" ? "BMTC recommended" : recom === "both" ? "Both options available (BMTC or Walk)" : "Walking may be more convenient for this short trip")}</span>
+              {/* Header */}
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+                <div style={{ fontSize: 13, fontWeight: 800, color: C.text }}>
+                  {info.title || (avail === "HIGH" ? "🚌 BMTC is available frequently" : avail === "MEDIUM" ? "🚌 BMTC is available" : "🚶 Short-distance trip")}
+                </div>
+                <span style={{
+                  fontSize: 10,
+                  fontWeight: 800,
+                  padding: "3px 8px",
+                  borderRadius: 6,
+                  background: availBg,
+                  color: availColor,
+                  border: `1px solid ${availColor}66`,
+                  letterSpacing: "0.03em"
+                }}>
+                  BUS AVAILABILITY: {avail}
+                </span>
+              </div>
+
+              {/* Walking Time Calculation */}
+              <div style={{ fontSize: 12, color: C.text, display: "flex", alignItems: "center", gap: 6, background: C.card + "aa", padding: "8px 10px", borderRadius: 8, border: `1px solid ${C.border}` }}>
+                <span>🚶</span>
+                <span>Walking may take approximately <strong>{walkMins} minutes</strong> ({distKm} km at 5 km/h).</span>
+              </div>
+
+              {/* Bus Availability Info / Message */}
+              <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.4 }}>
+                {info.message || (avail === "HIGH"
+                  ? `Although the destination is nearby (${distKm} km), multiple BMTC buses are available from your nearby stop. Taking the bus may be convenient.`
+                  : avail === "MEDIUM"
+                    ? `The destination is close (${distKm} km) and walking may take approximately ${walkMins} minutes. A BMTC bus is available, but you may need to wait.`
+                    : avail === "LOW"
+                      ? `The destination is only ${distKm} km away. BMTC availability is low at your nearby stop. You may need to wait longer for a bus.`
+                      : `Your destination is only ${distKm} km away. No suitable BMTC service was found near your current location.`
+                )}
+              </div>
+
+              {/* Recommendation Box */}
+              <div style={{
+                padding: "9px 12px",
+                borderRadius: 8,
+                background: recom === "bmtc" ? "rgba(16, 185, 129, 0.15)" : recom === "both" ? "rgba(245, 158, 11, 0.15)" : "rgba(59, 130, 246, 0.15)",
+                color: recom === "bmtc" ? "#10b981" : recom === "both" ? "#f59e0b" : "#3b82f6",
+                fontWeight: 800,
+                fontSize: 12,
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                border: `1px solid ${recom === "bmtc" ? "#10b98144" : recom === "both" ? "#f59e0b44" : "#3b82f644"}`
+              }}>
+                <span>💡</span>
+                <span>{info.recommendation_text || (recom === "bmtc" ? "BMTC recommended" : recom === "both" ? "Both options available (BMTC or Walk)" : "Walking may be more convenient for this short trip")}</span>
+              </div>
+
+              {/* Data Source Disclaimer */}
+              <div style={{ fontSize: 10, color: C.muted, opacity: 0.7, textAlign: "right", fontStyle: "italic" }}>
+                {info.data_source_note || "Based on available route/service data"}
+              </div>
             </div>
+          );
+        })()}
 
-            {/* Data Source Disclaimer */}
-            <div style={{ fontSize: 10, color: C.muted, opacity: 0.7, textAlign: "right", fontStyle: "italic" }}>
-              {info.data_source_note || "Based on available route/service data"}
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* Cab Short-Distance Warning (Detail Page) */}
-      {isDetailView && modeKey === "cab" && (data.distance < 1.0 || data.is_short_distance) && (
-        <div style={{
-          margin: "0 14px 14px",
-          padding: "12px 14px",
-          borderRadius: 10,
-          background: "rgba(245, 158, 11, 0.12)",
-          border: "1.5px solid rgba(245, 158, 11, 0.4)",
-          color: "#f59e0b"
-        }}>
-          <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 4, display: "flex", alignItems: "center", gap: 6 }}>
-            <span>⚠️</span> <span>Short-distance trip</span>
-          </div>
-          <div style={{ fontSize: 12, color: C.text, opacity: 0.9, lineHeight: 1.4 }}>
-            {data.short_distance_warning || "The distance is very short. Some drivers may be less likely to accept the request. Consider offering a tip if appropriate."}
-          </div>
-        </div>
-      )}
-
-      {/* Cab options section - only visible on cab detail page */}
-      {(() => {
-        if (!isDetailView || modeKey !== "cab" || !isSelected || !data.all_estimates) return null;
-
-        const getVehicleCategory = (est) => {
-          const key = (est.vehicle_key || "").toLowerCase();
-          const name = (est.vehicle_name || "").toLowerCase();
-          // Special service types — check flags first (highest priority)
-          if (est.parcel || est.vtype === "parcel" || key.includes("parcel")) return "parcel";
-          if (est.rental || est.vtype === "rental" || key.includes("hourly") || key.includes("rental")) return "rental";
-          if (est.pet || est.vtype === "pet") return "pet";
-          if (est.book_any || est.vtype === "book_any" || name === "book any") return "book_any";
-          // Transport types
-          if (key.includes("auto") || name.includes("auto")) return "auto";
-          if (est.vtype === "scooty" || key.includes("scooty") || name.includes("scooty")) return "scooty";
-          if (est.saver || est.vtype === "saver" || key.includes("saver")) return "saver";
-          if (key.includes("bike") || name.includes("bike") || key.includes("moto") || name.includes("moto")) return "bike";
-          if (est.vtype === "priority" || key.includes("priority")) return "priority";
-          if (est.black || est.vtype === "black") return "black";
-          if (
-            key.includes("ac_cab") || name.includes("cab (ac)") ||
-            key.includes("premier") || name.includes("premier") ||
-            key.includes("prime") || name.includes("prime") ||
-            key.includes("prime_plus") || name.includes("prime plus") ||
-            key.includes("green") || name.includes("green") ||
-            key.includes("lux") || name.includes("lux") ||
-            key.includes("sedan") || name.includes("sedan") ||
-            key.includes("go_ac") || name.includes("go ac") ||
-            name.includes("ac cab") || name.includes("ac,")
-          ) return "ac_cab";
-          if (key.includes("xl") || name.includes("xl") || key.includes("suv") || name.includes("suv")) return "other";
-          return "cab";
-        };
-
-        const PROVIDER_STYLES = {
-          namma_yatri: { bg: "#eab308", text: "#000", label: "Namma Yatri" },
-          uber: { bg: "#111827", text: "#fff", label: "Uber" },
-          ola: { bg: "#84cc16", text: "#000", label: "Ola" },
-          rapido: { bg: "#ea580c", text: "#fff", label: "Rapido" },
-        };
-
-        // Special badge config for all vehicle types
-        const SPECIAL_BADGES = {
-          parcel: { label: "PARCEL", color: "#f59e0b", icon: "📦" },
-          rental: { label: "HOURLY", color: "#8b5cf6", icon: "⏱️" },
-          priority: { label: "PRIORITY", color: "#06b6d4", icon: "⚡" },
-          pet: { label: "PET", color: "#f472b6", icon: "🐾" },
-          saver: { label: "SAVER", color: "#22c55e", icon: "💰" },
-          black: { label: "BLACK", color: "#a3a3a3", icon: "💎" },
-          scooty: { label: "SCOOTY", color: "#fb923c", icon: "🛵" },
-          book_any: { label: "BOOK ANY", color: "#eab308", icon: "⚡🚗" },
-        };
-
-        const paxCount = Number(data.passengers || 1);
-        const categories = [
-          { id: "all", label: "All Types", icon: "🌐" },
-          { id: "auto", label: "Auto", icon: "🛺" },
-          { id: "book_any", label: "Book Any", icon: "⚡🚗" },
-          { id: "cab", label: "Cab", icon: "🚗" },
-          { id: "ac_cab", label: "AC Cab", icon: "❄️" },
-          ...(paxCount <= 1 ? [
-            { id: "bike", label: "Bike", icon: "🏍️" },
-            { id: "scooty", label: "Scooty", icon: "🛵" },
-          ] : []),
-          { id: "priority", label: "Priority", icon: "⚡" },
-          { id: "black", label: "Black", icon: "💎" },
-          { id: "pet", label: "Pet", icon: "🐾" },
-          { id: "saver", label: "Saver", icon: "💰" },
-          { id: "rental", label: "Hourly", icon: "⏱️" },
-          { id: "parcel", label: "Parcel", icon: "📦" },
-          { id: "other", label: "Other", icon: "🚙" },
-        ];
-
-        const providerOptions = [
-          { id: "all", label: "All Providers", icon: "🌐", color: m.color },
-          { id: "namma_yatri", label: "Namma Yatri", icon: "🛺", color: "#eab308" },
-          { id: "ola", label: "Ola", icon: "🚗", color: "#84cc16" },
-          { id: "uber", label: "Uber", icon: "🚗", color: "#e2e8f0" },
-          { id: "rapido", label: "Rapido", icon: "🏍️", color: "#ea580c" },
-        ];
-
-        const filteredEsts = data.all_estimates.filter(est => {
-          const matchesType = cabFilter === "all" || getVehicleCategory(est) === cabFilter;
-          const matchesProvider = cabProviderFilter === "all" || est.provider_key === cabProviderFilter;
-          return matchesType && matchesProvider;
-        });
-
-        return (
-          <div onClick={e => e.stopPropagation()} style={{
-            padding: "14px 18px",
-            borderTop: `1px solid ${C.border}`,
-            background: C.bg + "55",
+        {/* Cab Short-Distance Warning (Detail Page) */}
+        {isDetailView && modeKey === "cab" && (data.distance < 1.0 || data.is_short_distance) && (
+          <div style={{
+            margin: "0 14px 14px",
+            padding: "12px 14px",
+            borderRadius: 10,
+            background: "rgba(245, 158, 11, 0.12)",
+            border: "1.5px solid rgba(245, 158, 11, 0.4)",
+            color: "#f59e0b"
           }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 6, letterSpacing: "0.05em" }}>
-              AVAILABLE VEHICLES & PROVIDERS
+            <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 4, display: "flex", alignItems: "center", gap: 6 }}>
+              <span>⚠️</span> <span>Short-distance trip</span>
             </div>
-            <div style={{ fontSize: 11, color: C.yellow, background: C.yellow + "14", padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.yellow}33`, marginBottom: 10 }}>
-              ℹ️ Estimated fare — Actual pricing may vary based on demand. Check official app for exact fare.
+            <div style={{ fontSize: 12, color: C.text, opacity: 0.9, lineHeight: 1.4 }}>
+              {data.short_distance_warning || "The distance is very short. Some drivers may be less likely to accept the request. Consider offering a tip if appropriate."}
             </div>
+          </div>
+        )}
+
+        {/* Cab options section - only visible on cab detail page */}
+        {(() => {
+          if (!isDetailView || modeKey !== "cab" || !isSelected || !data.all_estimates) return null;
+
+          const getVehicleCategory = (est) => {
+            const key = (est.vehicle_key || "").toLowerCase();
+            const name = (est.vehicle_name || "").toLowerCase();
+            // Special service types — check flags first (highest priority)
+            if (est.parcel || est.vtype === "parcel" || key.includes("parcel")) return "parcel";
+            if (est.rental || est.vtype === "rental" || key.includes("hourly") || key.includes("rental")) return "rental";
+            if (est.pet || est.vtype === "pet") return "pet";
+            if (est.book_any || est.vtype === "book_any" || name === "book any") return "book_any";
+            // Transport types
+            if (key.includes("auto") || name.includes("auto")) return "auto";
+            if (est.vtype === "scooty" || key.includes("scooty") || name.includes("scooty")) return "scooty";
+            if (est.saver || est.vtype === "saver" || key.includes("saver")) return "saver";
+            if (key.includes("bike") || name.includes("bike") || key.includes("moto") || name.includes("moto")) return "bike";
+            if (est.vtype === "priority" || key.includes("priority")) return "priority";
+            if (est.black || est.vtype === "black") return "black";
+            if (
+              key.includes("ac_cab") || name.includes("cab (ac)") ||
+              key.includes("premier") || name.includes("premier") ||
+              key.includes("prime") || name.includes("prime") ||
+              key.includes("prime_plus") || name.includes("prime plus") ||
+              key.includes("green") || name.includes("green") ||
+              key.includes("lux") || name.includes("lux") ||
+              key.includes("sedan") || name.includes("sedan") ||
+              key.includes("go_ac") || name.includes("go ac") ||
+              name.includes("ac cab") || name.includes("ac,")
+            ) return "ac_cab";
+            if (key.includes("xl") || name.includes("xl") || key.includes("suv") || name.includes("suv")) return "other";
+            return "cab";
+          };
+
+          const PROVIDER_STYLES = {
+            namma_yatri: { bg: "#eab308", text: "#000", label: "Namma Yatri" },
+            uber: { bg: "#111827", text: "#fff", label: "Uber" },
+            ola: { bg: "#84cc16", text: "#000", label: "Ola" },
+            rapido: { bg: "#ea580c", text: "#fff", label: "Rapido" },
+          };
+
+          // Special badge config for all vehicle types
+          const SPECIAL_BADGES = {
+            parcel: { label: "PARCEL", color: "#f59e0b", icon: "📦" },
+            rental: { label: "HOURLY", color: "#8b5cf6", icon: "⏱️" },
+            priority: { label: "PRIORITY", color: "#06b6d4", icon: "⚡" },
+            pet: { label: "PET", color: "#f472b6", icon: "🐾" },
+            saver: { label: "SAVER", color: "#22c55e", icon: "💰" },
+            black: { label: "BLACK", color: "#a3a3a3", icon: "💎" },
+            scooty: { label: "SCOOTY", color: "#fb923c", icon: "🛵" },
+            book_any: { label: "BOOK ANY", color: "#eab308", icon: "⚡🚗" },
+          };
+
+          const paxCount = Number(data.passengers || 1);
+          const categories = [
+            { id: "all", label: "All Types", icon: "🌐" },
+            { id: "auto", label: "Auto", icon: "🛺" },
+            { id: "book_any", label: "Book Any", icon: "⚡🚗" },
+            { id: "cab", label: "Cab", icon: "🚗" },
+            { id: "ac_cab", label: "AC Cab", icon: "❄️" },
+            ...(paxCount <= 1 ? [
+              { id: "bike", label: "Bike", icon: "🏍️" },
+              { id: "scooty", label: "Scooty", icon: "🛵" },
+            ] : []),
+            { id: "priority", label: "Priority", icon: "⚡" },
+            { id: "black", label: "Black", icon: "💎" },
+            { id: "pet", label: "Pet", icon: "🐾" },
+            { id: "saver", label: "Saver", icon: "💰" },
+            { id: "rental", label: "Hourly", icon: "⏱️" },
+            { id: "parcel", label: "Parcel", icon: "📦" },
+            { id: "other", label: "Other", icon: "🚙" },
+          ];
+
+          const providerOptions = [
+            { id: "all", label: "All Providers", icon: "🌐", color: m.color },
+            { id: "namma_yatri", label: "Namma Yatri", icon: "🛺", color: "#eab308" },
+            { id: "ola", label: "Ola", icon: "🚗", color: "#84cc16" },
+            { id: "uber", label: "Uber", icon: "🚗", color: "#e2e8f0" },
+            { id: "rapido", label: "Rapido", icon: "🏍️", color: "#ea580c" },
+          ];
+
+          const filteredEsts = data.all_estimates.filter(est => {
+            const matchesType = cabFilter === "all" || getVehicleCategory(est) === cabFilter;
+            const matchesProvider = cabProviderFilter === "all" || est.provider_key === cabProviderFilter;
+            return matchesType && matchesProvider;
+          });
+
+          return (
+            <div onClick={e => e.stopPropagation()} style={{
+              padding: "14px 18px",
+              borderTop: `1px solid ${C.border}`,
+              background: C.bg + "55",
+            }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 6, letterSpacing: "0.05em" }}>
+                AVAILABLE VEHICLES & PROVIDERS
+              </div>
+              <div style={{ fontSize: 11, color: C.yellow, background: C.yellow + "14", padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.yellow}33`, marginBottom: 10 }}>
+                ℹ️ Estimated fare — Actual pricing may vary based on demand. Check official app for exact fare.
+              </div>
 
 
-            {/* Category Filter Pills */}
-            <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 6, marginBottom: 8, scrollbarWidth: "none" }}>
-              {categories.map(cat => {
-                const count = data.all_estimates.filter(est =>
-                  (cat.id === "all" || getVehicleCategory(est) === cat.id) &&
-                  (cabProviderFilter === "all" || est.provider_key === cabProviderFilter)
-                ).length;
+              {/* Category Filter Pills */}
+              <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 6, marginBottom: 8, scrollbarWidth: "none" }}>
+                {categories.map(cat => {
+                  const count = data.all_estimates.filter(est =>
+                    (cat.id === "all" || getVehicleCategory(est) === cat.id) &&
+                    (cabProviderFilter === "all" || est.provider_key === cabProviderFilter)
+                  ).length;
 
-                if (count === 0 && cat.id !== "all") return null; // hide empty categories
+                  if (count === 0 && cat.id !== "all") return null; // hide empty categories
 
-                const isCatActive = cabFilter === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    onClick={() => setCabFilter(cat.id)}
-                    style={{
-                      background: isCatActive ? m.color + "22" : C.surface,
-                      border: `1.5px solid ${isCatActive ? m.color : C.border2}`,
-                      borderRadius: 20,
-                      padding: "6px 12px",
-                      color: isCatActive ? m.color : C.muted,
-                      fontSize: 11,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                      whiteSpace: "nowrap",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 4,
-                      transition: "all 0.15s",
-                      fontFamily: "inherit"
-                    }}
-                  >
-                    <span>{cat.icon}</span>
-                    <span>{cat.label}</span>
-                    <span style={{
-                      fontSize: 9,
-                      background: isCatActive ? m.color + "44" : C.border2,
-                      color: isCatActive ? m.color : C.muted,
-                      borderRadius: 10,
-                      padding: "1px 5px",
-                      marginLeft: 2
-                    }}>{count}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Provider Filter Pills */}
-            <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 10, marginBottom: 12, scrollbarWidth: "none" }}>
-              {providerOptions.map(prov => {
-                const count = data.all_estimates.filter(est =>
-                  (prov.id === "all" || est.provider_key === prov.id) &&
-                  (cabFilter === "all" || getVehicleCategory(est) === cabFilter)
-                ).length;
-
-                if (count === 0 && prov.id !== "all") return null;
-
-                const isProvActive = cabProviderFilter === prov.id;
-                const activeColor = prov.color;
-                return (
-                  <button
-                    key={prov.id}
-                    onClick={() => setCabProviderFilter(prov.id)}
-                    style={{
-                      background: isProvActive ? activeColor + "22" : C.surface,
-                      border: `1.5px solid ${isProvActive ? activeColor : C.border2}`,
-                      borderRadius: 20,
-                      padding: "6px 12px",
-                      color: isProvActive ? activeColor : C.muted,
-                      fontSize: 11,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                      whiteSpace: "nowrap",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 4,
-                      transition: "all 0.15s",
-                      fontFamily: "inherit"
-                    }}
-                  >
-                    <span>{prov.icon}</span>
-                    <span>{prov.label}</span>
-                    <span style={{
-                      fontSize: 9,
-                      background: isProvActive ? activeColor + "44" : C.border2,
-                      color: isProvActive ? activeColor : C.muted,
-                      borderRadius: 10,
-                      padding: "1px 5px",
-                      marginLeft: 2
-                    }}>{count}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Vehicle List */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8, maxHeight: 300, overflowY: "auto", paddingRight: 4 }}>
-              {filteredEsts.length > 0 ? (
-                filteredEsts.map((est, index) => {
-                  const isVehSelected = selectedCabVehicle &&
-                    selectedCabVehicle.provider_key === est.provider_key &&
-                    selectedCabVehicle.vehicle_key === est.vehicle_key;
-
-                  const pStyle = PROVIDER_STYLES[est.provider_key] || { bg: C.surface, text: C.text, label: est.provider };
-
-                  const isUnavailable = est.is_vehicle_available === false;
-                  const vcat = getVehicleCategory(est);
-                  const specialBadge = SPECIAL_BADGES[vcat] || null;
-
+                  const isCatActive = cabFilter === cat.id;
                   return (
                     <button
-                      key={index}
-                      onClick={() => {
-                        if (isUnavailable) return;
-                        setSelectedCabVehicle(est);
-                        onSelect("cab");
+                      key={cat.id}
+                      onClick={() => setCabFilter(cat.id)}
+                      style={{
+                        background: isCatActive ? m.color + "22" : C.surface,
+                        border: `1.5px solid ${isCatActive ? m.color : C.border2}`,
+                        borderRadius: 20,
+                        padding: "6px 12px",
+                        color: isCatActive ? m.color : C.muted,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        whiteSpace: "nowrap",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 4,
+                        transition: "all 0.15s",
+                        fontFamily: "inherit"
+                      }}
+                    >
+                      <span>{cat.icon}</span>
+                      <span>{cat.label}</span>
+                      <span style={{
+                        fontSize: 9,
+                        background: isCatActive ? m.color + "44" : C.border2,
+                        color: isCatActive ? m.color : C.muted,
+                        borderRadius: 10,
+                        padding: "1px 5px",
+                        marginLeft: 2
+                      }}>{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Provider Filter Pills */}
+              <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 10, marginBottom: 12, scrollbarWidth: "none" }}>
+                {providerOptions.map(prov => {
+                  const count = data.all_estimates.filter(est =>
+                    (prov.id === "all" || est.provider_key === prov.id) &&
+                    (cabFilter === "all" || getVehicleCategory(est) === cabFilter)
+                  ).length;
+
+                  if (count === 0 && prov.id !== "all") return null;
+
+                  const isProvActive = cabProviderFilter === prov.id;
+                  const activeColor = prov.color;
+                  return (
+                    <button
+                      key={prov.id}
+                      onClick={() => setCabProviderFilter(prov.id)}
+                      style={{
+                        background: isProvActive ? activeColor + "22" : C.surface,
+                        border: `1.5px solid ${isProvActive ? activeColor : C.border2}`,
+                        borderRadius: 20,
+                        padding: "6px 12px",
+                        color: isProvActive ? activeColor : C.muted,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        whiteSpace: "nowrap",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 4,
+                        transition: "all 0.15s",
+                        fontFamily: "inherit"
+                      }}
+                    >
+                      <span>{prov.icon}</span>
+                      <span>{prov.label}</span>
+                      <span style={{
+                        fontSize: 9,
+                        background: isProvActive ? activeColor + "44" : C.border2,
+                        color: isProvActive ? activeColor : C.muted,
+                        borderRadius: 10,
+                        padding: "1px 5px",
+                        marginLeft: 2
+                      }}>{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Vehicle List */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8, maxHeight: 300, overflowY: "auto", paddingRight: 4 }}>
+                {filteredEsts.length > 0 ? (
+                  filteredEsts.map((est, index) => {
+                    const isVehSelected = selectedCabVehicle &&
+                      selectedCabVehicle.provider_key === est.provider_key &&
+                      selectedCabVehicle.vehicle_key === est.vehicle_key;
+
+                    const pStyle = PROVIDER_STYLES[est.provider_key] || { bg: C.surface, text: C.text, label: est.provider };
+
+                    const isUnavailable = est.is_vehicle_available === false;
+                    const vcat = getVehicleCategory(est);
+                    const specialBadge = SPECIAL_BADGES[vcat] || null;
+
+                    return (
+                      <button
+                        key={index}
+                        onClick={() => {
+                          if (isUnavailable) return;
+                          setSelectedCabVehicle(est);
+                          onSelect("cab");
+                        }}
+                        style={{
+                          position: "relative",
+                          background: isUnavailable ? C.surface + "88" : isVehSelected ? C.surface : C.card,
+                          border: `2px solid ${isUnavailable ? C.border : isVehSelected ? m.color : C.border}`,
+                          borderRadius: 12,
+                          padding: "12px 14px",
+                          textAlign: "left",
+                          cursor: isUnavailable ? "not-allowed" : "pointer",
+                          width: "100%",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          transition: "all 0.15s",
+                          opacity: isUnavailable ? 0.55 : 1,
+                          boxShadow: isVehSelected ? `0 4px 16px ${m.color}15` : "none",
+                          fontFamily: "inherit"
+                        }}
+                      >
+                        {/* Left details */}
+                        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                          <div style={{
+                            fontSize: 24,
+                            width: 42,
+                            height: 42,
+                            background: isVehSelected ? m.color + "18" : C.surface,
+                            borderRadius: 10,
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            border: `1px solid ${isVehSelected ? m.color + "44" : C.border2}`,
+                            filter: isUnavailable ? "grayscale(1)" : "none"
+                          }}>
+                            {est.icon || "🚗"}
+                          </div>
+                          <div>
+                            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                              <span style={{ fontSize: 13, fontWeight: 800, color: isUnavailable ? C.muted : C.text }}>{est.vehicle_name}</span>
+                              {/* Provider badge */}
+                              <span style={{
+                                fontSize: 9,
+                                background: pStyle.bg,
+                                color: pStyle.text,
+                                padding: "1px 6px",
+                                borderRadius: 4,
+                                fontWeight: 700,
+                                letterSpacing: "0.03em",
+                                opacity: isUnavailable ? 0.6 : 1
+                              }}>{pStyle.label.toUpperCase()}</span>
+                              {/* Special type badge (Priority / Hourly / Parcel) */}
+                              {specialBadge && (
+                                <span style={{
+                                  fontSize: 9,
+                                  background: specialBadge.color + "22",
+                                  color: specialBadge.color,
+                                  border: `1px solid ${specialBadge.color}44`,
+                                  padding: "1px 6px",
+                                  borderRadius: 4,
+                                  fontWeight: 700,
+                                  letterSpacing: "0.03em"
+                                }}>{specialBadge.icon} {specialBadge.label}</span>
+                              )}
+                              {/* Unavailable badge (like real Ola app) */}
+                              {isUnavailable && (
+                                <span style={{
+                                  fontSize: 9,
+                                  background: "#ef444422",
+                                  color: "#ef4444",
+                                  border: "1px solid #ef444440",
+                                  padding: "1px 6px",
+                                  borderRadius: 4,
+                                  fontWeight: 700,
+                                  letterSpacing: "0.04em"
+                                }}>UNAVAILABLE</span>
+                              )}
+                            </div>
+                            <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
+                              {est.description || "Door-to-door ride"} · 👥 {est.capacity || 4}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Right details */}
+                        <div style={{ textAlign: "right", flexShrink: 0 }}>
+                          {isUnavailable ? (
+                            <div style={{ fontSize: 12, color: C.muted, fontWeight: 700 }}>—</div>
+                          ) : (
+                            <>
+                              <div style={{ fontSize: 15, fontWeight: 900, color: isVehSelected ? m.color : C.text }}>
+                                {est.rental
+                                  ? `Est. ₹${est.cost}/hr`
+                                  : est.cost_max && est.cost_max > est.cost
+                                    ? `Est. ₹${est.cost} – ₹${est.cost_max}`
+                                    : `Est. ₹${est.cost}`}
+                              </div>
+                              <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
+                                {est.rental ? "Per package" : `⏱ ${est.time} min`}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div style={{ padding: "20px 0", textAlign: "center", color: C.muted, fontSize: 12 }}>
+                    No options available in this category.
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Multimodal options section - only visible when selected and modeKey is multimodal */}
+        {(() => {
+          if (modeKey !== "multimodal" || !isSelected || !data.all_options) return null;
+
+          return (
+            <div style={{ padding: "0 14px 14px", borderTop: `1px solid ${C.border}`, background: C.bg + "44" }}>
+              <div style={{ padding: "12px 4px 8px", fontSize: 11, fontWeight: 800, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                Select Travel Option Combo:
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 280, overflowY: "auto", paddingRight: 4 }}>
+                {data.all_options.map((opt, oidx) => {
+                  const isOptSelected = selectedMultimodalOption && selectedMultimodalOption.combination_type === opt.combination_type;
+                  return (
+                    <button
+                      key={oidx}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedMultimodalOption(opt);
                       }}
                       style={{
-                        position: "relative",
-                        background: isUnavailable ? C.surface + "88" : isVehSelected ? C.surface : C.card,
-                        border: `2px solid ${isUnavailable ? C.border : isVehSelected ? m.color : C.border}`,
-                        borderRadius: 12,
-                        padding: "12px 14px",
+                        background: isOptSelected ? m.color + "14" : C.surface,
+                        border: `1.5px solid ${isOptSelected ? m.color : C.border2}`,
+                        borderRadius: 10,
+                        padding: "10px 14px",
                         textAlign: "left",
-                        cursor: isUnavailable ? "not-allowed" : "pointer",
                         width: "100%",
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
                         transition: "all 0.15s",
-                        opacity: isUnavailable ? 0.55 : 1,
-                        boxShadow: isVehSelected ? `0 4px 16px ${m.color}15` : "none",
-                        fontFamily: "inherit"
+                        boxShadow: isOptSelected ? `0 4px 16px ${m.color}15` : "none",
+                        fontFamily: "inherit",
+                        cursor: "pointer"
                       }}
                     >
-                      {/* Left details */}
-                      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                        <div style={{
-                          fontSize: 24,
-                          width: 42,
-                          height: 42,
-                          background: isVehSelected ? m.color + "18" : C.surface,
-                          borderRadius: 10,
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          border: `1px solid ${isVehSelected ? m.color + "44" : C.border2}`,
-                          filter: isUnavailable ? "grayscale(1)" : "none"
-                        }}>
-                          {est.icon || "🚗"}
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 800, color: isOptSelected ? m.color : C.text }}>
+                          {opt.combination_label}
                         </div>
-                        <div>
-                          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                            <span style={{ fontSize: 13, fontWeight: 800, color: isUnavailable ? C.muted : C.text }}>{est.vehicle_name}</span>
-                            {/* Provider badge */}
-                            <span style={{
-                              fontSize: 9,
-                              background: pStyle.bg,
-                              color: pStyle.text,
-                              padding: "1px 6px",
-                              borderRadius: 4,
-                              fontWeight: 700,
-                              letterSpacing: "0.03em",
-                              opacity: isUnavailable ? 0.6 : 1
-                            }}>{pStyle.label.toUpperCase()}</span>
-                            {/* Special type badge (Priority / Hourly / Parcel) */}
-                            {specialBadge && (
-                              <span style={{
-                                fontSize: 9,
-                                background: specialBadge.color + "22",
-                                color: specialBadge.color,
-                                border: `1px solid ${specialBadge.color}44`,
-                                padding: "1px 6px",
-                                borderRadius: 4,
-                                fontWeight: 700,
-                                letterSpacing: "0.03em"
-                              }}>{specialBadge.icon} {specialBadge.label}</span>
-                            )}
-                            {/* Unavailable badge (like real Ola app) */}
-                            {isUnavailable && (
-                              <span style={{
-                                fontSize: 9,
-                                background: "#ef444422",
-                                color: "#ef4444",
-                                border: "1px solid #ef444440",
-                                padding: "1px 6px",
-                                borderRadius: 4,
-                                fontWeight: 700,
-                                letterSpacing: "0.04em"
-                              }}>UNAVAILABLE</span>
-                            )}
-                          </div>
-                          <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
-                            {est.description || "Door-to-door ride"} · 👥 {est.capacity || 4}
-                          </div>
+                        <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
+                          {opt.route_summary}
                         </div>
                       </div>
-
-                      {/* Right details */}
-                      <div style={{ textAlign: "right", flexShrink: 0 }}>
-                        {isUnavailable ? (
-                          <div style={{ fontSize: 12, color: C.muted, fontWeight: 700 }}>—</div>
-                        ) : (
-                          <>
-                            <div style={{ fontSize: 15, fontWeight: 900, color: isVehSelected ? m.color : C.text }}>
-                              {est.rental
-                                ? `Est. ₹${est.cost}/hr`
-                                : est.cost_max && est.cost_max > est.cost
-                                  ? `Est. ₹${est.cost} – ₹${est.cost_max}`
-                                  : `Est. ₹${est.cost}`}
-                            </div>
-                            <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
-                              {est.rental ? "Per package" : `⏱ ${est.time} min`}
-                            </div>
-                          </>
-                        )}
+                      <div style={{ textAlign: "right" }}>
+                        <div style={{ fontSize: 14, fontWeight: 900, color: isOptSelected ? m.color : C.text }}>₹{opt.cost}</div>
+                        <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>⏱ {opt.time} min</div>
                       </div>
                     </button>
                   );
-                })
-              ) : (
-                <div style={{ padding: "20px 0", textAlign: "center", color: C.muted, fontSize: 12 }}>
-                  No options available in this category.
-                </div>
-              )}
+                })}
+              </div>
             </div>
-          </div>
-        );
-      })()}
+          );
+        })()}
 
-      {/* Multimodal options section - only visible when selected and modeKey is multimodal */}
-      {(() => {
-        if (modeKey !== "multimodal" || !isSelected || !data.all_options) return null;
-
-        return (
-          <div style={{ padding: "0 14px 14px", borderTop: `1px solid ${C.border}`, background: C.bg + "44" }}>
-            <div style={{ padding: "12px 4px 8px", fontSize: 11, fontWeight: 800, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-              Select Travel Option Combo:
+        {/* Tabs (Detail Page only so overview cards stay compact & single-screen) */}
+        {isDetailView && (
+          <div onClick={e => e.stopPropagation()} style={{ borderTop: `1px solid ${C.border}` }}>
+            <div style={{ display: "flex" }}>
+              {[{ id: "segments", l: "🗂 Segments" }, { id: "stops", l: "🚏 Stops" }, { id: "guide", l: "📋 Guide" }].map(t => (
+                <button key={t.id} onClick={() => setTab(tab === t.id ? null : t.id)} style={{
+                  flex: 1, padding: "9px 4px", background: tab === t.id ? m.color + "18" : "transparent",
+                  border: "none", borderBottom: tab === t.id ? `2px solid ${m.color}` : "2px solid transparent",
+                  color: tab === t.id ? m.color : C.muted, fontSize: 11, fontWeight: 700,
+                  cursor: "pointer", fontFamily: "inherit",
+                }}>{t.l}</button>
+              ))}
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 280, overflowY: "auto", paddingRight: 4 }}>
-              {data.all_options.map((opt, oidx) => {
-                const isOptSelected = selectedMultimodalOption && selectedMultimodalOption.combination_type === opt.combination_type;
-                return (
-                  <button
-                    key={oidx}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedMultimodalOption(opt);
-                    }}
-                    style={{
-                      background: isOptSelected ? m.color + "14" : C.surface,
-                      border: `1.5px solid ${isOptSelected ? m.color : C.border2}`,
-                      borderRadius: 10,
-                      padding: "10px 14px",
-                      textAlign: "left",
-                      width: "100%",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      transition: "all 0.15s",
-                      boxShadow: isOptSelected ? `0 4px 16px ${m.color}15` : "none",
-                      fontFamily: "inherit",
-                      cursor: "pointer"
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 800, color: isOptSelected ? m.color : C.text }}>
-                        {opt.combination_label}
+
+            {tab === "segments" && data.segments && (
+              <div style={{ padding: "14px 18px" }}>
+                {data.segments.map((seg, i) => (
+                  <div key={i}>
+                    {i > 0 && <div style={{ display: "flex", alignItems: "center", gap: 6, margin: "8px 0", color: C.muted, fontSize: 11 }}><Ic n="transfer" s={11} c={C.muted} /> Transfer at {data.segments[i - 1].to}</div>}
+                    <div style={{ background: C.surface, borderRadius: 10, padding: "10px 12px", border: `1px solid ${C.border}` }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 5 }}>
+                        <Pill color={m.color}>{seg.route}</Pill>
+                        <span style={{ fontSize: 11, color: C.muted }}>{seg.from} → {seg.to}</span>
                       </div>
-                      <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
-                        {opt.route_summary}
+                      <div style={{ display: "flex", gap: 12, fontSize: 12, color: C.muted, flexWrap: "wrap" }}>
+                        <span>🕐 {seg.departure}–{seg.arrival}</span>
+                        <span>⏱ {seg.duration} min</span>
+                        <span>📍 {seg.distance} km</span>
+                        <span>₹{seg.fare}</span>
+                        {seg.stops?.length > 0 && <span>{seg.stops.length} stops</span>}
                       </div>
                     </div>
-                    <div style={{ textAlign: "right" }}>
-                      <div style={{ fontSize: 14, fontWeight: 900, color: isOptSelected ? m.color : C.text }}>₹{opt.cost}</div>
-                      <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>⏱ {opt.time} min</div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* Tabs (Detail Page only so overview cards stay compact & single-screen) */}
-      {isDetailView && (
-      <div onClick={e => e.stopPropagation()} style={{ borderTop: `1px solid ${C.border}` }}>
-        <div style={{ display: "flex" }}>
-          {[{ id: "segments", l: "🗂 Segments" }, { id: "stops", l: "🚏 Stops" }, { id: "guide", l: "📋 Guide" }].map(t => (
-            <button key={t.id} onClick={() => setTab(tab === t.id ? null : t.id)} style={{
-              flex: 1, padding: "9px 4px", background: tab === t.id ? m.color + "18" : "transparent",
-              border: "none", borderBottom: tab === t.id ? `2px solid ${m.color}` : "2px solid transparent",
-              color: tab === t.id ? m.color : C.muted, fontSize: 11, fontWeight: 700,
-              cursor: "pointer", fontFamily: "inherit",
-            }}>{t.l}</button>
-          ))}
-        </div>
-
-        {tab === "segments" && data.segments && (
-          <div style={{ padding: "14px 18px" }}>
-            {data.segments.map((seg, i) => (
-              <div key={i}>
-                {i > 0 && <div style={{ display: "flex", alignItems: "center", gap: 6, margin: "8px 0", color: C.muted, fontSize: 11 }}><Ic n="transfer" s={11} c={C.muted} /> Transfer at {data.segments[i - 1].to}</div>}
-                <div style={{ background: C.surface, borderRadius: 10, padding: "10px 12px", border: `1px solid ${C.border}` }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 5 }}>
-                    <Pill color={m.color}>{seg.route}</Pill>
-                    <span style={{ fontSize: 11, color: C.muted }}>{seg.from} → {seg.to}</span>
                   </div>
-                  <div style={{ display: "flex", gap: 12, fontSize: 12, color: C.muted, flexWrap: "wrap" }}>
-                    <span>🕐 {seg.departure}–{seg.arrival}</span>
-                    <span>⏱ {seg.duration} min</span>
-                    <span>📍 {seg.distance} km</span>
-                    <span>₹{seg.fare}</span>
-                    {seg.stops?.length > 0 && <span>{seg.stops.length} stops</span>}
+                ))}
+              </div>
+            )}
+
+            {tab === "stops" && (
+              <div style={{ padding: "14px 18px", maxHeight: 280, overflowY: "auto" }}>
+                {data.segments?.map((seg, i) => (
+                  <div key={i} style={{ marginBottom: i < data.segments.length - 1 ? 16 : 0 }}>
+                    {data.segments.length > 1 && <div style={{ marginBottom: 8 }}><Pill color={m.color} small>{seg.route}</Pill></div>}
+                    <StopTimeline stops={seg.stops?.length > 0 ? seg.stops : [seg.from, seg.to]} color={m.color} />
                   </div>
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
-        )}
+            )}
 
-        {tab === "stops" && (
-          <div style={{ padding: "14px 18px", maxHeight: 280, overflowY: "auto" }}>
-            {data.segments?.map((seg, i) => (
-              <div key={i} style={{ marginBottom: i < data.segments.length - 1 ? 16 : 0 }}>
-                {data.segments.length > 1 && <div style={{ marginBottom: 8 }}><Pill color={m.color} small>{seg.route}</Pill></div>}
-                <StopTimeline stops={seg.stops?.length > 0 ? seg.stops : [seg.from, seg.to]} color={m.color} />
+            {tab === "guide" && (
+              <div style={{ padding: "14px 18px" }}>
+                <TravelGuide guide={data.guide} color={m.color} />
               </div>
-            ))}
+            )}
           </div>
         )}
-
-        {tab === "guide" && (
-          <div style={{ padding: "14px 18px" }}>
-            <TravelGuide guide={data.guide} color={m.color} />
-          </div>
-        )}
-      </div>
-      )}
       </div>
 
       {/* Select bar */}
@@ -7393,11 +7531,11 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
     const q = (vname || "").trim().toLowerCase();
     if (!q) {
       // Default suggested popular vehicles
-      return POPULAR_VEHICLES.filter(v => 
+      return POPULAR_VEHICLES.filter(v =>
         ["Toyota Innova Hycross Hybrid", "Toyota Fortuner", "Maruti Suzuki Swift", "Hyundai Creta", "Tata Nexon EV", "Mahindra Thar", "Honda City", "Honda Activa 6G", "Ather 450X EV", "Royal Enfield Classic 350"].includes(v.name)
       );
     }
-    return POPULAR_VEHICLES.filter(v => 
+    return POPULAR_VEHICLES.filter(v =>
       v.name.toLowerCase().includes(q) ||
       v.fuel.toLowerCase().includes(q) ||
       (v.brand && v.brand.toLowerCase().includes(q))
@@ -7609,8 +7747,8 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
           <DashboardPageNav activeView={activeView} setActiveView={setActiveView} themeColors={C} onPlan={onPlan} isMobile={isMobile} />
           {/* Visual Welcome Banner */}
           <div style={{
-            background: currentTheme === 'light' 
-              ? "linear-gradient(135deg, #eae8ff 0%, #f5e8ff 100%)" 
+            background: currentTheme === 'light'
+              ? "linear-gradient(135deg, #eae8ff 0%, #f5e8ff 100%)"
               : "linear-gradient(135deg, #17122a 0%, #1e102d 100%)",
             border: `1px solid ${C.border}`,
             borderRadius: isMobile ? 18 : 22,
@@ -7725,26 +7863,26 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
           {/* Stats Cards Row */}
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2, 1fr)" : "repeat(4, 1fr)", gap: isMobile ? 10 : 16 }}>
             {displayStats.map((s) => (
-              <div 
-                key={s.label} 
-                style={{ 
-                  background: C.card, 
-                  border: `1px solid ${C.border}`, 
-                  borderRadius: 16, 
-                  padding: isMobile ? "10px 12px" : "12px 18px", 
+              <div
+                key={s.label}
+                style={{
+                  background: C.card,
+                  border: `1px solid ${C.border}`,
+                  borderRadius: 16,
+                  padding: isMobile ? "10px 12px" : "12px 18px",
                   boxShadow: "rgba(0, 0, 0, 0.01) 0 6px 16px",
                   display: "flex",
                   alignItems: "center",
                   gap: isMobile ? 10 : 14
                 }}
               >
-                <div style={{ 
-                  width: isMobile ? 32 : 38, 
-                  height: isMobile ? 32 : 38, 
-                  borderRadius: "50%", 
+                <div style={{
+                  width: isMobile ? 32 : 38,
+                  height: isMobile ? 32 : 38,
+                  borderRadius: "50%",
                   background: s.bg,
-                  display: "flex", 
-                  alignItems: "center", 
+                  display: "flex",
+                  alignItems: "center",
                   justifyContent: "center",
                   flexShrink: 0
                 }}>
@@ -8313,30 +8451,30 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
                 {/* Vehicle Model with Autocomplete Dropdown */}
                 <div style={{ position: "relative", width: "100%" }}>
                   <div style={{ display: "flex", alignItems: "center", position: "relative" }}>
-                    <input 
-                      value={vname} 
+                    <input
+                      value={vname}
                       onChange={e => {
                         setVname(e.target.value);
                         setShowVehDropdown(true);
                         setVehHighlightIndex(-1);
-                      }} 
+                      }}
                       onFocus={() => setShowVehDropdown(true)}
                       onKeyDown={handleVehInputKeyDown}
-                      placeholder="Vehicle Model, e.g. Toyota Innova, Swift, Thar" 
-                      required 
+                      placeholder="Vehicle Model, e.g. Toyota Innova, Swift, Thar"
+                      required
                       autoComplete="off"
-                      style={{ 
-                        width: "100%", 
-                        background: C.surface, 
-                        border: `1.5px solid ${showVehDropdown ? C.accent : C.border2}`, 
-                        borderRadius: 10, 
-                        color: C.text, 
-                        padding: "10px 36px 10px 12px", 
-                        fontSize: 13, 
-                        outline: "none", 
+                      style={{
+                        width: "100%",
+                        background: C.surface,
+                        border: `1.5px solid ${showVehDropdown ? C.accent : C.border2}`,
+                        borderRadius: 10,
+                        color: C.text,
+                        padding: "10px 36px 10px 12px",
+                        fontSize: 13,
+                        outline: "none",
                         fontFamily: "inherit",
                         transition: "border-color 0.2s"
-                      }} 
+                      }}
                     />
                     <button
                       type="button"
@@ -8362,22 +8500,22 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
                   {/* Dropdown Suggestions */}
                   {showVehDropdown && matchingVehicles.length > 0 && (
                     <>
-                      <div 
-                        onClick={() => setShowVehDropdown(false)} 
-                        style={{ position: "fixed", inset: 0, zIndex: 999 }} 
+                      <div
+                        onClick={() => setShowVehDropdown(false)}
+                        style={{ position: "fixed", inset: 0, zIndex: 999 }}
                       />
-                      <div 
-                        style={{ 
-                          position: "absolute", 
-                          top: "calc(100% + 6px)", 
-                          left: 0, 
-                          right: 0, 
-                          zIndex: 1000, 
-                          background: C.surface, 
-                          border: `1.5px solid ${C.border2}`, 
-                          borderRadius: 14, 
-                          boxShadow: "0 14px 34px rgba(0,0,0,0.45)", 
-                          maxHeight: 240, 
+                      <div
+                        style={{
+                          position: "absolute",
+                          top: "calc(100% + 6px)",
+                          left: 0,
+                          right: 0,
+                          zIndex: 1000,
+                          background: C.surface,
+                          border: `1.5px solid ${C.border2}`,
+                          borderRadius: 14,
+                          boxShadow: "0 14px 34px rgba(0,0,0,0.45)",
+                          maxHeight: 240,
                           overflowY: "auto",
                           padding: 6
                         }}
@@ -8443,9 +8581,9 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
                   )}
                 </div>
                 <div style={{ display: "flex", gap: 10 }}>
-                  <select 
-                    value={vfuel} 
-                    onChange={e => setVfuel(e.target.value)} 
+                  <select
+                    value={vfuel}
+                    onChange={e => setVfuel(e.target.value)}
                     style={{ flex: 1, background: C.surface, border: `1.5px solid ${C.border2}`, borderRadius: 10, color: C.text, padding: "10px 12px", fontSize: 13, outline: "none", fontFamily: "inherit" }}
                   >
                     <option value="Petrol">Petrol</option>
@@ -8453,27 +8591,27 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
                     <option value="EV">EV</option>
                     <option value="CNG">CNG</option>
                   </select>
-                  <input 
-                    type="number" 
-                    step="0.01" 
-                    value={veff} 
-                    onChange={e => setVeff(e.target.value)} 
-                    placeholder={vfuel === "EV" ? "km/kWh" : "km/L"} 
-                    required 
-                    style={{ flex: 1.2, background: C.surface, border: `1.5px solid ${C.border2}`, borderRadius: 10, color: C.text, padding: "10px 12px", fontSize: 13, outline: "none", fontFamily: "inherit" }} 
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={veff}
+                    onChange={e => setVeff(e.target.value)}
+                    placeholder={vfuel === "EV" ? "km/kWh" : "km/L"}
+                    required
+                    style={{ flex: 1.2, background: C.surface, border: `1.5px solid ${C.border2}`, borderRadius: 10, color: C.text, padding: "10px 12px", fontSize: 13, outline: "none", fontFamily: "inherit" }}
                   />
                 </div>
-                <button 
-                  type="submit" 
-                  style={{ 
-                    background: "linear-gradient(135deg, #10b981, #059669)", 
-                    border: "none", 
-                    color: "white", 
-                    borderRadius: 12, 
-                    padding: "11px", 
-                    fontSize: 13, 
-                    fontWeight: 700, 
-                    cursor: "pointer", 
+                <button
+                  type="submit"
+                  style={{
+                    background: "linear-gradient(135deg, #10b981, #059669)",
+                    border: "none",
+                    color: "white",
+                    borderRadius: 12,
+                    padding: "11px",
+                    fontSize: 13,
+                    fontWeight: 700,
+                    cursor: "pointer",
                     fontFamily: "inherit"
                   }}
                 >
@@ -8496,13 +8634,13 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
                       Type: {v.fuel_type} · Efficiency: {v.efficiency} {v.fuel_type === "EV" ? "km/kWh" : "km/L"}
                     </div>
                   </div>
-                  <button 
-                    onClick={() => handleDeleteVehicle(v.id)} 
-                    style={{ 
-                      background: "none", 
-                      border: "none", 
-                      color: C.red, 
-                      cursor: "pointer", 
+                  <button
+                    onClick={() => handleDeleteVehicle(v.id)}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      color: C.red,
+                      cursor: "pointer",
                       padding: "6px",
                       borderRadius: 8,
                       display: "flex",
@@ -8639,9 +8777,9 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
             <form onSubmit={handleAddDocument} style={{ background: C.dim, borderRadius: 16, padding: 18, marginBottom: 20, border: `1px solid ${C.border}` }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 12, textTransform: "uppercase" }}>New Document Upload</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                <select 
-                  value={docType} 
-                  onChange={e => setDocType(e.target.value)} 
+                <select
+                  value={docType}
+                  onChange={e => setDocType(e.target.value)}
                   style={{ width: "100%", background: C.surface, border: `1.5px solid ${C.border2}`, borderRadius: 10, color: C.text, padding: "10px 12px", fontSize: 13, outline: "none", fontFamily: "inherit" }}
                 >
                   <option value="Driving License">Driving License</option>
@@ -8650,35 +8788,35 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
                   <option value="Pollution Under Control (PUC)">Pollution Under Control (PUC)</option>
                 </select>
                 <div style={{ display: "flex", gap: 10 }}>
-                  <input 
-                    value={docNum} 
-                    onChange={e => setDocNum(e.target.value)} 
-                    placeholder="Doc No." 
-                    required 
-                    style={{ flex: 1, background: C.surface, border: `1.5px solid ${C.border2}`, borderRadius: 10, color: C.text, padding: "10px 12px", fontSize: 13, outline: "none", fontFamily: "inherit" }} 
+                  <input
+                    value={docNum}
+                    onChange={e => setDocNum(e.target.value)}
+                    placeholder="Doc No."
+                    required
+                    style={{ flex: 1, background: C.surface, border: `1.5px solid ${C.border2}`, borderRadius: 10, color: C.text, padding: "10px 12px", fontSize: 13, outline: "none", fontFamily: "inherit" }}
                   />
-                  <input 
-                    type="date" 
-                    value={docExpiry} 
-                    onChange={e => setDocExpiry(e.target.value)} 
-                    required 
-                    style={{ flex: 1, background: C.surface, border: `1.5px solid ${C.border2}`, borderRadius: 10, color: C.text, padding: "10px 12px", fontSize: 13, outline: "none", fontFamily: "inherit" }} 
+                  <input
+                    type="date"
+                    value={docExpiry}
+                    onChange={e => setDocExpiry(e.target.value)}
+                    required
+                    style={{ flex: 1, background: C.surface, border: `1.5px solid ${C.border2}`, borderRadius: 10, color: C.text, padding: "10px 12px", fontSize: 13, outline: "none", fontFamily: "inherit" }}
                   />
                 </div>
                 <div>
                   <input id="doc-file-input" type="file" onChange={e => setDocFile(e.target.files[0])} required style={{ fontSize: 11, color: C.text }} />
                 </div>
-                <button 
-                  type="submit" 
-                  style={{ 
-                    background: "linear-gradient(135deg, #3b82f6, #2563eb)", 
-                    border: "none", 
-                    color: "white", 
-                    borderRadius: 12, 
-                    padding: "11px", 
-                    fontSize: 13, 
-                    fontWeight: 700, 
-                    cursor: "pointer", 
+                <button
+                  type="submit"
+                  style={{
+                    background: "linear-gradient(135deg, #3b82f6, #2563eb)",
+                    border: "none",
+                    color: "white",
+                    borderRadius: 12,
+                    padding: "11px",
+                    fontSize: 13,
+                    fontWeight: 700,
+                    cursor: "pointer",
                     fontFamily: "inherit"
                   }}
                 >
@@ -8706,30 +8844,30 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
                       </div>
                     </div>
                     <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                      <button 
+                      <button
                         type="button"
                         onClick={() => setPreviewDoc(d)}
-                        style={{ 
-                          background: "rgba(59, 130, 246, 0.08)", 
-                          color: "#3b82f6", 
-                          border: `1px solid rgba(59, 130, 246, 0.25)`, 
-                          borderRadius: 8, 
-                          padding: "5px 12px", 
-                          fontSize: 11.5, 
-                          fontWeight: 700, 
+                        style={{
+                          background: "rgba(59, 130, 246, 0.08)",
+                          color: "#3b82f6",
+                          border: `1px solid rgba(59, 130, 246, 0.25)`,
+                          borderRadius: 8,
+                          padding: "5px 12px",
+                          fontSize: 11.5,
+                          fontWeight: 700,
                           cursor: "pointer",
                           fontFamily: "inherit"
                         }}
                       >
                         View
                       </button>
-                      <button 
-                        onClick={() => handleDeleteDocument(d.id)} 
-                        style={{ 
-                          background: "none", 
-                          border: "none", 
-                          color: C.red, 
-                          cursor: "pointer", 
+                      <button
+                        onClick={() => handleDeleteDocument(d.id)}
+                        style={{
+                          background: "none",
+                          border: "none",
+                          color: C.red,
+                          cursor: "pointer",
                           padding: "6px",
                           borderRadius: 8,
                           display: "flex",
@@ -8777,6 +8915,22 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
       )}
 
       {/* ─────────────────────────────────────────────────────────────
+          FRESH PAGE: EXPLORE BENGALURU (AI HISTORY + LIVE EVENTS AGENT)
+      ───────────────────────────────────────────────────────────── */}
+      {activeView === "explore" && (
+        <div>
+          <DashboardPageNav activeView={activeView} setActiveView={setActiveView} themeColors={C} onPlan={onPlan} isMobile={isMobile} />
+          <ExploreBengaluruHub
+            apiBase={API_BASE}
+            authToken={token}
+            themeColors={C}
+            onPlanToPlace={(destName) => onSelectRoute("", destName)}
+            isMobile={isMobile}
+          />
+        </div>
+      )}
+
+      {/* ─────────────────────────────────────────────────────────────
           FRESH PAGE 5: QUICK ACTIONS & LIVE TOOLS
       ───────────────────────────────────────────────────────────── */}
       {activeView === "quick_actions" && (
@@ -8797,87 +8951,87 @@ function Dashboard({ token, username, onPlan, onSelectRoute, onLogout, garageOpe
         />
       )}
 
-        {/* Bicycle Register Modal Popup */}
-        {showBicyclePopup && (
+      {/* Bicycle Register Modal Popup */}
+      {showBicyclePopup && (
+        <div style={{
+          position: "fixed",
+          top: 0, left: 0, right: 0, bottom: 0,
+          background: "rgba(30, 27, 36, 0.4)",
+          backdropFilter: "blur(4px)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          zIndex: 9999,
+          animation: "fadeIn 0.25s ease-out"
+        }}>
           <div style={{
-            position: "fixed",
-            top: 0, left: 0, right: 0, bottom: 0,
-            background: "rgba(30, 27, 36, 0.4)",
-            backdropFilter: "blur(4px)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 9999,
-            animation: "fadeIn 0.25s ease-out"
+            background: "#ffffff",
+            borderRadius: 24,
+            padding: 28,
+            maxWidth: 400,
+            width: "90%",
+            boxShadow: "rgba(124, 58, 237, 0.16) 0 20px 50px",
+            border: "1px solid #f1f1f5",
+            textAlign: "center"
           }}>
-            <div style={{
-              background: "#ffffff",
-              borderRadius: 24,
-              padding: 28,
-              maxWidth: 400,
-              width: "90%",
-              boxShadow: "rgba(124, 58, 237, 0.16) 0 20px 50px",
-              border: "1px solid #f1f1f5",
-              textAlign: "center"
-            }}>
-              <div style={{ fontSize: 44, marginBottom: 16 }}>🚲</div>
-              <h3 style={{ fontSize: 18, fontWeight: 900, color: "#1e1b24", margin: "0 0 8px 0" }}>Have a bicycle?</h3>
-              <p style={{ fontSize: 13, color: C.muted, margin: "0 0 24px 0", lineHeight: "1.5" }}>
-                Would you like to add it to your garage? It will allow you to see cycling options and routes for short journeys.
-              </p>
-              <div style={{ display: "flex", gap: 12 }}>
-                <button
-                  onClick={async () => {
-                    setShowBicyclePopup(false);
-                    try {
-                      await apiAddVehicle(token, {
-                        name: "Bicycle",
-                        fuel_type: "EV",
-                        efficiency: 999.0
-                      });
-                      const vehs = await apiGetVehicles(token);
-                      setVehicles(vehs);
-                      if (onRefreshVehicles) onRefreshVehicles();
-                    } catch (err) {
-                      alert(err.message);
-                    }
-                  }}
-                  style={{
-                    flex: 1,
-                    background: "linear-gradient(135deg, #7c3aed, #a855f7)",
-                    color: "white",
-                    border: "none",
-                    borderRadius: 14,
-                    padding: "12px",
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    fontFamily: "inherit"
-                  }}
-                >
-                  Yes
-                </button>
-                <button
-                  onClick={() => setShowBicyclePopup(false)}
-                  style={{
-                    flex: 1,
-                    background: "#ffffff",
-                    color: C.muted,
-                    border: `1.5px solid ${C.border2}`,
-                    borderRadius: 14,
-                    padding: "12px",
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    fontFamily: "inherit"
-                  }}
-                >
-                  No
-                </button>
-              </div>
+            <div style={{ fontSize: 44, marginBottom: 16 }}>🚲</div>
+            <h3 style={{ fontSize: 18, fontWeight: 900, color: "#1e1b24", margin: "0 0 8px 0" }}>Have a bicycle?</h3>
+            <p style={{ fontSize: 13, color: C.muted, margin: "0 0 24px 0", lineHeight: "1.5" }}>
+              Would you like to add it to your garage? It will allow you to see cycling options and routes for short journeys.
+            </p>
+            <div style={{ display: "flex", gap: 12 }}>
+              <button
+                onClick={async () => {
+                  setShowBicyclePopup(false);
+                  try {
+                    await apiAddVehicle(token, {
+                      name: "Bicycle",
+                      fuel_type: "EV",
+                      efficiency: 999.0
+                    });
+                    const vehs = await apiGetVehicles(token);
+                    setVehicles(vehs);
+                    if (onRefreshVehicles) onRefreshVehicles();
+                  } catch (err) {
+                    alert(err.message);
+                  }
+                }}
+                style={{
+                  flex: 1,
+                  background: "linear-gradient(135deg, #7c3aed, #a855f7)",
+                  color: "white",
+                  border: "none",
+                  borderRadius: 14,
+                  padding: "12px",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  fontFamily: "inherit"
+                }}
+              >
+                Yes
+              </button>
+              <button
+                onClick={() => setShowBicyclePopup(false)}
+                style={{
+                  flex: 1,
+                  background: "#ffffff",
+                  color: C.muted,
+                  border: `1.5px solid ${C.border2}`,
+                  borderRadius: 14,
+                  padding: "12px",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  fontFamily: "inherit"
+                }}
+              >
+                No
+              </button>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
       {showLiveMapModal && (
         <LiveMapModal
@@ -9279,7 +9433,7 @@ function AuthScreen({ onLoginSuccess, onBackToHome, initialMode = "login", isMob
 // Sub-components for chatbot multimodal routing comparisons & nearby POIs
 function ComparisonDashboard({ data, onSelectRoute }) {
   const [expandedMode, setExpandedMode] = useState(null);
-  
+
   if (!data || !data.options) return null;
 
   const modeIcons = {
@@ -9323,7 +9477,7 @@ function ComparisonDashboard({ data, onSelectRoute }) {
       {data.options.map((opt) => {
         const isExpanded = expandedMode === opt.mode;
         const color = modeColors[opt.mode] || "#64748b";
-        
+
         return (
           <div
             key={opt.mode}
@@ -9337,7 +9491,7 @@ function ComparisonDashboard({ data, onSelectRoute }) {
             }}
           >
             {/* Header row */}
-            <div 
+            <div
               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}
               onClick={() => setExpandedMode(isExpanded ? null : opt.mode)}
             >
@@ -9405,7 +9559,7 @@ function ComparisonDashboard({ data, onSelectRoute }) {
                     <div style={{ fontSize: 9.5, fontWeight: 800, color: "#64748b", textTransform: "uppercase", marginBottom: 6 }}>Itinerary Breakdown</div>
                     {opt.legs.map((leg, lIdx) => (
                       <div key={lIdx} style={{ display: "flex", justifyContent: "space-between", fontSize: 10.5, color: "#94a3b8", marginBottom: 4 }}>
-                        <span>📍 Leg {lIdx+1}: {leg.from_stop || leg.source || `Stop ${lIdx+1}`} → {leg.to_stop || leg.destination || `Stop ${lIdx+2}`}</span>
+                        <span>📍 Leg {lIdx + 1}: {leg.from_stop || leg.source || `Stop ${lIdx + 1}`} → {leg.to_stop || leg.destination || `Stop ${lIdx + 2}`}</span>
                         <span style={{ fontWeight: 700, color: "#ffffff" }}>₹{leg.cost} · {leg.time}m</span>
                       </div>
                     ))}
@@ -9453,7 +9607,7 @@ function NearbyPlacesDashboard({ data, onSelectPlace }) {
       const pos = new window.google.maps.LatLng(p.lat, p.lng);
       window.gMapInstance.setCenter(pos);
       window.gMapInstance.setZoom(16);
-      
+
       if (window.tempMarker) {
         window.tempMarker.setMap(null);
       }
@@ -9463,7 +9617,7 @@ function NearbyPlacesDashboard({ data, onSelectPlace }) {
         title: p.name,
         animation: window.google.maps.Animation.DROP
       });
-      
+
       const infoWindow = new window.google.maps.InfoWindow({
         content: `<div style="color: black; font-weight: bold; padding: 4px;">${p.name}</div>`
       });
@@ -9560,7 +9714,7 @@ function NearbyPlacesDashboard({ data, onSelectPlace }) {
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
                   <span style={{ fontWeight: 700, color: "#3b82f6", fontSize: 11 }}>
-                     {p.distance_km || p.distance} km
+                    {p.distance_km || p.distance} km
                   </span>
                   {p.rating && (
                     <span style={{ color: "#f5c518", fontWeight: 700, fontSize: 9.5 }}>
@@ -9741,7 +9895,7 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, token,
 
     let latitude = null;
     let longitude = null;
-    
+
     const lowerText = text.toLowerCase();
     const needsLocation = (
       lowerText.includes("near me") ||
@@ -10248,7 +10402,7 @@ function ChatbotWidget({ triggerSearch, setSelected, setSrc, setDst, src, token,
                   {m.sender === "bot" && m.embedded_data && m.embedded_data.type === "comparison" && (
                     <>
                       <ComparisonDashboard data={m.embedded_data} onSelectRoute={(mode) => handleSelectRoute(mode, m.embedded_data)} />
-                      
+
                       {/* Explore nearby category buttons row */}
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
                         {[

@@ -27,7 +27,6 @@ class _ChatScreenState extends State<ChatScreen> {
   final List<String> _initialPromptChips = [
     "What's the next yellow line metro train?",
     'i am bored . suggest me some places to roam around',
-    'Pink Line stations',
     'Ola fare from Majestic to Indiranagar',
     'Give me the schedule for route 356',
     'Show my Ride Calendar',
@@ -533,6 +532,57 @@ class _ChatScreenState extends State<ChatScreen> {
           final src = embed['location']?.toString() ?? msg.parameters?['source']?.toString() ?? 'Current Location';
           _triggerPlanRoute(src, name, 'multimodal');
         },
+      );
+    }
+
+    // 1.5 Metro Line & Bidirectional Schedule Card (Prevents fallback into default BMTC card!)
+    if (intent == 'metro_info' || embed['type'] == 'metro_info') {
+      final lineTitle = embed['line']?.toString() ?? 'Namma Metro';
+      final dirs = (embed['directions'] as List<dynamic>?) ?? const [];
+      return Container(
+        width: MediaQuery.of(context).size.width * 0.85,
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF16132B) : const Color(0xFFF5F3FF),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppTheme.metroPurple.withValues(alpha: 0.45)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.subway_rounded, color: AppTheme.metroPurple, size: 17),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    lineTitle.toUpperCase(),
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppTheme.metroPurple),
+                  ),
+                ),
+                if (embed['frequency'] != null)
+                  Text(
+                    embed['frequency'].toString(),
+                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF10B981)),
+                  ),
+              ],
+            ),
+            if (dirs.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              ...dirs.take(2).map((d) {
+                final m = d is Map ? d : const {};
+                final deps = (m['departures'] as List<dynamic>?)?.take(3).join(', ') ?? '--';
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    '• ${m['label'] ?? 'Route'}: $deps',
+                    style: TextStyle(fontSize: 11.5, color: textColor, fontWeight: FontWeight.w600),
+                  ),
+                );
+              }),
+            ],
+          ],
+        ),
       );
     }
 

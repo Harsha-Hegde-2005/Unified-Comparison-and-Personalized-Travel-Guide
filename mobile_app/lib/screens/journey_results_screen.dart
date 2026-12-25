@@ -682,9 +682,14 @@ class _JourneyResultsScreenState extends State<JourneyResultsScreen> {
               final d = widget.results[m] as Map<String, dynamic>?;
               final selected = _selectedMode == m;
               final mc = AppTheme.getModeColor(m);
+              final isBikeVeh = m == 'car' &&
+                  ((d?['vtype']?.toString().toLowerCase() == 'bike') ||
+                      (d?['routing_profile']?.toString() == 'two_wheeler'));
               final label = m == 'bmtc'
                   ? 'BMTC'
-                  : (m == 'multimodal' ? 'Multi' : m.replaceAll('_', ' ').toUpperCase());
+                  : (m == 'multimodal'
+                      ? 'Multi'
+                      : (isBikeVeh ? '2-WHEELER' : m.replaceAll('_', ' ').toUpperCase()));
               final cost = d?['cost'];
 
               return InkWell(

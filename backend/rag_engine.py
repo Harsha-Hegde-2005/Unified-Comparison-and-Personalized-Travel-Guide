@@ -486,7 +486,8 @@ class RAGChatbotAssistant:
         params: Dict[str, Any],
         itinerary_data: Optional[Dict[str, Any]] = None,
         user_id: int = 1,
-        history: Optional[List[Dict[str, str]]] = None
+        history: Optional[List[Dict[str, str]]] = None,
+        allow_llm: bool = True,
     ) -> Dict[str, Any]:
         """
         Executes the full 4-stage RAG loop:
@@ -553,22 +554,24 @@ class RAGChatbotAssistant:
             knowledge_facts=knowledge_facts
         )
 
-        # ── Stage 4: Grounded Generation (Groq LLaMA 3.3 70B or Fallback) ──────
+        # ── Stage 4: Grounded Generation (Skip redundant LLM call for deterministic intents) ─
         generated_answer = None
         used_llm = False
 
-        try:
-            from groq_chat import is_groq_configured, generate_groq_reply
-            if is_groq_configured():
-                generated_answer = generate_groq_reply(
-                    message=query,
-                    history=history,
-                    context_data={"grounded_context": grounded_context_str, "intent": intent}
-                )
-                if generated_answer:
-                    used_llm = True
-        except Exception:
-            generated_answer = None
+        if allow_llm:
+            try:
+                from groq_chat import is_groq_configured, generate_groq_reply
+                if is_groq_configured():
+                    generated_answer = generate_groq_reply(
+                        message=query,
+                        history=history,
+                        context_data={"grounded_context": grounded_context_str, "intent": intent},
+                        timeout=3.5,
+                    )
+                    if generated_answer:
+                        used_llm = True
+            except Exception:
+                generated_answer = None
 
         # Deterministic Grounded Fallback if LLM is offline
         if not generated_answer:

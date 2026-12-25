@@ -67,10 +67,23 @@ class GeolocationHelper {
         );
       }
 
+      try {
+        final lastKnown = await Geolocator.getLastKnownPosition();
+        if (lastKnown != null) {
+          final age = DateTime.now().difference(lastKnown.timestamp);
+          if (age.inMinutes < 3) {
+            return LocationResult(
+              status: LocationCheckStatus.success,
+              position: LatLng(lastKnown.latitude, lastKnown.longitude),
+            );
+          }
+        }
+      } catch (_) {}
+
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 10),
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 3),
         ),
       );
       return LocationResult(

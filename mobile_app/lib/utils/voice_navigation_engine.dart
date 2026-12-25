@@ -1,6 +1,3 @@
-import 'dart:math' as math;
-import 'package:flutter/foundation.dart';
-import 'package:latlong2/latlong.dart' as ll;
 import 'tts_helper.dart';
 
 /// Navigation mode for voice alert cadence
@@ -39,7 +36,6 @@ class VoiceNavigationEngine {
 
   // Transit tracking state
   final Set<String> _announcedStopKeys = {};
-  int _lastAnnouncedRemainingStops = -1;
 
   // Distance tracking state (Vehicle / Walk)
   double _lastAlertMeters = -1.0;
@@ -57,7 +53,6 @@ class VoiceNavigationEngine {
   /// Reset engine state when switching buses or starting a new leg
   void resetState() {
     _announcedStopKeys.clear();
-    _lastAnnouncedRemainingStops = -1;
     _lastAlertMeters = -1.0;
     _lastSpokenTime = null;
     _lastSpokenStepIndex = -1;
@@ -128,7 +123,6 @@ class VoiceNavigationEngine {
     // Speak and mark announced
     if (alertKey != null && messageToSpeak != null && !_announcedStopKeys.contains(alertKey)) {
       _announcedStopKeys.add(alertKey);
-      _lastAnnouncedRemainingStops = remainingStops;
       await TtsHelper.speak(messageToSpeak);
     }
   }
@@ -137,8 +131,8 @@ class VoiceNavigationEngine {
   // B. ROAD (CAR / BIKE / WALK) DISTANCE & MANEUVER ALERTS
   // ───────────────────────────────────────────────────────────────────────────
 
-  /// Evaluates distance to turn or milestone and triggers guidance at
-  /// 500m, 200m, or turn point. Strictly throttled to prevent spamming.
+  /// Evaluates distance to turn or milestone and triggers GMaps-style
+  /// countdown prompts at 150m, 100m, 50m, and Now (<= 25m).
   Future<void> onRoadDistanceUpdated({
     required double distanceToManeuverMeters,
     required String maneuverInstruction,
@@ -148,37 +142,38 @@ class VoiceNavigationEngine {
     if (!isVoiceEnabled) return;
 
     final now = DateTime.now();
-    if (_lastSpokenTime != null && now.difference(_lastSpokenTime!).inSeconds < 12) {
-      // Minimum 12-second throttle between messages to prevent spamming
-      return;
-    }
-
     final d = distanceToManeuverMeters;
     String? messageToSpeak;
     String? distanceKey;
 
     final isWalk = mode == VoiceNavMode.walking;
-    final vehicleTerm = isWalk ? "walk" : "continue";
+    final vehicleTerm = isWalk ? 'Walk' : 'Continue';
 
-    // 1. Immediate Maneuver (< 30 meters)
-    if (d <= 30 && _lastSpokenStepIndex != stepIndex) {
+    // 1. Immediate Maneuver (<= 25m)
+    if (d <= 25 && _lastSpokenStepIndex != stepIndex) {
       distanceKey = 'NOW_$stepIndex';
-      messageToSpeak = maneuverInstruction;
+      messageToSpeak = 'Now, $maneuverInstruction';
       _lastSpokenStepIndex = stepIndex;
     }
-    // 2. Approaching Maneuver at 200 Meters
-    else if (d <= 230 && d >= 170) {
-      distanceKey = '200M_$stepIndex';
-      messageToSpeak = 'In 200 meters, $maneuverInstruction';
+    // 2. Approaching Maneuver at 50 Meters (35m .. 65m)
+    else if (d <= 65 && d >= 35) {
+      distanceKey = '50M_$stepIndex';
+      messageToSpeak = 'In 50 meters, $maneuverInstruction';
     }
-    // 3. Approaching Maneuver at 500 Meters
-    else if (d <= 550 && d >= 450) {
-      distanceKey = '500M_$stepIndex';
-      messageToSpeak = 'In 500 meters, prepare to $maneuverInstruction';
+    // 3. Approaching Maneuver at 100 Meters (80m .. 120m)
+    else if (d <= 120 && d >= 80) {
+      distanceKey = '100M_$stepIndex';
+      messageToSpeak = 'In 100 meters, $maneuverInstruction';
     }
-    // 4. Long straight stretch confirmation (Every ~500m interval)
-    else if (totalRemainingMeters != null && totalRemainingMeters > 600) {
-      if (_lastAlertMeters < 0 || (_lastAlertMeters - totalRemainingMeters) >= 500) {
+    // 4. Approaching Maneuver at 150 Meters (130m .. 175m)
+    else if (d <= 175 && d >= 130) {
+      distanceKey = '150M_$stepIndex';
+      messageToSpeak = 'In 150 meters, $maneuverInstruction';
+    }
+    // 5. Long straight stretch confirmation (Every ~500m interval, throttled 15s)
+    else if (totalRemainingMeters != null && totalRemainingMeters > 500) {
+      if ((_lastAlertMeters < 0 || (_lastAlertMeters - totalRemainingMeters) >= 500) &&
+          (_lastSpokenTime == null || now.difference(_lastSpokenTime!).inSeconds >= 15)) {
         distanceKey = 'CRUISE_${(totalRemainingMeters / 500).floor()}';
         final kmStr = (totalRemainingMeters / 1000.0).toStringAsFixed(1);
         messageToSpeak = '$vehicleTerm on route towards $destinationName for $kmStr kilometers.';

@@ -1,5 +1,4 @@
 import '../utils/voice_navigation_engine.dart';
-import '../utils/tts_helper.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -1485,6 +1484,12 @@ class _WalkNavigationModalState extends State<WalkNavigationModal> {
   double _animatedArrowBearing = 0.0;
   int _activeStepIndex = 0;
   double _totalRouteMeters = 120.0;
+  double _distanceToNextTurnMeters = 150.0;
+  String _nextTurnInstruction = 'Head towards destination';
+  String _nextTurnModifier = '';
+  String _nextTurnType = 'depart';
+  VoiceNavigationEngine? _walkVoiceEngine;
+  bool _walkVoiceMuted = false;
 
   static const Map<String, ll.LatLng> _knownCoords = {
     'majestic': ll.LatLng(12.9767, 77.5713),
@@ -1537,6 +1542,12 @@ class _WalkNavigationModalState extends State<WalkNavigationModal> {
   @override
   void initState() {
     super.initState();
+    final targetName = _cleanPlaceName(widget.toLocation ?? widget.instruction);
+    _walkVoiceEngine = VoiceNavigationEngine(
+      mode: VoiceNavMode.walking,
+      destinationName: targetName.isNotEmpty ? targetName : 'Destination',
+      isVoiceEnabled: !_walkVoiceMuted,
+    );
     _loadWalkCoords();
     _startGpsTracking();
     _startFlowAnimation();
@@ -1576,24 +1587,95 @@ class _WalkNavigationModalState extends State<WalkNavigationModal> {
 
   void _onUserLocationUpdated(ll.LatLng pos) {
     if (mounted) {
-      setState(() {
-        _liveUserGps = pos;
-        if (_walkPoints.length >= 2) {
-          final info = _getTraversedInfoAlongPolyline(_walkPoints, pos);
-          final totalM = _totalRouteMeters > 0 ? _totalRouteMeters : 120.0;
-          _progressRatio = (info.traversedMeters / totalM).clamp(0.0, 1.0);
+      int nextStepIdx = _activeStepIndex;
+      double distToTurnM = 150.0;
+      String nextInstr = widget.instruction;
+      String nextMod = '';
+      String nextType = 'walk';
+      double remTotalM = _totalRouteMeters;
 
+      if (_walkPoints.length >= 2) {
+        final info = _getTraversedInfoAlongPolyline(_walkPoints, pos);
+        final totalM = _totalRouteMeters > 0 ? _totalRouteMeters : 120.0;
+        final ratio = (info.traversedMeters / totalM).clamp(0.0, 1.0);
+        remTotalM = (1.0 - ratio) * totalM;
+
+        if (_realWalkSteps.isNotEmpty) {
+          // Pick first upcoming maneuver whose coordinate isn't passed yet (or closest upcoming step)
+          int bestIdx = _activeStepIndex.clamp(0, _realWalkSteps.length - 1);
+          for (int i = bestIdx; i < _realWalkSteps.length; i++) {
+            final s = _realWalkSteps[i];
+            final sLat = (s['lat'] as num?)?.toDouble();
+            final sLng = (s['lng'] as num?)?.toDouble();
+            if (sLat != null && sLng != null) {
+              final dM = _calculateDirectDistanceKm(pos, ll.LatLng(sLat, sLng)) * 1000.0;
+              if (dM <= 20.0 && i < _realWalkSteps.length - 1) {
+                bestIdx = i + 1;
+                continue;
+              }
+              bestIdx = i;
+              distToTurnM = dM;
+              break;
+            }
+          }
+          if (_realWalkSteps[bestIdx]['lat'] == null) {
+            bestIdx = (ratio * _realWalkSteps.length).floor().clamp(0, _realWalkSteps.length - 1);
+            final stepSpan = totalM / _realWalkSteps.length;
+            distToTurnM = ((1.0 - ((ratio * _realWalkSteps.length) - bestIdx)).clamp(0.0, 1.0)) * stepSpan;
+          }
+          nextStepIdx = bestIdx;
+          nextInstr = _realWalkSteps[bestIdx]['instruction']?.toString() ?? widget.instruction;
+          nextMod = _realWalkSteps[bestIdx]['modifier']?.toString() ?? '';
+          nextType = _realWalkSteps[bestIdx]['type']?.toString() ?? 'walk';
+        }
+
+        setState(() {
+          _liveUserGps = pos;
+          _progressRatio = ratio;
           _animatedArrowPos = info.projectedPoint;
           _animatedArrowBearing = info.bearing;
+          _activeStepIndex = nextStepIdx;
+          _distanceToNextTurnMeters = distToTurnM;
+          _nextTurnInstruction = nextInstr;
+          _nextTurnModifier = nextMod;
+          _nextTurnType = nextType;
+        });
 
-          if (_realWalkSteps.isNotEmpty) {
-            _activeStepIndex = (_progressRatio * _realWalkSteps.length).floor().clamp(0, _realWalkSteps.length - 1);
-          }
-        } else {
+        _walkVoiceEngine?.onRoadDistanceUpdated(
+          distanceToManeuverMeters: distToTurnM,
+          maneuverInstruction: nextInstr,
+          stepIndex: nextStepIdx,
+          totalRemainingMeters: remTotalM,
+        );
+      } else {
+        setState(() {
+          _liveUserGps = pos;
           _animatedArrowPos = pos;
-        }
-      });
+        });
+      }
     }
+  }
+
+  IconData _turnIconForManeuver(String type, String mod) {
+    final m = mod.toLowerCase();
+    final t = type.toLowerCase();
+    if (t == 'arrive') return Icons.flag_rounded;
+    if (t == 'roundabout' || t == 'rotary') return Icons.roundabout_right_rounded;
+    if (m.contains('slight right')) return Icons.turn_slight_right_rounded;
+    if (m.contains('slight left')) return Icons.turn_slight_left_rounded;
+    if (m.contains('sharp right') || m.contains('right')) return Icons.turn_right_rounded;
+    if (m.contains('sharp left') || m.contains('left')) return Icons.turn_left_rounded;
+    if (m.contains('uturn')) return Icons.u_turn_right_rounded;
+    return Icons.straight_rounded;
+  }
+
+  String _formatTurnCountdown(double meters) {
+    if (meters <= 25) return 'NOW';
+    if (meters <= 65) return '50 m';
+    if (meters <= 120) return '100 m';
+    if (meters <= 175) return '150 m';
+    if (meters >= 1000) return '${(meters / 1000.0).toStringAsFixed(1)} km';
+    return '${((meters / 10).round() * 10)} m';
   }
 
   ({double traversedMeters, ll.LatLng projectedPoint, double bearing}) _getTraversedInfoAlongPolyline(List<ll.LatLng> points, ll.LatLng userPos) {
@@ -1899,6 +1981,12 @@ class _WalkNavigationModalState extends State<WalkNavigationModal> {
         _animatedArrowBearing = initialBearing;
         _progressRatio = 0.0;
         _activeStepIndex = 0;
+        if (steps.isNotEmpty) {
+          _nextTurnInstruction = steps.first['instruction']?.toString() ?? widget.instruction;
+          _nextTurnModifier = steps.first['modifier']?.toString() ?? '';
+          _nextTurnType = steps.first['type']?.toString() ?? 'depart';
+          _distanceToNextTurnMeters = (steps.first['distance_meters'] as num?)?.toDouble() ?? totalM;
+        }
       });
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1949,18 +2037,99 @@ class _WalkNavigationModalState extends State<WalkNavigationModal> {
                   const Icon(Icons.directions_walk_rounded, color: AppTheme.walkColor, size: 24),
                   const SizedBox(width: 10),
                   Text(
-                    'Pedestrian Walking GPS Guide',
+                    'Turn-by-Turn GPS Guide',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textColor),
                   ),
                 ],
               ),
-              IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close_rounded),
+              Row(
+                children: [
+                  IconButton(
+                    icon: Icon(
+                      _walkVoiceMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                      size: 20,
+                      color: _walkVoiceMuted ? mutedColor : AppTheme.green,
+                    ),
+                    tooltip: _walkVoiceMuted ? 'Unmute Voice Guidance' : 'Mute Voice Guidance',
+                    onPressed: () {
+                      setState(() {
+                        _walkVoiceMuted = !_walkVoiceMuted;
+                        _walkVoiceEngine?.isVoiceEnabled = !_walkVoiceMuted;
+                      });
+                    },
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
               ),
             ],
           ),
           const SizedBox(height: 8),
+
+          // GMaps-style Live Turn-by-Turn Countdown Banner (In 150m / 100m / 50m / Now)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xFF065F46), Color(0xFF047857)]),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(color: const Color(0xFF10B981).withValues(alpha: 0.28), blurRadius: 10, offset: const Offset(0, 4)),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    _turnIconForManeuver(_nextTurnType, _nextTurnModifier),
+                    color: Colors.white,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _distanceToNextTurnMeters <= 25
+                            ? 'NOW'
+                            : 'IN ${_formatTurnCountdown(_distanceToNextTurnMeters).toUpperCase()}',
+                        style: const TextStyle(color: Color(0xFF6EE7B7), fontSize: 11.5, fontWeight: FontWeight.w900, letterSpacing: 0.6),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _nextTurnInstruction.isNotEmpty ? _nextTurnInstruction : cleanInstruction,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900, height: 1.2),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    _formatTurnCountdown(_distanceToNextTurnMeters),
+                    style: const TextStyle(color: Color(0xFF065F46), fontSize: 11, fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ],
+            ),
+          ),
 
           // Live Navigation Header & Progress Bar Banner
           Container(
@@ -3264,7 +3433,7 @@ class _RideModeModalState extends State<RideModeModal> {
   String _step = 'SETUP'; // 'SETUP' | 'TRACKING' | 'SUMMARY'
   String _rideType = 'BUS'; // 'BUS' | 'METRO'
 
-  List<String> _popularBusRoutes = ['500C', '335E', '500D', '500A', '201', '365', 'KBS-1', 'V-335E', '356'];
+  final List<String> _popularBusRoutes = ['500C', '335E', '500D', '500A', '201', '365', 'KBS-1', 'V-335E', '356'];
   String _selectedBusNumber = '500D';
   List<Map<String, dynamic>> _busStops = [];
   String _busDestination = '';
@@ -3738,241 +3907,278 @@ class _RideModeModalState extends State<RideModeModal> {
           const SizedBox(height: 12),
 
           if (_step == 'SETUP') ...[
-            Row(
-              children: [
-                Expanded(
-                  child: ChoiceChip(
-                    label: const Center(child: Text('🚌 BMTC Bus', style: TextStyle(fontWeight: FontWeight.bold))),
-                    selected: _rideType == 'BUS',
-                    selectedColor: AppTheme.bmtcColor.withValues(alpha: 0.2),
-                    onSelected: (_) => setState(() => _rideType = 'BUS'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ChoiceChip(
-                    label: const Center(child: Text('🚇 Namma Metro', style: TextStyle(fontWeight: FontWeight.bold))),
-                    selected: _rideType == 'METRO',
-                    selectedColor: AppTheme.metroColor.withValues(alpha: 0.2),
-                    onSelected: (_) => setState(() => _rideType = 'METRO'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Center(child: Text('🚌 BMTC Bus', style: TextStyle(fontWeight: FontWeight.bold))),
+                            selected: _rideType == 'BUS',
+                            selectedColor: AppTheme.bmtcColor.withValues(alpha: 0.2),
+                            onSelected: (_) => setState(() => _rideType = 'BUS'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Center(child: Text('🚇 Namma Metro', style: TextStyle(fontWeight: FontWeight.bold))),
+                            selected: _rideType == 'METRO',
+                            selectedColor: AppTheme.metroColor.withValues(alpha: 0.2),
+                            onSelected: (_) => setState(() => _rideType = 'METRO'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
 
-            if (_rideType == 'BUS') ...[
-              // Custom Bus Input
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _customBusCtrl,
+                    if (_rideType == 'BUS') ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _customBusCtrl,
+                              decoration: InputDecoration(
+                                hintText: 'Enter bus no (e.g. 356, V-335E, 500D)...',
+                                hintStyle: TextStyle(fontSize: 12, color: mutedColor),
+                                prefixIcon: const Icon(Icons.directions_bus_rounded, size: 18),
+                                isDense: true,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              onSubmitted: (val) {
+                                if (val.trim().isNotEmpty) {
+                                  _switchBusRoute(val.trim());
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.bmtcColor,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: () {
+                              if (_customBusCtrl.text.trim().isNotEmpty) {
+                                _switchBusRoute(_customBusCtrl.text.trim());
+                              }
+                            },
+                            child: const Text('Load', style: TextStyle(fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text('Direct & Suggested Bus Numbers:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: mutedColor)),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: _popularBusRoutes.take(12).map((r) => ChoiceChip(
+                          label: Text(r, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+                          selected: _selectedBusNumber == r,
+                          selectedColor: AppTheme.bmtcColor.withValues(alpha: 0.25),
+                          onSelected: (_) {
+                            setState(() {
+                              _selectedBusNumber = r;
+                              _customBusCtrl.text = r;
+                            });
+                            _fetchBusStops(r);
+                          },
+                        )).toList(),
+                      ),
+                      const SizedBox(height: 12),
+                    ] else if (_metroLines.isNotEmpty) ...[
+                      Text('Select Metro Line:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: mutedColor)),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        children: _metroLines.keys.map((lineName) => ChoiceChip(
+                          label: Text(lineName),
+                          selected: _selectedMetroLine == lineName,
+                          selectedColor: AppTheme.metroColor.withValues(alpha: 0.3),
+                          onSelected: (_) {
+                            setState(() {
+                              _selectedMetroLine = lineName;
+                              _metroStations = _metroLines[lineName] ?? [];
+                              if (_metroStations.isNotEmpty) {
+                                _metroDestination = _metroStations.last['stop_name'].toString();
+                              }
+                            });
+                          },
+                        )).toList(),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    if (list.isNotEmpty) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1E1B4B) : const Color(0xFFF3E8FF),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFF7C3AED).withValues(alpha: 0.3)),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('DIRECTION (2-WAY)', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF7C3AED), letterSpacing: 0.5)),
+                                  const SizedBox(height: 2),
+                                  Text('${list.first['stop_name']} ➔ ${list.last['stop_name']}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: textColor), overflow: TextOverflow.ellipsis),
+                                ],
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: _swapDirection,
+                              icon: const Icon(Icons.swap_horiz_rounded, size: 16, color: Color(0xFF7C3AED)),
+                              label: const Text('Swap', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF7C3AED))),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    Text('Select Boarding / Intermediate Stop:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: mutedColor)),
+                    const SizedBox(height: 6),
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: list.any((s) => s['stop_name'] == _boardingStop) ? _boardingStop : (list.isNotEmpty ? list.first['stop_name'].toString() : null),
                       decoration: InputDecoration(
-                        hintText: 'Enter bus no (e.g. 356, V-335E, 500D)...',
-                        hintStyle: TextStyle(fontSize: 12, color: mutedColor),
-                        prefixIcon: const Icon(Icons.directions_bus_rounded, size: 18),
                         isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      onSubmitted: (val) {
-                        if (val.trim().isNotEmpty) {
-                          _switchBusRoute(val.trim());
+                      items: list.asMap().entries.map((entry) {
+                        final idx = entry.key;
+                        final s = entry.value;
+                        final name = s['stop_name'].toString();
+                        return DropdownMenuItem(
+                          value: name,
+                          child: Text(
+                            '${idx + 1}. $name',
+                            style: TextStyle(color: textColor, fontSize: 13),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _boardingStop = val;
+                            final bIdx = list.indexWhere((s) => s['stop_name'] == val);
+                            final dIdx = list.indexWhere((s) => s['stop_name'] == dest);
+                            if (dIdx <= bIdx && bIdx < list.length - 1) {
+                              final newDest = list.last['stop_name'].toString();
+                              if (_rideType == 'BUS') {
+                                _busDestination = newDest;
+                              } else {
+                                _metroDestination = newDest;
+                              }
+                            }
+                          });
                         }
                       },
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.bmtcColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    onPressed: () {
-                      if (_customBusCtrl.text.trim().isNotEmpty) {
-                        _switchBusRoute(_customBusCtrl.text.trim());
-                      }
-                    },
-                    child: const Text('Load', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text('Direct & Suggested Bus Numbers:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: mutedColor)),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: _popularBusRoutes.take(12).map((r) => ChoiceChip(
-                  label: Text(r, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
-                  selected: _selectedBusNumber == r,
-                  selectedColor: AppTheme.bmtcColor.withValues(alpha: 0.25),
-                  onSelected: (_) {
-                    setState(() {
-                      _selectedBusNumber = r;
-                      _customBusCtrl.text = r;
-                    });
-                    _fetchBusStops(r);
-                  },
-                )).toList(),
-              ),
-              const SizedBox(height: 14),
-            ] else if (_metroLines.isNotEmpty) ...[
-              Text('Select Metro Line:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: mutedColor)),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                children: _metroLines.keys.map((lineName) => ChoiceChip(
-                  label: Text(lineName),
-                  selected: _selectedMetroLine == lineName,
-                  selectedColor: AppTheme.metroColor.withValues(alpha: 0.3),
-                  onSelected: (_) {
-                    setState(() {
-                      _selectedMetroLine = lineName;
-                      _metroStations = _metroLines[lineName] ?? [];
-                      if (_metroStations.isNotEmpty) {
-                        _metroDestination = _metroStations.last['stop_name'].toString();
-                      }
-                    });
-                  },
-                )).toList(),
-              ),
-              const SizedBox(height: 14),
-            ],
+                    const SizedBox(height: 12),
 
-            if (list.isNotEmpty) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E1B4B) : const Color(0xFFF3E8FF),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFF7C3AED).withValues(alpha: 0.3)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
                         children: [
-                          const Text('DIRECTION (2-WAY)', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF7C3AED), letterSpacing: 0.5)),
-                          const SizedBox(height: 2),
-                          Text('${list.first['stop_name']} ➔ ${list.last['stop_name']}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: textColor), overflow: TextOverflow.ellipsis),
+                          const Text('📍', style: TextStyle(fontSize: 18)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('GPS AUTO-DETECTED STOP', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF10B981), letterSpacing: 0.5)),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _gpsLoading ? 'Acquiring GPS location...' : currentStopName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: textColor),
+                                ),
+                              ],
+                            ),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              minimumSize: const Size(0, 30),
+                            ),
+                            onPressed: () {
+                              _requestGps();
+                              if (currentStopName.isNotEmpty && list.any((s) => s['stop_name'] == currentStopName)) {
+                                setState(() => _boardingStop = currentStopName);
+                              }
+                            },
+                            child: Text(_gpsLoading ? '...' : 'Snap GPS', style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold, fontSize: 11.5)),
+                          ),
                         ],
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: _swapDirection,
-                      icon: const Icon(Icons.swap_horiz_rounded, size: 16, color: Color(0xFF7C3AED)),
-                      label: const Text('Swap', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF7C3AED))),
+                    const SizedBox(height: 12),
+
+                    Text('Select Destination Stop:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: mutedColor)),
+                    const SizedBox(height: 6),
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: list.any((s) => s['stop_name'] == dest) ? dest : (list.isNotEmpty ? list.last['stop_name'].toString() : null),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      items: list.asMap().entries.map((entry) {
+                        final idx = entry.key;
+                        final s = entry.value;
+                        final name = s['stop_name'].toString();
+                        final bIdx = list.indexWhere((x) => x['stop_name'] == _boardingStop);
+                        final isPassed = bIdx >= 0 && idx < bIdx;
+                        return DropdownMenuItem(
+                          value: name,
+                          enabled: !isPassed,
+                          child: Text(
+                            '${idx + 1}. $name${isPassed ? ' (Passed)' : ''}',
+                            style: TextStyle(color: isPassed ? mutedColor : textColor, fontSize: 13),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            if (_rideType == 'BUS') {
+                              _busDestination = val;
+                            } else {
+                              _metroDestination = val;
+                            }
+                          });
+                        }
+                      },
                     ),
+                    const SizedBox(height: 12),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-            ],
-
-            Text('Select Boarding / Intermediate Stop:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: mutedColor)),
-            const SizedBox(height: 6),
-            DropdownButtonFormField<String>(
-              initialValue: list.any((s) => s['stop_name'] == _boardingStop) ? _boardingStop : (list.isNotEmpty ? list.first['stop_name'].toString() : null),
-              decoration: InputDecoration(isDense: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
-              items: list.asMap().entries.map((entry) {
-                final idx = entry.key;
-                final s = entry.value;
-                final name = s['stop_name'].toString();
-                return DropdownMenuItem(value: name, child: Text('${idx + 1}. $name', style: TextStyle(color: textColor, fontSize: 13), overflow: TextOverflow.ellipsis));
-              }).toList(),
-              onChanged: (val) {
-                if (val != null) {
-                  setState(() {
-                    _boardingStop = val;
-                    final bIdx = list.indexWhere((s) => s['stop_name'] == val);
-                    final dIdx = list.indexWhere((s) => s['stop_name'] == dest);
-                    if (dIdx <= bIdx && bIdx < list.length - 1) {
-                      final newDest = list.last['stop_name'].toString();
-                      if (_rideType == 'BUS') {
-                        _busDestination = newDest;
-                      } else {
-                        _metroDestination = newDest;
-                      }
-                    }
-                  });
-                }
-              },
             ),
-            const SizedBox(height: 12),
-
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: const Color(0xFF10B981).withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.3)),
-              ),
-              child: Row(
-                children: [
-                  const Text('📍', style: TextStyle(fontSize: 18)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('GPS AUTO-DETECTED STOP', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF10B981), letterSpacing: 0.5)),
-                        const SizedBox(height: 2),
-                        Text(_gpsLoading ? 'Acquiring GPS location...' : currentStopName, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: textColor)),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      _requestGps();
-                      if (currentStopName.isNotEmpty && list.any((s) => s['stop_name'] == currentStopName)) {
-                        setState(() => _boardingStop = currentStopName);
-                      }
-                    },
-                    child: Text(_gpsLoading ? '...' : 'Snap GPS', style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold, fontSize: 12)),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            Text('Select Destination Stop:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: mutedColor)),
-            const SizedBox(height: 6),
-            DropdownButtonFormField<String>(
-              initialValue: list.any((s) => s['stop_name'] == dest) ? dest : (list.isNotEmpty ? list.last['stop_name'].toString() : null),
-              decoration: InputDecoration(isDense: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
-              items: list.asMap().entries.map((entry) {
-                final idx = entry.key;
-                final s = entry.value;
-                final name = s['stop_name'].toString();
-                final bIdx = list.indexWhere((x) => x['stop_name'] == _boardingStop);
-                final isPassed = bIdx >= 0 && idx < bIdx;
-                return DropdownMenuItem(
-                  value: name,
-                  enabled: !isPassed,
-                  child: Text(
-                    '${idx + 1}. $name${isPassed ? ' (Passed)' : ''}',
-                    style: TextStyle(color: isPassed ? mutedColor : textColor, fontSize: 13),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                );
-              }).toList(),
-              onChanged: (val) {
-                if (val != null) {
-                  setState(() {
-                    if (_rideType == 'BUS') {
-                      _busDestination = val;
-                    } else {
-                      _metroDestination = val;
-                    }
-                  });
-                }
-              },
-            ),
-            const Spacer(),
+            const SizedBox(height: 10),
 
             SizedBox(
               width: double.infinity,
@@ -3984,7 +4190,7 @@ class _RideModeModalState extends State<RideModeModal> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
                 icon: const Icon(Icons.rocket_launch_rounded),
-                label: Text('Start ${_rideType == 'BUS' ? 'Bus' : 'Metro'} Ride Tracking', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                label: Text('Start ${_rideType == 'BUS' ? 'Bus' : 'Metro'} Ride Tracking', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
                 onPressed: _startRide,
               ),
             ),

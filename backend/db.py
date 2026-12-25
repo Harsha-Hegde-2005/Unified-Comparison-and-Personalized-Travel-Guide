@@ -43,6 +43,7 @@ class User(Base):
     username = Column(String, unique=True, index=True, nullable=False)
     email = Column(String, unique=True, index=True, nullable=True)
     password_hash = Column(String, nullable=False)
+    role = Column(String, default="user", nullable=False)
 
     journeys = relationship("Journey", back_populates="user", cascade="all, delete-orphan")
     vehicles = relationship("Vehicle", back_populates="user", cascade="all, delete-orphan")
@@ -135,9 +136,12 @@ def _ensure_column_migrations():
         ("storage_provider", "VARCHAR NOT NULL DEFAULT 'cloud_db'", "VARCHAR NOT NULL DEFAULT 'cloud_db'"),
         ("uploaded_at", "VARCHAR", "VARCHAR"),
     ]
+    user_cols = [
+        ("role", "VARCHAR NOT NULL DEFAULT 'user'", "VARCHAR NOT NULL DEFAULT 'user'"),
+    ]
     is_sqlite = DATABASE_URL.startswith("sqlite")
     with engine.begin() as conn:
-        for table_name, cols in (("journeys", journey_cols), ("documents", doc_cols)):
+        for table_name, cols in (("users", user_cols), ("journeys", journey_cols), ("documents", doc_cols)):
             if is_sqlite:
                 existing = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table_name})")).fetchall()}
                 for col_name, sqlite_def, _ in cols:
